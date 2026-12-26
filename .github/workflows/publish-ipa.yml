@@ -1,0 +1,88 @@
+name: Publish tested Pagefin IPA
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Pagefin iPhone tests run ID on main
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: pagefin-ipa-release
+    env:
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Check the source run and retrieve its device package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          jq -e --arg repo "$GH_REPO" '
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .path == ".github/workflows/ios.yml" and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")
+          ' <<< "$run" >/dev/null
+          echo "TESTED_SHA=$(jq -r .head_sha <<< "$run")" >> "$GITHUB_ENV"
+          gh run download "$RUN_ID" -n Pagefin-unsigned-ipa -D package
+      - name: Verify the checksum and iPhone bundle
+        working-directory: package
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, plistlib, re, zipfile
+          ipa, = pathlib.Path('.').glob('*.ipa')
+          digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
+          assert ipa.with_suffix('.ipa.sha256').read_text().split() == [digest, ipa.name]
+          with zipfile.ZipFile(ipa) as archive:
+              assert archive.testzip() is None
+              root = "Payload/Pagefin.app/"
+              info = plistlib.loads(archive.read(root + "Info.plist"))
+              assert info["CFBundleIdentifier"] == "studio.n3mo.Pagefin"
+              assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
+              assert info["UIDeviceFamily"] == [1]
+              assert archive.getinfo(root + "Pagefin").file_size > 0
+              assert root + "embedded.mobileprovision" not in archive.namelist()
+              assert root + "_CodeSignature/CodeResources" not in archive.namelist()
+          version = info["CFBundleShortVersionString"]
+          build = info["CFBundleVersion"]
+          assert re.fullmatch(r"[0-9]+[.][0-9]+(?:[.][0-9]+)?", version)
+          assert re.fullmatch(r"[0-9]+", build)
+          assert ipa.name == f"Pagefin-{version}-{build}-unsigned.ipa"
+          semver = version + (".0" if version.count(".") == 1 else "")
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print(f"TAG=v{semver}-beta.{build}", file=env)
+              print(f"TITLE=Pagefin {version} ({build}) · Unsigned iPhone IPA", file=env)
+              print(f"IPA={ipa.name}", file=env)
+              print(f"CHECKSUM={digest}", file=env)
+          PY
+      - name: Publish the tested IPA and checksum as a prerelease
+        working-directory: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          **iPhone · iOS 26 or later · Unsigned build**
+
+          Download \`$IPA\` from Assets. Sign the app with an Apple signing identity and provisioning profile before installing it. This is a developer preview.
+
+          [Release build and simulator results]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN_ID)
+
+          Simulator tests use sample images. Camera focus, shutter timing and delivery through installed apps still need a physical iPhone.
+
+          SHA-256 \`$CHECKSUM\`
+          EOF
+          gh release create "$TAG" --target "$TESTED_SHA" --title "$TITLE" --prerelease \
+            --notes-file notes.md "$IPA" "$IPA.sha256"
