@@ -201,6 +201,18 @@ final class PagefinUITests: XCTestCase {
     }
 
     @MainActor
+    private func dismissImportMenu(_ app: XCUIApplication) {
+        // iOS can present a popover with an outside-tap dismissal instead
+        // of a sheet with a visible cancel action.
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.72)).tap()
+        }
+        XCTAssertTrue(app.buttons["Files"].waitForNonExistence(timeout: 6))
+    }
+
+    @MainActor
     func testImportAndToolSources() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -216,7 +228,7 @@ final class PagefinUITests: XCTestCase {
             XCTAssertFalse(app.buttons[button].exists)
         }
         attach("Import")
-        app.buttons["Cancel"].tap()
+        dismissImportMenu(app)
         app.tabBars.buttons["Tools"].tap()
         for name in [
             "Extract text", "Convert to Word", "Export images", "Handwriting", "Tables to Excel", "Compress PDF",
@@ -224,7 +236,11 @@ final class PagefinUITests: XCTestCase {
             app.buttons["tool-" + name].tap()
             let source = app.buttons["Choose from Files or Photos"]
             XCTAssertTrue(source.waitForExistence(timeout: 8))
-            XCTAssertTrue(app.staticTexts["No saved scans"].waitForExistence(timeout: 8))
+            let empty = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS %@", "No saved scans")
+            ).firstMatch
+            XCTAssertTrue(empty.waitForExistence(timeout: 8))
+            XCTAssertLessThanOrEqual(source.frame.maxY, empty.frame.minY)
             XCTAssertGreaterThan(source.frame.height, 44)
             if name == "Extract text" {
                 attach("Tool source")
@@ -232,7 +248,7 @@ final class PagefinUITests: XCTestCase {
                 XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 8))
                 XCTAssertTrue(app.buttons["Photos"].exists)
                 XCTAssertFalse(app.buttons["Scan pages"].exists)
-                app.buttons["Cancel"].tap()
+                dismissImportMenu(app)
             }
             app.navigationBars.buttons.firstMatch.tap()
         }
@@ -248,7 +264,10 @@ final class PagefinUITests: XCTestCase {
         app.buttons["tool-Tables to Excel"].tap()
         app.buttons["Choose from Files or Photos"].tap()
         app.buttons["Test fixtures"].tap()
-        app.buttons["Sample invoice"].tap()
+        let invoice = app.buttons["Sample invoice"]
+        XCTAssertTrue(invoice.waitForExistence(timeout: 10))
+        XCTAssertTrue(invoice.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        invoice.tap()
         let prepare = app.buttons["Prepare Excel file"]
         XCTAssertTrue(prepare.waitForExistence(timeout: 60))
         prepare.tap()
@@ -264,7 +283,10 @@ final class PagefinUITests: XCTestCase {
         app.launch()
         app.buttons["import"].tap()
         app.buttons["Test fixtures"].tap()
-        app.buttons["sample1"].tap()
+        let sample = app.buttons["sample1"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        XCTAssertTrue(sample.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        sample.tap()
         XCTAssertTrue(app.buttons["Review"].waitForExistence(timeout: 60))
         app.buttons["Review"].tap()
         app.buttons["Share"].tap()

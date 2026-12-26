@@ -39,7 +39,7 @@ struct SettingsView: View {
                 group("Page review") {
                     Toggle(isOn: $detectGaps) {
                         row(
-                            "rectangle.stack.badge.checkmark", "Check pages",
+                            "checklist", "Check pages",
                             detail: "Flag gaps, duplicates and order issues.")
                     }
                 }

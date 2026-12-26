@@ -55,7 +55,7 @@ struct DiagnosticsView: View {
                                 copied ? "Diagnostics copied" : "Copy diagnostics",
                                 systemImage: copied ? "checkmark" : "doc.on.doc"
                             )
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity).foregroundStyle(look.onAccent)
                         }.buttonStyle(.glassProminent)
                         ShareLink(item: report) { Image(systemName: "square.and.arrow.up") }
                             .buttonStyle(.glass).accessibilityLabel("Share diagnostics")
@@ -78,7 +78,7 @@ struct DiagnosticsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                         .background(look.paper, in: .rect(cornerRadius: 16)).textSelection(.enabled)
                 }
-            }.foregroundStyle(look.ink).padding()
+            }.padding()
         }.background(look.background)
             .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
             .onAppear { reload() }
