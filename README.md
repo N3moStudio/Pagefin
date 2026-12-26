@@ -12,8 +12,8 @@
 
 [Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, file sizes and sharing with fictional pages.
 
-- [Compare Scan placement](design/scan-options.png). Scan floats above the right end of the tab bar. Switch between **Library only** and **All three tabs** in the desktop sidebar or under **Settings → Show Scan button** on a phone. The study opens with all three for comparison.
-- Tap **Scan** at bottom right. Capture three sheets in a row and tap **Review**. Tap **View** on the blur warning, retake page two, then add or arrange pages before exporting.
+- [Compare Scan placement](design/scan-options.png). The circular scan icon floats above the right end of the tab bar. Switch between **Library only** and **All three tabs** in the desktop sidebar or under **Settings → Show Scan button** on a phone. The study opens with all three for comparison.
+- Tap the scan icon at bottom right. Capture three sheets in a row and tap **Review**. Tap **View** on the blur warning, retake page two, then add or arrange pages before exporting.
 - In the camera or Review, hold a thumbnail until it lifts, slide it into the highlighted gap and release. A quick swipe scrolls the strip. For a long document, pause near either edge while dragging.
 - [Watch the three-page scan and reordering in both screens](design/quick-scan.mp4). In the desktop walkthrough, **3 pages** jumps straight into a scan in progress.
 - Slide the bottom bar to **Settings → Appearance**. Tap the document preview to choose a theme. Try Solid and the size slider above the tab bar. Reset returns it to Ultra compact at the minimum stop.

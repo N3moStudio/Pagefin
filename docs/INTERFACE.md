@@ -19,7 +19,7 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 ## Navigation
 
-**Library** opens with Import beside its title, then search and recent thumbnails. Place a labeled Scan capsule at the lower right, 14 pt above the full-width floating tab bar. Reserve enough bottom padding that the final row can scroll above it. Hide Scan on deeper screens. With an empty library, offer the two actions and one sentence explaining on-device processing. Tapping a document restores the last viewed page. Search covers titles and recognized text.
+**Library** opens with Import beside its title, then search and recent thumbnails. Place a circular 60 pt button at the lower right, 14 pt above the full-width floating tab bar. Center a 28 pt scan icon inside it. Keep “Scan” as the accessibility label. Reserve enough bottom padding that the final row can scroll above it. Hide Scan on deeper screens. With an empty library, offer the two actions and one sentence explaining on-device processing. Tapping a document restores the last viewed page. Search covers titles and recognized text.
 
 Compare [the two visibility options](../design/scan-options.png). Option A keeps Scan on Library alone. Option B offers the same one-tap action on Library, Tools and Settings. The prototype starts in B and includes a switch for comparing the alternatives. Final visibility is open. Canceling an empty capture returns to the tab where it started.
 

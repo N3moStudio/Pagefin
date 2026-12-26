@@ -49,7 +49,7 @@ textarea{width:100%;resize:vertical;background:var(--paper);color:var(--ink);bor
 @media(max-width:365px){#phone{--edge:10px;--dock:62px}}
 nav{bottom:var(--bottom);height:var(--dock);inset-inline:var(--edge)}
 /* Keep navigation geometry identical for both visibility options. */
-#phone .quick{position:absolute;bottom:calc(var(--bottom) + var(--dock) + 14px);right:calc(var(--edge) + 2px);height:55px;min-width:112px;padding:0 21px;gap:8px;font-size:16px;border:1px solid #ffffff36;box-shadow:0 6px 17px #12213330,inset 0 1px 2px #ffffff78}
+#phone .quick{position:absolute;bottom:calc(var(--bottom) + var(--dock) + 14px);right:calc(var(--edge) + 2px);width:60px;height:60px;padding:0;border-radius:50%;border:1px solid #ffffff36;box-shadow:0 6px 17px #12213330,inset 0 1px 2px #ffffff78}
 main.hasQuick{padding-bottom:calc(var(--bottom) + var(--dock) + 88px)}
 aside .switcher{margin:12px 0 24px}
 aside .switcher button{font-size:13px}
@@ -581,7 +581,7 @@ function render(keep=false){
  lastTab[tab]=screen;let n=document.createElement('nav');n.setAttribute('aria-label','Main navigation');n.innerHTML='<div class="pill" style="transform:translateX('+tab*100+'%)"></div>'+tabs.map((t,i)=>btn(t,'chooseTab('+i+')',tab===i?'active':'',g(['home','tools','settings'][i],23)+t)).join('');phone.append(n)
  if(tabs.includes(screen)&&(showEverywhere||screen==='Library')){
   $('main').classList.add('hasQuick')
-  phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',23)+' Scan'))
+  phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',28)))
  }
  let slide=e=>Math.max(0,Math.min(2,Math.floor(3*(e.clientX-n.getBoundingClientRect().left)/n.getBoundingClientRect().width)))
  n.onpointerdown=e=>{n.setPointerCapture(e.pointerId);n.classList.add('drag')}
