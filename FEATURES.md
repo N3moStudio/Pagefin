@@ -11,8 +11,8 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## Capture
 
-- [ ] **C01 · First · One-tap scan** — Open the camera from Library without an account, upsell or setup tour. Ask for permission on first use.
-- [ ] **C02 · First · Multipage capture** — Collect two or more sheets in order. Let the user review before finishing.
+- [ ] **C01 · First · One-tap scan** — Open the camera from the bottom-right Scan button alongside the tabs without an account, upsell or setup tour. Ask for permission on first use.
+- [ ] **C02 · First · Multipage capture** — Keep the camera open after each shot. Update the count and numbered strip, allow Undo and let the user choose when to review.
 - [ ] **C03 · First · Automatic and manual shutter** — Detect edges, wait for a stable page or let the user capture immediately. Confirm both paths on hardware.
 - [ ] **C04 · First · Correct perspective** — Straighten a tilted page and let the user move all four corners before accepting it.
 - [ ] **C05 · First · Replace one page** — Flag a potentially blurry page, offer Retake or Keep and preserve every other page and its edits.
@@ -163,8 +163,8 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 - [ ] **A01 · First · Bottom tab bar** — Use Library, Tools and Settings with native Liquid Glass selection. Keep each tab’s place. Scan opens a task above the tabs.
 - [ ] **A02 · First · Appearance card** — Show Crease over two offset theme swatches, current theme and chevron. Make the entire row tappable.
 - [ ] **A03 · First · Live preview** — Tap the document illustration to open Theme. Changing appearance updates the sample and preserves open work.
-- [ ] **A04 · First · Seven sizes** — Start at Ultra compact. Support Extra compact, Compact, Small, Standard, Large and Largest via a stepped slider and two A buttons.
-- [ ] **A05 · First · Reset and remember** — Reset to Standard only on request. Persist the choice. Missing or invalid stored size falls back to Ultra compact.
+- [ ] **A04 · First · Seven sizes** — Start at Ultra compact. Support Extra compact, Compact, Small, Medium, Large and Largest via a stepped slider above the bottom tab bar and two A buttons.
+- [ ] **A05 · First · Reset and remember** — Reset to Ultra compact at the minimum stop. Persist the choice. Missing or invalid stored size falls back to Ultra compact.
 - [ ] **A06 · First · Glass and Solid** — Default to Liquid Glass. Offer Solid for app surfaces. Keep paper and OCR text opaque, including in dark mode.
 - [ ] **A07 · First · Native confirmations** — Discard with a clear consequence, destructive action and Cancel. Cancel keeps all pages and edits.
 - [ ] **A08 · First · Crease only** — Show the approved mark across the app, theme preview and Home Screen. Changing a theme never changes the app icon.

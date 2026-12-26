@@ -25,7 +25,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:37px;height:24px;b
 input[type=range]::-moz-range-track{height:6px;border-radius:10px;background:var(--sub)}input[type=range]::-moz-range-progress{background:var(--accent);height:6px}input[type=range]::-moz-range-thumb{border:1px solid white;width:36px;height:24px;border-radius:25px;background:#fff}
 .themebox{padding:14px;border:2px solid transparent;text-align:left;border-radius:16px;display:grid;gap:14px}.themebox i{height:18px;width:18px;display:inline-block;border-radius:20px;margin-right:4px}
 .sheet{width:290px;height:382px;background:white;color:#26343a;padding:25px;font-size:10px;flex-shrink:0;letter-spacing:0;overflow:hidden}.sheet h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.9px;font-size:28px;line-height:1.08;margin:24px 0 12px}.sheet p{line-height:1.5;color:#334554}.sheet header{display:flex;justify-content:space-between;align-items:center;font-size:9px;letter-spacing:1px;border-bottom:1px solid;padding-bottom:11px;font-weight:bold}.sheet section{padding:8px 0;border-top:1px solid #dae1e1}.sheet strong{font-size:13px}.sheet em{font-size:9px;color:#616c73}
-.focus{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 0 22px;background:color-mix(in srgb,var(--alt) 10%,var(--bg));border-radius:18px;margin:12px 0}.focus .sheet{box-shadow:0 3px 11px #0002;border-radius:3px}.blurry{filter:blur(1.65px)}.camera{background:linear-gradient(135deg,#332e28aa,#493e31a8),repeating-linear-gradient(90deg,#937e68,#c0ac90 8px,#c3ae98 12px);height:502px;position:relative;overflow:hidden}.camera .sheet{transform:perspective(850px) rotateX(12deg) rotate(-5deg);outline:2px solid #fff396;outline-offset:3px}.camera .sheet:after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,#1a203348,transparent)}.glass.foot{position:absolute;bottom:24px;left:16px;right:16px;padding:8px;border-radius:55px;gap:10px;justify-content:space-between}.foot button{flex:1;min-height:46px;font-weight:600}.shutter{border-radius:50%;height:68px;width:68px;background:var(--ink);box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink);margin:25px auto;display:grid;place-items:center;color:var(--paper)}
+.focus{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 0 22px;background:color-mix(in srgb,var(--alt) 10%,var(--bg));border-radius:18px;margin:12px 0}.focus .sheet{box-shadow:0 3px 11px #0002;border-radius:3px}.blurry{filter:blur(1.65px)}.glass.foot{position:absolute;bottom:24px;left:16px;right:16px;padding:8px;border-radius:55px;gap:10px;justify-content:space-between}.foot button{flex:1;min-height:46px;font-weight:600}
 .warn{background:#fff1d1;color:#774500;font-size:.96em;border-radius:15px;padding:5px 13px}.warn button{min-height:44px;font-weight:bold}.mini{padding:8px 12px;min-height:44px;display:flex;gap:6px;align-items:center;justify-content:center;font-weight:600;font-size:.95em;border-radius:23px}.chosen,.mini.active{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 textarea{width:100%;resize:vertical;background:var(--paper);color:var(--ink);border-radius:16px;min-height:370px;font-family:inherit;font-size:1.04em;line-height:1.6;padding:17px;border:0}
 #modal{position:absolute;inset:0;background:#0005;display:flex;align-items:center;justify-content:center;z-index:10;backdrop-filter:blur(1.5px)}.prompt{width:290px;text-align:center;border-radius:34px;flex-direction:column;color:var(--ink);padding:23px 14px 14px}.prompt p{line-height:1.38;margin:7px 9px 19px}.prompt b{font-size:1.15em}.prompt button{flex:1;min-height:46px;border-radius:30px;background:color-mix(in srgb,var(--sub) 13%,transparent);font-weight:550}.danger{color:#d22c2c!important}.dark .danger{color:#ff7570!important}.prompt.bottom{align-self:flex-end;margin-bottom:26px;width:91%;gap:6px}.bottom button{width:100%;flex:auto}#phone.solid :is(.glass,nav){background:var(--paper);backdrop-filter:none;border-color:transparent;box-shadow:0 2px 9px #13182115}
@@ -43,15 +43,127 @@ textarea{width:100%;resize:vertical;background:var(--paper);color:var(--ink);bor
 #phone .warn{gap:6px}
 #phone .call{white-space:nowrap}
 @media(max-width:380px){.v{min-width:0}.appearance{padding-inline:14px}.head b{font-size:1em}.warn b{font-size:.9em}.row small{max-width:48%;text-align:right}.grid .call{white-space:normal!important}}
+/* The scan action shares the safe area with tabs, never the tab hit target. */
+#phone{--bottom:max(20px,env(safe-area-inset-bottom));--edge:17px;--dock:68px}
+@media(max-width:790px){#phone{--bottom:max(12px,env(safe-area-inset-bottom))}}
+@media(max-width:365px){#phone{--edge:10px;--dock:62px}}
+nav{bottom:var(--bottom);height:var(--dock);inset-inline:var(--edge)}
+nav.withScan{right:calc(var(--edge) + var(--dock) + 11px)}
+#phone .quick{position:absolute;bottom:var(--bottom);right:var(--edge);height:var(--dock);width:var(--dock);padding:0;flex-direction:column;gap:3px;font-size:11px;border-radius:50%;border:1px solid #ffffff36;box-shadow:0 5px 15px #1c2c3a2b,inset 0 1px 2px #ffffff78}
+.import{min-height:44px;border-radius:26px;padding:0 15px;gap:6px;font-weight:600}
+main.prefs{display:flex;flex-direction:column;padding-bottom:calc(var(--dock) + var(--bottom) + 20px)}
+.prefs>*{flex:none}.prefs .sizeBlock{margin-top:auto}.sizeBlock h4{margin-top:16px}
+#phone .sizeBlock .padded{padding:14px 15px 9px}
+#phone .sizeBlock .ranger{margin-inline:-8px}
+#phone .ranger input{touch-action:pan-y}
+#reset{margin:0 0 5px}.sizeBlock #sz{font-size:.94em;font-weight:600;color:var(--accent)}
+#phone .sizeBlock .mini{white-space:normal}
+#phone .camera,.inspection{display:flex;flex-direction:column;align-items:stretch;height:100%;width:100%}
+#phone.capturing{background:#101112;color:#fff}
+#phone .capturingBar{background:#101112}
+main.captureScreen,main.reviewScreen{overflow:hidden;padding:0}
+.camera{padding-bottom:var(--bottom);--accent:#ffe06d;--on:#151616;--paper:#262728;--sub:#d1d5d7;--ink:white}
+.camera .head,.inspection .head{margin:1px var(--edge) 10px;flex-shrink:0;min-height:45px}
+.camera .head b{font-size:16px;display:flex;align-items:center;gap:7px}
+.camera .head .glass{background:#ffffff18;color:white;box-shadow:inset 0 .7px 1px #fff3;border-color:#ffffff25}
+.camera .head .lit{color:#ffe067}
+.viewfinder{flex:1;min-height:0;isolation:isolate;overflow:hidden;position:relative;display:grid;place-items:center;container-type:size;
+ background:linear-gradient(160deg,#25170870,transparent 35%,#f7c9890a 62%,#58331f88),linear-gradient(90deg,#aa7951,#d2a27b 32%,#d8ad83 60%,#b78052)}
+.viewfinder:before{content:"";position:absolute;inset:-25%;transform:rotate(18deg);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='960'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.47 .009' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");mix-blend-mode:multiply;opacity:.65}
+.viewfinder:after{content:"";position:absolute;inset:0;background:linear-gradient(143deg,#140b024a,transparent 32%,#fff7d80d 61%,#36291315),linear-gradient(0deg,#0004,transparent 22%);pointer-events:none}
+.litDesk{filter:brightness(1.16)}
+.pencil{position:absolute;width:12px;height:75%;top:15%;right:3%;background:linear-gradient(90deg,#151c20,#393c3c 28%,#666 46%,#454645 53%,#17171a);transform:rotate(11deg);box-shadow:5px 3px 6px #39221a7a;border-radius:4px 4px 1px 1px}
+.pencil:after{content:"";position:absolute;inset:3% 0 auto;height:4%;background:linear-gradient(90deg,#806839,#e3c880,#fbf0af,#987331);border-block:1px solid #362c17}
+.target{position:relative;transform:perspective(950px) rotateX(8deg) rotateZ(-5deg);box-shadow:2px 5px 6px #20170d70,6px 11px 24px #2215004a;zoom:1}
+.target .sheet{background:linear-gradient(144deg,#eae5db,#fffdf6 48%,#f4f2ea)}
+.target:after{content:"";position:absolute;inset:-2px;background:#ffd9540f;border:2px solid #ffdc50;box-shadow:0 0 0 2000px #241b0f15;z-index:1}
+.target i{position:absolute;inset:-3px;z-index:2;background:linear-gradient(#ffe76a,#ffe76a) left top/24px 5px,linear-gradient(#ffe76a,#ffe76a) left top/5px 24px,linear-gradient(#ffe76a,#ffe76a) right top/24px 5px,linear-gradient(#ffe76a,#ffe76a) right top/5px 24px,linear-gradient(#ffe76a,#ffe76a) left bottom/24px 5px,linear-gradient(#ffe76a,#ffe76a) left bottom/5px 24px,linear-gradient(#ffe76a,#ffe76a) right bottom/24px 5px,linear-gradient(#ffe76a,#ffe76a) right bottom/5px 24px;background-repeat:no-repeat}
+#phone .lensLabel{position:absolute;z-index:2;bottom:12px;background:#1e1d18b8;backdrop-filter:blur(10px);color:white;padding:7px 13px;font-size:13px;border-radius:30px;display:flex;gap:6px;align-items:center;font-weight:600}
+.rail{display:flex;justify-content:safe center;gap:9px;overflow-x:auto;overflow-y:hidden;padding:8px 14px;flex-shrink:0;min-height:83px;align-items:center;scroll-padding:14px}
+.camera .rail{padding-block:13px 8px}
+.thumb{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 49px;height:65px;border-radius:5px;box-shadow:0 2px 6px #12121218}
+.thumb .cover{width:49px;height:65px}
+.thumb .sheet{zoom:1;transform:scale(.17);text-align:left}
+.thumb.active{outline:2px solid var(--accent);outline-offset:2px}
+.thumb span.num{position:absolute;bottom:3px;left:3px;min-width:16px;border-radius:5px;background:#1d252be3;color:#fff;font-size:11px;line-height:16px;font-weight:650;padding-inline:3px}
+.thumb .flag{position:absolute;top:-4px;right:-4px;width:17px;background:#ffcc45;color:#322200;line-height:17px;font-size:12px;font-weight:800;border-radius:50%;box-shadow:0 1px 4px #0002}
+.thumb.live,.thumb.plus{background:color-mix(in srgb,var(--accent) 7%,transparent);border:1.3px dashed var(--accent);color:var(--accent);flex-direction:column;gap:4px;font-weight:650;font-size:11px}
+.captureButtons{margin:0 14px;display:grid;grid-template-columns:1fr 94px 1fr;align-items:center;justify-items:center;height:98px;flex:none}
+.captureButtons .shutter{border-radius:50%;width:68px;height:68px;background:white;box-shadow:0 0 0 3px #101112,0 0 0 6px white;touch-action:manipulation}
+.captureButtons .shutter:active{transform:scale(.92);background:#cecece}
+.captureButtons .call{font-size:15px;min-height:46px;padding:0 17px}
+.captureButtons .mini{font-size:14px}
+.emptyRail{display:grid;place-items:center;text-align:center;padding:12px;color:#e4e4e4;font-size:14px;min-height:86px}
+#phone .camera .call{background:#ffdf69}
+.inspection{padding:0 var(--edge) var(--bottom);gap:8px}
+.inspection .head{margin:0}
+.inspection .rail{margin-inline:calc(-1 * var(--edge))}
+.inspection .paperView{min-height:0;flex:1;overflow:hidden;position:relative;display:grid;place-items:center;background:color-mix(in srgb,var(--alt) 10%,var(--bg));border-radius:18px;touch-action:pan-y}
+.paperView .sheet{border-radius:3px;box-shadow:0 2px 11px #1721292e}
+.inspection .position{font-size:14px;min-height:44px;font-weight:600;gap:0}
+.position button{min-width:44px;justify-content:center;display:flex;gap:5px;align-items:center;font-weight:600;color:var(--accent);padding:0 6px;min-height:44px}
+.inspection .warn{font-size:14px;padding-block:0;flex:none}
+.inspection .warn button{display:flex;align-items:center;gap:6px}
+.inspection .warn b{font-size:1em}
+#phone .inspection .foot{position:static;margin:0;gap:2px;flex:none}
+.inspection .foot .mini{font-size:14px;padding-inline:5px}
+.orderItem{display:flex;align-items:center;gap:8px;padding:10px}
+.orderItem .mini{height:44px;min-width:44px;padding:0}
+.orderItem small{display:block}
+.ocrRail{margin-inline:-15px}
+.capPage{position:relative}
+.capPage header{color:#215954}.capPage h1{font-size:27px;margin:19px 0 10px}
+.capPage p{margin:10px 0 14px}
+.capPage section{padding:7px 0}
+.capPage section:last-child{position:absolute;bottom:14px;inset-inline:25px}
+.capPage .quote{font-size:10px;padding:8px 9px;border-radius:3px;background:#e3eeea}
+.capPage .sign{font:italic 20px Georgia,serif;transform:rotate(-4deg);margin-left:8px;color:#163c74}
+.capPage .meter{height:7px;border-radius:3px;display:block;background:linear-gradient(90deg,#155c56 56%,#72aba0 56% 78%,#d7eae6 78%)}
+@keyframes land{from{transform:scale(.7) translateY(-14px);opacity:.2}}
+@keyframes snap{from{opacity:.46}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.justShot .thumb.new{animation:land .25s ease-out}.justShot .viewfinder{animation:snap .24s ease-out}}
+@media(max-height:690px){.inspection{gap:3px}.camera .head,.inspection .head{margin-bottom:2px}.captureButtons{height:83px}.camera .rail,.inspection .rail{padding-block:7px;min-height:79px}.inspection .foot{padding:4px}}
+@media(max-width:355px){.captureButtons{margin-inline:4px}.inspection .foot svg{width:17px}.inspection .foot .mini{font-size:13px}.orderItem{gap:3px;padding-inline:5px}}
+
+
+.inspection .position{margin:0 auto;gap:12px}
+.inspection .rail{padding-top:6px}
+.inspection .warn{padding:0 12px}
+#phone .camera .head .glass.lit{background:#ffe06d;color:#141519}
+.ranger input{min-height:44px}
+#phone .captureButtons button[disabled]{opacity:.43}
+#phone .prefs .sizeBlock #sz{line-height:1.35}
+#phone .prefs .sizeBlock h4{font-weight:600}
+@media(max-width:790px) and (max-height:740px){
+ .prefs .stage{height:82px}.prefs h4{margin-block:12px 6px}
+ #phone .prefs .head{margin-bottom:9px}.prefs .cell{min-height:44px}
+}
+@media(max-width:790px) and (max-height:646px){
+ main.prefs{display:block}
+ .prefs .sizeBlock{position:sticky;bottom:0;padding-top:2px;background:var(--bg)}
+ .prefs .sizeBlock h4{margin-top:5px}
+ main.prefs{padding-bottom:0;height:calc(100% - var(--dock) - var(--bottom) - 30px)}
+}
+.sizeHeader{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+#phone .sizeHeader h4{margin-block:0}
+#phone .sizeHeader #reset{margin:0;color:var(--accent)}
+#phone .sizeHeader #reset .mini{font-size:.93em}
+#phone .inspection .head b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:790px) and (max-height:646px){
+ .prefs .sizeBlock{box-shadow:0 -7px 8px var(--bg)}
+}
 </style>
-<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Try scanning a two-page agreement. Replace the blurry page, correct the text and choose a format.</p><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, file sizes and sharing are simulated. Apple’s native controls will render on iPhone.</small></aside>
+<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, file sizes and sharing are simulated. Apple’s native controls will render on iPhone.</small></aside>
 <div id="phone" aria-label="iPhone prototype"></div>
 <script>
 const palettes={"Glacier":[["#255BA4","#FFFFFF","#3D6594","#F2F6FB","#FFFFFF","#17283B","#53667D"],["#B5D9FF","#10243D","#ACCCF0","#111923","#1B2633","#EFF5FC","#A7BACF"]],"Afterhours":[["#7142A9","#FFFFFF","#67528F","#F4F1FA","#FFFFFF","#252037","#665879"],["#D1B4FF","#271440","#BFB0E4","#12101B","#211D2F","#F4EFFF","#B8ACCB"]],"Porcelain":[["#323B3F","#FFFFFF","#526777","#F6F5F2","#FFFFFF","#202221","#60635D"],["#DBE4E9","#20272A","#B7C7D1","#171715","#242421","#F3F3EB","#B9BCB0"]],"Ion":[["#516700","#FFFFFF","#53603B","#F4F7EC","#FFFFFF","#202719","#58634C"],["#D7FF4F","#182000","#BECD98","#10170D","#20291C","#F4F8E9","#B8C4A6"]],"Ember":[["#A74416","#FFFFFF","#79523E","#FCF4EE","#FFFFFF","#302019","#735A4D"],["#FF9C68","#321B0E","#DDB49D","#21150F","#33231B","#FFF2E9","#D1B8AA"]],"Bloom":[["#902755","#FFF9FB","#75475E","#F6EEEB","#FFFAF7","#30212B","#6C5261"],["#ECA8CC","#35152A","#D7AFC4","#21191E","#31252C","#FFF2F8","#CDB1BF"]],"Blueprint":[["#2151C7","#FFFFFF","#415C8C","#EDF2FF","#FFFFFF","#132747","#526582"],["#A8C4FF","#10275C","#B2C4E6","#111B30","#202F4A","#F0F5FF","#B6C5DF"]],"Titanium":[["#475465","#FFFFFF","#536174","#F1F3F6","#FFFFFF","#222830","#5D6877"],["#D4DCE8","#202731","#BBC8DA","#15171B","#242830","#F2F5FA","#B6C0CE"]],"Sand":[["#804A29","#FFFFFF","#775334","#F3EDE1","#FFFCF6","#362B22","#705E4C"],["#EBC3A0","#382110","#D6C1A7","#1D1914","#302820","#FCF4E6","#CBBBA7"]]};
 const icon='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiPgogIDx0aXRsZT5QYWdlZmluIOKAoiBDcmVhc2U8L3RpdGxlPgogIDxwYXRoIGZpbGw9IiMwZDEwMTYiIGQ9Ik0wIDBIMTAyNFYxMDI0SDBaIi8+CiAgPHBhdGggZmlsbD0iI2ZkZmRmYSIgZD0iTTIzMSAzMDMgNjExIDE0MyA4MDYgMjQxIDQyNyA0MDYgNDI3IDc5NSAyMzEgODgwWiIvPgogIDxwYXRoIGZpbGw9IiM5OGFiYzIiIGQ9Ik0yMzEgMzAzIDQyNyA0MDZWNzk1TDIzMSA4ODBaIi8+CiAgPHBhdGggZmlsbD0iI2ZkZmRmYSIgZD0iTTIzMSAzMDMgNDI3IDQwNlY2ODJMMjMxIDg4MFoiLz4KICA8cGF0aCBmaWxsPSIjNzA4NDlkIiBkPSJNNjExIDE0MyA4MDYgMjQxVjUyMkw2MTEgNDIxWiIvPgogIDxwYXRoIGZpbGw9IiNlMWViZjciIGQ9Ik0yMzEgMzAzIDYxMSAxNDMgODA2IDI0MSA0MjcgNDA2WiIvPgogIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik00MjcgNTAyIDgwNiAzNDAgODA2IDUyMiA0MjcgNjg0WiIvPgogIDxwYXRoIGZpbGw9IiNjNWQzZTYiIGQ9Ik00MjcgNjg0IDYxMSA2MDQgNDI3IDUwMloiLz4KPC9zdmc+Cg==';
 document.querySelector('.mark').src=icon
-const sizes=['Ultra compact','Extra compact','Compact','Small','Standard','Large','Largest']
+const sizes=['Ultra compact','Extra compact','Compact','Small','Medium','Large','Largest']
 const glyphs={
+ plus:'M5 12h14M12 5v14',up:'M5 14l7-7 7 7',down:'M5 9l7 7 7-7',
+ camera:'M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
+ bolt:'M14 2 4 14h7l-1 8 10-13h-7z',noBolt:'M10 6l4-4-1 7h7l-4 5m-3 4-3 4 1-8H4l3-4M3 3l18 18',
  home:'M3 7h18v14H3z M5 4h14M7 1h10M9 11h6',tools:'M5 3h4v6H3V3z M15 3h6v6h-6z M3 15h6v6H3zM15 18h6m-3-3v6',settings:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 4A2 2 0 1 0 10 4M15 16a2 2 0 1 0 .01 4A2 2 0 1 0 15 16',
  scan:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M3 12h18M8 8h8M8 16h6',
  imp:'M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6',back:'M15 5 8 12l7 7',next:'M9 6l6 6-6 6',x:'M6 6l12 12M6 18 18 6',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
@@ -63,11 +175,9 @@ const g=(k,n=21)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="n
 const $=s=>document.querySelector(s),phone=$('#phone')
 let pref={size:0,theme:'Porcelain',solid:false,dark:false}
 try{Object.assign(pref,JSON.parse(localStorage.getItem('pagefin.study.v1')||'{}'))}catch{}
-let lastTab=['Library','Tools','Settings'];let tab=0,screen='Library',page=0,blurry=true,quality=72,format=0,modal='',file=0,saved=false,retaking=false
+let lastTab=['Library','Tools','Settings'];let tab=0,screen='Library',page=0,quality=72,format=0,modal='',file=0,saved=false,retaking=false
 const titles=['Studio agreement','Oslo itinerary','Equipment invoice','Workshop notes','Cafe receipt','Rental checklist']
 const captions=['Marina Studio','Travel · 18 June','Studio · 14 June','Design · 9 June','Expenses · 7 June','Home · 2 June']
-const paras=['Studio hire agreement\n\nMarina Studio • MS-2604\nDate of hire   18 June\nRoom   Studio Two\nHours   09:00 – 17:00\n\nThe booking includes use of the daylight studio and all equipment on the inventory.','Booking details\n\nReference   MS-2604\n\nPlease return all equipment to the marked shelves. Leave the access card at reception.\n\nRoom hire   $320\nEquipment   $60\nTotal   $380']
-let edits=[...paras], archived=null
 const samples=[
  null,
  ['Depart from Oslo Central Station. Keep the booking reference for the return journey.','Platform|04','Destination|Bergen','Arrival|16:12','Window seats are reserved in coach C.'],
@@ -111,14 +221,11 @@ function sheet(i,p=0){
 }
 const listrow=(ico,name,sub,action)=>btn(name,action,'',g(ico)+'<span class="grow">'+name+'</span><small>'+sub+'</small>'+g('next',15))
 function library(){
- return `<div class="row"><h2>Library</h2>${circle('settings','Settings','Settings')}</div>
+ return `<div class="row"><h2>Library</h2>${btn('Import',"ask('import')",'glass import',g('imp',18)+'Import')}</div>
  <label class="search flex">${g('search',19)}<input placeholder="Search scans and text" aria-label="Search sample scans" oninput="searchDocs(this.value)"></label>
- <div class="grid">${btn('Scan',"startScan()",'call',g('scan')+' Scan')}${btn('Import',"ask('import')",'glass secondary',g('imp')+'&nbsp; Import')}</div>
- <h3>Recent</h3><div class="table">${titles.map((t,i)=>i===0&&!saved?'':btn(t,'openFile('+i+')','doc','<div class="cover">'+sheet(i)+'</div><div class="v grow"><b class="docname">'+t+'</b><small>'+captions[i]+'</small><time>2 pages</time></div>'+g('next',16))).join('')}</div><p id="empty" hidden>No matching samples</p>`
+ <h3>Recent</h3><div class="table">${titles.map((t,i)=>i===0&&!saved?'':btn(t,'openFile('+i+')','doc','<div class="cover">'+(i?sheet(i):paper(archived.pages[0],0))+'</div><div class="v grow"><b class="docname">'+t+'</b><small>'+captions[i]+'</small><time>'+(i?'2 pages':countLabel(archived.pages.length))+'</time></div>'+g('next',16))).join('')}</div><p id="empty" hidden>No matching samples</p>`
 }
-function searchDocs(q){let count=0;document.querySelectorAll('.doc').forEach(el=>{el.style.display=(el.textContent+(archived&&el.ariaLabel===titles[0]?archived.edits.join(' '):'')).toLowerCase().includes(q.trim().toLowerCase())?'flex':'none';count+=el.style.display==='flex'});$('#empty').hidden=!!count}
-function openFile(i){if(!i&&archived){blurry=archived.blurry;edits=[...archived.edits]}file=i;page=0;goto(i?'Sample':'Review')}
-function startScan(){file=page=0;retaking=false;blurry=true;edits=[...paras];goto('Capture')}
+function searchDocs(q){let count=0;document.querySelectorAll('.doc').forEach(el=>{el.style.display=(el.textContent+(archived&&el.ariaLabel===titles[0]?archived.pages.map(r=>r.text).join(' '):'')).toLowerCase().includes(q.trim().toLowerCase())?'flex':'none';count+=el.style.display==='flex'});$('#empty').hidden=!!count}
 function tools(){return '<h2>Tools</h2><p class="muted">Try a tool with the studio agreement.</p><div class="grid">'+[['scan','Scan pages','startScan()'],['text','Extract text',"demo('Text')"],['doc','Convert to Word',"demo('Export');choose(1)"],['imp','Compress PDF',"demo('Export');choose(0)"]].map(([i,n,a])=>btn(n,a,'card tools',g(i,26)+'<b>'+n+'</b>')).join('')+'</div><h3>More planned tools</h3>'+card('Merge & split PDFs · Sign · Redact · ID cards · Receipt tables','padded')}
 function settings(){
  return `<h2>Settings</h2>${btn('Appearance',go('Appearance'),'card appearance','<span class="swatches"><img src="'+icon+'" alt=""></span><span class="v grow"><b style="font-size:1.36em">Appearance</b><small>'+pref.theme+' · Crease</small></span>'+g('next',17))}
@@ -129,7 +236,7 @@ function settings(){
 function range(label,lo,hi,val,code){return '<input aria-label="'+label+'" type="range" min="'+lo+'" max="'+hi+'" step="1" value="'+val+'" style="--pos:'+100*(val-lo)/(hi-lo)+'%" oninput="this.style.setProperty(\'--pos\',100*(this.value-this.min)/(this.max-this.min)+\'%\');'+code+'">'}
 function sizeTo(v){
  pref.size=Math.min(6,Math.max(0,v));apply()
- const a=$('.ranger input');a.value=pref.size;a.style.setProperty('--pos',pref.size*100/6+'%');a.setAttribute('aria-valuetext',sizes[pref.size]);$('#sz').textContent=sizes[pref.size];$('.ranger button').disabled=!pref.size;$('.ranger button:last-child').disabled=pref.size===6;$('#reset').hidden=pref.size===4
+ const a=$('.ranger input');a.value=pref.size;a.style.setProperty('--pos',pref.size*100/6+'%');a.setAttribute('aria-valuetext',sizes[pref.size]);$('#sz').textContent=sizes[pref.size];$('.ranger button').disabled=!pref.size;$('.ranger button:last-child').disabled=pref.size===6;$('#reset').hidden=pref.size===0
 }
 function appearance(){
  const sw='<div class="sample"><i></i><i></i><i></i><i></i><i></i></div>'
@@ -138,52 +245,196 @@ function appearance(){
  <div class="flex cell"><div class="grow v"><b>Studio agreement</b><small>Searchable PDF · 2 pages</small></div>${g('doc',24)}</div>`)+
  '<div class="row card cell" style="display:flex;margin-top:16px"><b>App icon</b><span class="flex"><small>Crease</small><img width="35" alt="" style="border-radius:8px" src="'+icon+'"></span></div><h4>Surfaces</h4>'+
  segment(['Liquid Glass','Solid'],+pref.solid,i=>"setting('solid',"+!!i+")")+
- '<h4>Text &amp; spacing</h4>'+card('<div class="row"><b>Interface size</b><small id="sz"></small></div><div class="flex ranger">'+btn('Decrease interface size','sizeTo(pref.size-1)','','A')+range('Interface size',0,6,pref.size,'sizeTo(+this.value)')+btn('Increase interface size','sizeTo(pref.size+1)','','A')+'</div><div id="reset">'+btn('Reset to Standard','sizeTo(4)','mini chosen wide',g('reset',16)+' Reset to Standard')+'</div>','padded')+
- '<h4>Display</h4>'+segment(['Light','Dark'],+pref.dark,i=>"setting('dark',"+!!i+")")
+ '<h4>Display</h4>'+segment(['Light','Dark'],+pref.dark,i=>"setting('dark',"+!!i+")")+
+ '<div class="sizeBlock"><div class="sizeHeader"><h4>Text &amp; spacing</h4><div id="reset">'+btn('Reset to Ultra compact','sizeTo(0)','mini',g('reset',15)+' Reset')+'</div></div>'+card('<div class="row"><b>Interface size</b><small id="sz"></small></div><div class="flex ranger">'+btn('Decrease interface size','sizeTo(pref.size-1)','','A')+range('Interface size',0,6,pref.size,'sizeTo(+this.value)')+btn('Increase interface size','sizeTo(pref.size+1)','','A')+'</div>','padded')+'</div>'
 }
 function themes(){
  return header('Theme','Appearance')+'<div class="grid">'+Object.entries(palettes).map(([n,p])=>{let c=p[+pref.dark];return `<button class="themebox" style="background:${c[4]};color:${c[5]};border-color:${pref.theme===n?c[0]:'transparent'}" onclick="pref.theme='${n}';goto('Appearance')"><div class="row"><span><i style="background:${c[0]}"></i><i style="background:${c[6]}"></i></span>${pref.theme===n?g('ok',17):''}</div><b>${n}</b></button>`}).join('')+'</div>'
 }
-function capture(){
- return header(retaking?'Retake page 2':'Scan · '+(page+1)+' of 2',retaking?'Review':'Library')+'<div class="focus camera">'+sheet(0,page)+'</div><div style="text-align:center"><small>Sample camera · Tap the shutter</small>'+btn('Capture page','snap()','shutter',g('scan',31))+'</div>'
+// A page carries its own source and transcript, even when its position changes.
+const studioPages=[
+ ['Studio hire agreement','18 June · Studio Two','The booking includes the daylight studio and the equipment listed in this agreement.',['Booking reference|MS-2604','Access|09:00 – 17:00','Room|Studio Two'],'Please keep a copy for your records.'],
+ ['Booking details','Rates and charges','Equipment can be reserved until 24 hours before arrival. Please quote MS-2604 when you pay.',['Room hire|$320','Equipment|$60','Total|$380'],'Payment is due before the session.'],
+ ['Equipment list','18 June · Inventory','Check all items before the session. Return the equipment to the marked shelves.',['Daylight panels|02','Camera stands|03','Backdrop rolls|04'],'Report any damage to the front desk.'],
+ ['Studio access','Arrival and departure','Collect your key at reception. The lift and equipment entrance are beside the main lobby.',['Reception opens|08:30','Session begins|09:00','Return keys by|17:15'],'Please sign in when you arrive.'],
+ ['Floor plan','Level 2 · Studio Two','Use the south door for deliveries. Keep the path to the exit clear.',['Studio floor|82 m²','Maximum capacity|12 people'],'The marked area is for equipment.'],
+ ['Signatures','Booking MS-2604','The parties confirm the equipment list and charges. Both parties should keep a copy.',['Signed by|M. Santos','Date|18 June'],'M. Santos']
+]
+function content(source){
+ if(source<studioPages.length)return studioPages[source]
+ return ['Session notes','Entry '+(source-5)+' · Studio Two','Production log for the studio booking. Attach these notes to the agreement for future reference.',['Booking|MS-2604','Log entry|'+(source-5),'Date|18 June'],'Marina Studio production team']
 }
-function snap(){if(retaking){blurry=false;retaking=false;goto('Review')}else if(page===0){page=1;render()}else goto('Review')}
+function makePage(source){
+ const [title,subtitle,body,rows,note]=content(source)
+ return {source,blur:source===1,text:[title,subtitle,body,rows.join('\n').replaceAll('|','   '),note].join('\n\n')}
+}
+let pages=[], archived=null, nextSource=0, flash=false, removed=null, captureBase=0, returnPage=0
+function countLabel(n=pages.length){return n+' '+(n===1?'page':'pages')}
+function paper(record,number,preview=false){
+ const [title,subtitle,body,rows,note]=content(record.source)
+ const detail=[
+  '',
+  '<i class="meter"></i>',
+  '<div style="display:flex;gap:7px;margin-block:8px">'+['01','02','03'].map((n,i)=>'<div style="flex:1;border-radius:3px;background:'+['#1f5651','#518e83','#a3c9bb'][i]+';color:white;font:italic 19px Georgia;padding:6px">'+n+'</div>').join('')+'</div>',
+  '<div class="quote">→ &nbsp; Entrance B &nbsp; / &nbsp; Level 2</div>',
+  '<svg width="100%" height="66" viewBox="0 0 240 66"><path d="M1 2H239V64H1Z" stroke="#174442" stroke-width="2" fill="#e2ede9"/><path d="M68 1V64M69 25H0M188 1V64M188 31H240" stroke="#174442" stroke-width="2"/><path fill="#8dbbb0" d="M76 8h36v48H76z"/><text x="120" y="36" fill="#215954">Studio Two</text></svg>'
+ ][record.source]||''
+ return '<div class="sheet capPage'+(record.blur&&!preview?' blurry':'')+'"><header><span>◒ &nbsp;MARINA STUDIO</span><span>MS-2604</span></header><h1>'+title+'</h1><strong>'+subtitle+'</strong><p>'+body+'</p>'+detail+
+ rows.map(row=>'<section class="row">'+row.split('|').map(field=>'<span>'+field+'</span>').join('')+'</section>').join('')+
+ '<p class="'+(record.source===5?'sign':'quote')+'">'+note+'</p><section class="row"><em>Marina Studio</em><em>'+String(number+1).padStart(2,'0')+'</em></section></div>'
+}
+function resetBatch(n=0){
+ file=0;page=Math.max(0,n-1);nextSource=n;retaking=false;removed=null;captureBase=n;format=0
+ pages=Array.from({length:n},(_,i)=>makePage(i))
+}
+function openFile(i){
+ if(!i&&archived){resetBatch();pages=structuredClone(archived.pages);nextSource=archived.nextSource;captureBase=pages.length}
+ file=i;page=0;goto(i?'Sample':'Review')
+}
+function startScan(){resetBatch();goto('Capture')}
+function addPage(){retaking=false;captureBase=pages.length;goto('Capture')}
+function retake(i){returnPage=page;page=i;retaking=true;goto('Capture')}
+function selectPage(i){
+ if(!pages[i])return
+ page=i
+ if(screen==='Capture'){retaking=false;goto('Review')}
+ else render(true)
+}
+function rail(mode){
+ let live=mode==='Capture'&&!retaking
+ return '<div class="rail '+(mode==='Text'?'ocrRail':'')+'" role="group" aria-label="Pages">'+pages.map((record,i)=>{
+  const current=!live&&page===i
+  const tag='Page '+(i+1)+(record.blur&&!record.accepted?', looks blurry':'')
+  return '<button class="thumb'+(current?' active':'')+(i===pages.length-1?' new':'')+'" aria-current="'+current+'" aria-label="'+tag+'" onclick="selectPage('+i+')"><div class="cover" aria-hidden="true">'+paper(record,i)+'</div><span class="num">'+(i+1)+'</span>'+(record.blur&&!record.accepted?'<span class="flag">!</span>':'')+'</button>'
+ }).join('')+(live?'<div class="thumb live">'+g('scan',19)+'<span>Next</span></div>':mode==='Review'?btn('Add page','addPage()','thumb plus',g('plus',19)+' Add'):'')+'</div>'
+}
+function leaveCamera(){
+ if(retaking){retaking=false;page=returnPage;goto('Review')}
+ else if(pages.length)goto('Review')
+ else goto(tabs[tab])
+}
+function capture(){
+ const position=retaking?page:pages.length
+ const src=retaking?pages[page].source:nextSource
+ const note=retaking?'Retake page '+(page+1):pages.length?countLabel()+' captured':'Scan document'
+ const back=retaking||pages.length?'Back to review':'Close camera'
+ return '<div class="camera"><div class="head">'+btn(back,'leaveCamera()','glass circle',g(pages.length?'back':'x'))+
+ '<b role="status">'+(pages.length&&!retaking?g('copy',19):'')+note+'</b>'+btn(flash?'Flash off':'Flash on','flash=!flash;render()','glass circle'+(flash?' lit':''),g(flash?'bolt':'noBolt'))+'</div>'+
+ '<div class="viewfinder'+(flash?' litDesk':'')+'"><div class="pencil"></div><div class="target">'+paper(makePage(src),position,true)+'<i></i></div><span class="lensLabel">'+g('scan',16)+(retaking?'Replace page ':'Page ')+(position+1)+'</span></div>'+
+ (pages.length?rail('Capture'):'<div class="emptyRail">Tap the shutter for each page</div>')+
+ '<div class="captureButtons">'+(retaking?btn('Cancel','leaveCamera()','mini'):pages.length>captureBase?btn('Undo last capture','undoCapture()','mini',g('reset',17)+' Undo'):'<span></span>')+
+ btn(retaking?'Replace page':'Capture page','snap()','shutter','<span></span>')+
+ (retaking?'<span></span>':pages.length?btn('Review',"goto('Review')",'call'):'<button disabled class="call">Review</button>')+'</div></div>'
+}
+function snap(){
+ if(retaking){
+  pages[page]={...pages[page],blur:false}
+  retaking=false;goto('Review');return
+ }
+ pages.push(makePage(nextSource++));page=pages.length-1
+ render();$('.camera').classList.add('justShot')
+}
+function undoCapture(){
+ if(pages.length<=captureBase)return
+ nextSource=pages.pop().source;page=Math.max(0,pages.length-1);render()
+}
 function review(){
- let warn=blurry&&!file
- return '<div class="head">'+(file?circle('back','Library','Back'):btn('Close scan',"ask('discard')",'glass circle',g('x')))+'<b>'+titles[file]+'</b>'+(file?'<div style="width:44px"></div>':btn('Export',go('Export'),'call small'))+'</div>'+
- '<div class="focus">'+sheet(file,page).replace('class="sheet"','class="sheet '+(warn&&page?'blurry':'')+'"')+'</div>'+
- segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')+
- (warn?'<div class="row warn" style="margin-top:14px">'+g('alert',19)+'<b>Page 2 looks blurry</b>'+btn('Retake',"retaking=true;page=1;goto('Capture')")+'</div>':'<p style="text-align:center" class="muted">2 pages · Sample scan</p>')+
- (file?'':'<div class="glass foot">'+btn('Read text',go('Text'),'mini',g('text')+' Text')+btn('Share',go('Export'),'mini',g('share')+' Share')+btn('Discard scan',"ask('discard')",'mini danger',g('trash'))+'</div>')
+ if(file)return header(titles[file],'Library')+'<div class="focus">'+sheet(file,page)+'</div>'+segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')
+ const bad=pages.findIndex(r=>r.blur&&!r.accepted)
+ const warn=bad<0?'':'<div class="row warn">'+btn('Inspect blurry page','selectPage('+bad+')','',g('alert',18)+'<b>Page '+(bad+1)+' looks blurry</b>')+(bad===page?btn('Keep page','pages[page].accepted=true;render()','','Keep'):btn('View blurry page','selectPage('+bad+')','','View '+g('next',14)))+'</div>'
+ return '<div class="inspection"><div class="head">'+btn('Discard scan',"ask('discard')",'glass circle',g('x'))+'<b>Studio agreement</b>'+btn('Export',go('Export'),'call small')+'</div>'+
+ '<div class="paperView">'+paper(pages[page],page)+'</div>'+
+ '<div class="row position"><button aria-label="Previous page" onclick="selectPage(page-1)" '+(page===0?'disabled':'')+'>'+g('back',18)+'</button><span role="status">Page '+(page+1)+' of '+pages.length+'</span><button aria-label="Next page" onclick="selectPage(page+1)" '+(page===pages.length-1?'disabled':'')+'>'+g('next',18)+'</button></div>'+
+ rail('Review')+warn+
+ '<div class="glass foot">'+btn('Read text',go('Text'),'mini',g('text',18)+' Text')+btn('Arrange pages',go('Arrange'),'mini',g('tools',18)+' Arrange')+btn('Retake current page','retake('+page+')','mini',g('camera',18)+' Retake')+'</div></div>'
+}
+function arrange(){
+ return header('Arrange pages','Review',btn('Done',go('Review'),'call small'))+
+ '<div class="row" style="margin-bottom:10px"><b>'+countLabel()+'</b>'+(removed?btn('Undo removal','undoRemove()','mini chosen',g('reset',17)+' Undo removal'):btn('Add pages','addPage()','mini chosen',g('plus',17)+' Add pages'))+'</div>'+
+ '<div class="table">'+pages.map((r,i)=>'<div class="orderItem"><div class="cover">'+paper(r,i)+'</div><div class="grow"><b>Page '+(i+1)+'</b><small>'+content(r.source)[0]+'</small></div>'+
+ '<button class="mini" aria-label="Move page '+(i+1)+' up" onclick="movePage('+i+',-1)" '+(i?'':'disabled')+'>'+g('up')+'</button>'+
+ '<button class="mini" aria-label="Move page '+(i+1)+' down" onclick="movePage('+i+',1)" '+(i===pages.length-1?'disabled':'')+'>'+g('down')+'</button>'+
+ '<button class="mini danger" aria-label="Remove page '+(i+1)+'" onclick="removePage('+i+')" '+(pages.length===1?'disabled':'')+'>'+g('trash',19)+'</button></div>').join('')+'</div>'
+}
+function movePage(i,step){
+ const j=i+step
+ if(!pages[j])return
+ const current=pages[page]
+ ;[pages[i],pages[j]]=[pages[j],pages[i]]
+ page=pages.indexOf(current);render(true)
+}
+function removePage(i){
+ if(pages.length<=1)return
+ const current=pages[page]
+ removed={index:i,selected:current,item:pages.splice(i,1)[0]}
+ page=pages.includes(current)?pages.indexOf(current):Math.min(i,pages.length-1)
+ render()
+}
+function undoRemove(){
+ if(!removed)return
+ pages.splice(Math.min(removed.index,pages.length),0,removed.item);page=pages.indexOf(removed.selected);removed=null;render()
 }
 function ocr(){
- return header('Recognized text','Review',btn('Next',go('Export'),'call small'))+segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')+'<p class="muted">Correct the editable copy. Your original scan stays intact.</p><textarea id="ocr" aria-label="Recognized sample text" oninput="edits[page]=this.value"></textarea><div class="grid" style="margin-top:12px">'+btn('Select all',"selectAllText()",'secondary glass')+btn('Word export',"format=1;goto('Export')",'call')+'</div>'
+ return header('Recognized text','Review',btn('Next',go('Export'),'call small'))+rail('Text')+'<p class="muted">Page '+(page+1)+' of '+pages.length+' · Correct the editable copy. Your original scan stays intact.</p><textarea id="ocr" aria-label="Recognized sample text" oninput="pages[page].text=this.value"></textarea><div class="grid" style="margin-top:12px">'+btn('Select all',"selectAllText()",'secondary glass')+btn('Word export',"format=1;goto('Export')",'call')+'</div>'
 }
+
 function selectAllText(){let el=$('#ocr');el.focus();el.select()}
 function choose(i){format=i;render(true)}
 function exportView(){
- return header('Export','Review')+card('<div class="flex"><div class="cover">'+sheet(0)+'</div><div class="v"><b>Studio agreement</b><small>2 pages · <span id="bytes"></span></small></div></div>','padded')+
+ return header('Export','Review')+card('<div class="flex"><div class="cover">'+paper(pages[0],0)+'</div><div class="v"><b>Studio agreement</b><small>'+countLabel()+' · <span id="bytes"></span></small></div></div>','padded')+
  '<h3>File format</h3><div class="table">'+formats.map((f,i)=>btn(f,'choose('+i+')',i===format?'chosen':'',g(['doc','text','text','copy'][i])+'<span class="grow">'+f+'</span>'+(format===i?g('ok'):''))).join('')+'</div>'+
  (format===0||format===3?'<h3>Image quality</h3>'+card('<div class="row"><small>Smaller</small><b id="pct">'+quality+'%</b><small>Sharper</small></div><div class="flex">'+range('Image quality',10,100,quality,'quality=+this.value;bytes()')+'</div>','padded'):'<p class="muted">Uses your corrected text. '+(format===1?'Word will reflow the paragraphs.':'Plain text omits images and formatting.')+'</p>')+
- ((blurry&&format===0)?'<p class="muted">Page 2 may be blurry. You can still export.</p>':'')+
+ ((pages.some(r=>r.blur&&!r.accepted)&&format===0)?'<p class="muted">Page '+(1+pages.findIndex(r=>r.blur&&!r.accepted))+' may be blurry. You can still export.</p>':'')+
  '<div style="margin-top:18px" class="grid">'+btn('Save to Files','finish()','secondary glass')+btn('Share sample',"ask('share')",'call',g('share')+' Share')+'</div><p style="text-align:center"><small>Demo only · No file is created or sent.</small></p>'
 }
-function bytes(){if($('#pct'))$('#pct').textContent=quality+'%';$('#bytes').textContent=['≈ '+(.23+quality*quality*.00026).toFixed(2)+' MB','≈ 24 KB','≈ 1 KB','≈ '+(.36+quality*quality*.00034).toFixed(2)+' MB'][format]}
-function finish(){archived={blurry,edits:[...edits]};saved=true;goto('Saved')}
-function ask(s){modal=s;phone.querySelectorAll('main,nav').forEach(el=>el.inert=true);let m=document.createElement('div');m.id='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',s==='discard'?'Discard this scan?':s==='share'?'Share a copy':'Import a sample')
+function bytes(){
+ if($('#pct'))$('#pct').textContent=quality+'%'
+ const n=pages.length
+ $('#bytes').textContent='≈ '+[(n*(.115+quality*quality*.00013)).toFixed(2)+' MB',20+2*n+' KB',Math.max(1,Math.ceil(pages.reduce((sum,r)=>sum+r.text.length,0)/1024))+' KB',(n*(.18+quality*quality*.00017)).toFixed(2)+' MB'][format]
+}
+function finish(){archived={pages:structuredClone(pages),nextSource};saved=true;goto('Saved')}
+function ask(s){modal=s;phone.querySelectorAll('main,nav,.quick').forEach(el=>el.inert=true);let m=document.createElement('div');m.id='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',s==='discard'?'Discard this scan?':s==='share'?'Share a copy':'Import a sample')
  let choices=s==='import'?['Photos','Files']:['AirDrop','Mail','Messages','Save to Files']
- m.innerHTML=s==='discard'?'<div class="prompt glass"><b>Discard this scan?</b><p>Both pages and your text edits will be lost.</p><div class="flex wide">'+btn('Cancel','closeSheet()')+btn('Discard',"edits=[...paras];goto('Library')",'danger')+'</div></div>':
+ m.innerHTML=s==='discard'?'<div class="prompt glass"><b>Discard this scan?</b><p>'+(pages.length===1?'This page':'All '+countLabel())+' and your text edits will be lost.</p><div class="flex wide">'+btn('Cancel','closeSheet()')+btn('Discard',"resetBatch();goto('Library')",'danger')+'</div></div>':
  '<div class="prompt bottom glass"><b>'+(s==='share'?'Share a copy':'Import a sample')+'</b><small>Simulated destinations</small>'+choices.map(x=>btn(x,s==='share'?'finish()':"demo('Review')")).join('')+btn('Cancel','closeSheet()')+'</div>'
  phone.append(m);$('#modal button').focus({preventScroll:true})
 }
-function closeSheet(){phone.querySelectorAll('main,nav').forEach(el=>el.inert=false);modal='';$('#modal')?.remove()}
-function demo(s){if(s==='Text'||s==='Review'||s==='Capture')edits=[...paras];file=0;page=1;blurry=s==='Review';if(s==='Capture')return startScan();if(s==='Dialog'){goto('Review');return ask('discard')}if(s==='Export')format=0;if(['Appearance','Theme'].includes(s))tab=2;goto(s)}
+function closeSheet(){phone.querySelectorAll('main,nav,.quick').forEach(el=>el.inert=false);modal='';$('#modal')?.remove()}
+function demo(s){
+ if(s==='Capture')return startScan()
+ if(['Text','Review','Dialog','Export','Batch'].includes(s)){
+  resetBatch(s==='Dialog'?2:3)
+  if(s==='Text'||s==='Export')pages[1].blur=false
+  if(s==='Batch'){captureBase=0;goto('Capture');return}
+  if(s==='Dialog'){goto('Review');return ask('discard')}
+ }
+ if(['Appearance','Theme'].includes(s))tab=2
+ goto(s)
+}
+function fitPage(){
+ const frame=$('.viewfinder,.paperView')
+ if(!frame)return
+ const live=frame.classList.contains('viewfinder')
+ const item=frame.querySelector(live?'.target':'.sheet')
+ item.style.zoom=Math.min(1.05,(frame.clientWidth-(live?64:26))/290,(frame.clientHeight-(live?115:24))/382)
+}
+addEventListener('resize',fitPage)
 function render(keep=false){
  let scroll=keep?$('main')?.scrollTop:0;apply()
- let draw={Library:library,Tools:tools,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · 2 pages</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
+ let draw={Library:library,Tools:tools,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
  phone.innerHTML='<div class="bar">9:41<svg viewBox="0 0 74 20" fill="currentColor"><path d="M1 16v-4h3v4h-3m5 0V9h3v7h-3m5 0V6h3v10h-3m5 0V3h3v13h-3M24 7q9-9 18 0l-2 2q-7-7-14 0zM28 11q5-6 10 0l-2 2q-3-3-6 0zM31 15q2-3 4 0l-2 2z"/><rect x="47" y="4" width="24" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="6" width="20" height="8" rx="2"/></svg></div><main>'+draw[screen]()+'</main>'
+ if(screen==='Capture'){phone.classList.add('capturing');$('main').className='captureScreen'}
+ if(screen==='Review')$('main').className='reviewScreen'
+ if(screen==='Appearance')$('main').className='prefs'
+ fitPage()
+ const thumb=$('.rail .live')||$('.rail .active')
+ if(thumb){const strip=thumb.parentNode;strip.scrollLeft=thumb.offsetLeft-strip.offsetLeft-strip.clientWidth/2+thumb.offsetWidth/2}
  if(tabs.includes(screen)||screen==='Appearance'||screen==='Theme'){
  lastTab[tab]=screen;let n=document.createElement('nav');n.setAttribute('aria-label','Main navigation');n.innerHTML='<div class="pill" style="transform:translateX('+tab*100+'%)"></div>'+tabs.map((t,i)=>btn(t,'chooseTab('+i+')',tab===i?'active':'',g(['home','tools','settings'][i],23)+t)).join('');phone.append(n)
+ if(tabs.includes(screen)){
+  n.classList.add('withScan')
+  phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',26)+' Scan'))
+ }
  let slide=e=>Math.max(0,Math.min(2,Math.floor(3*(e.clientX-n.getBoundingClientRect().left)/n.getBoundingClientRect().width)))
  n.onpointerdown=e=>{n.setPointerCapture(e.pointerId);n.classList.add('drag')}
  n.onpointermove=e=>{if(n.hasPointerCapture(e.pointerId))$('.pill').style.transform='translateX('+slide(e)*100+'%)'}
@@ -191,12 +442,22 @@ function render(keep=false){
  n.onpointercancel=()=>render(true)
  }
  if(screen==='Appearance')sizeTo(pref.size)
- if(screen==='Text')$('#ocr').value=edits[page]
+ if(screen==='Text')$('#ocr').value=pages[page].text
  if(screen==='Export')bytes()
  $('main').scrollTop=scroll||0
- $('#links').innerHTML=['Library','Capture','Review','Text','Export','Settings','Appearance','Dialog'].map(t=>btn(t,"demo('"+t+"')",t===screen?'active':'')).join('')
- $('#guide').textContent=({Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Review:'Retake the second page or open Text to change the extracted words.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
+ $('#links').innerHTML=['Library','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog'].map(t=>btn(t==='Batch'?'3 pages':t,"demo('"+t+"')",(screen==='Capture'&&pages.length?t==='Batch':t===screen)?'active':'')).join('')
+ $('#guide').textContent=({Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Each shutter tap adds a page. Tap a thumbnail to inspect it, or Review to see the whole set.',Review:'Swipe between pages. Retake one, add more or tap Arrange to change the order.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
 }
+let pan=null
+phone.addEventListener('pointerdown',e=>{
+ pan=null
+ if(e.target.closest('.paperView')){pan=e.clientX;e.target.setPointerCapture(e.pointerId)}
+})
+phone.addEventListener('pointerup',e=>{
+ if(pan===null||screen!=='Review')return
+ const dx=e.clientX-pan;pan=null
+ if(Math.abs(dx)>35)selectPage(Math.max(0,Math.min(pages.length-1,page-Math.sign(dx))))
+})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal)closeSheet()})
-demo(location.hash.slice(1) && ['Library','Tools','Capture','Review','Text','Export','Settings','Appearance','Dialog','Theme'].includes(location.hash.slice(1))?location.hash.slice(1):'Library')
+demo(location.hash.slice(1) && ['Library','Tools','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog','Theme'].includes(location.hash.slice(1))?location.hash.slice(1):'Library')
 </script></html>

@@ -12,8 +12,9 @@
 
 [Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, file sizes and sharing with fictional pages.
 
-- Tap **Scan**, capture twice and replace page two. Try correcting the transcript and selecting Word.
-- Slide the bottom bar to **Settings → Appearance**. Tap the document preview to choose a theme. Try the size slider, Solid and Reset to Standard.
+- Tap **Scan** at bottom right. Capture three sheets in a row and tap **Review**. Tap **View** on the blur warning, retake page two, then add or arrange pages before exporting.
+- [Watch the three-page scan](design/quick-scan.mp4). In the desktop walkthrough, **3 pages** jumps straight into a scan in progress.
+- Slide the bottom bar to **Settings → Appearance**. Tap the document preview to choose a theme. Try Solid and the size slider above the tab bar. Reset returns it to Ultra compact at the minimum stop.
 - The first run uses **Ultra compact**, Liquid Glass and Porcelain. Your appearance choices stay in this browser.
 
 ![The Pagefin Settings card, Appearance controls and Ion theme](design/appearance.png)
@@ -28,7 +29,7 @@ Imagine submitting a two-page rental agreement from a desk at the end of an appo
 4. Choose **Searchable PDF** to keep the page appearance or **Word** for editable paragraphs. See the final size before sharing.
 5. Save to Files or choose a compatible app in the iPhone share sheet. Find the agreement again by searching for the booking reference.
 
-![Pagefin Library, single-page retake and export flow](design/scanning.png)
+![Library with lower-right Scan, camera with three captured pages and review](design/scanning.png)
 
 ## Design decisions
 
