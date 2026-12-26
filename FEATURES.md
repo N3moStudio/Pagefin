@@ -27,7 +27,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 ## Import and receive
 
 - [ ] **I01 · First · Photos** — Pick several images in the intended order without granting library-wide access. Respect orientation.
-- [ ] **I02 · First · PDFs from Files** — Open a scanned PDF or a PDF with existing text. Preserve the source and avoid adding a duplicate text layer.
+- [ ] **I02 · First · PDFs from Files** — Open scanned or text PDFs from Files for a one-off task or import them into Library. Preserve the source and avoid adding a duplicate text layer.
 - [ ] **I03 · Launch · Incoming share extension** — Accept PDF and image attachments shared from other apps. Queue the import for review.
 - [ ] **I04 · Launch · Mixed documents** — Combine selected PDF pages, HEIC, JPEG and PNG images and fresh scans in one draft.
 - [ ] **I05 · Launch · Page selection** — Preview, choose a range or select nonconsecutive pages before importing a large document.
@@ -75,7 +75,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 - [ ] **X02 · First · Plain text** — Save UTF-8 TXT with paragraph and page boundaries. Test punctuation and accented characters.
 - [ ] **X03 · First · Image PDF** — Preserve visual appearance when recognition is off. Keep small print legible at normal zoom.
 - [ ] **X04 · First · Export review** — Confirm filename, format, page count and actual finished byte size before handing off a copy.
-- [ ] **X05 · Launch · Quality slider** — Drag between Smaller and Sharper. Update an estimated size during movement and show measured bytes after rendering.
+- [ ] **X05 · Launch · Compress PDF** — Compress a copy from Library, Files or Photos. Drag between Smaller and Sharper to update the estimate. Show measured bytes after rendering.
 - [ ] **X06 · Launch · Size target** — Try 1 MB, 2 MB, 5 MB or a custom limit. If impossible at readable quality, propose splitting the file.
 - [ ] **X07 · Launch · Page images** — Save all or selected pages as numbered JPEG or PNG files in the correct order.
 - [ ] **X08 · Launch · PDF sizing** — Offer original proportions, A4, US Letter and Legal, with a per-page preview.
@@ -102,7 +102,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## PDF tools, forms and signatures
 
-- [ ] **P01 · Launch · Reader** — Zoom, scroll, jump by thumbnail and find in document. Restore the last page on reopen.
+- [ ] **P01 · Launch · Reader** — Zoom, scroll, jump by thumbnail and find in document. Restore the last page on reopen. Open tools directly on this document without choosing it again.
 - [ ] **P02 · Launch · Merge** — Choose PDFs or scans and preview the combined order. Preserve existing selectable text.
 - [ ] **P03 · Launch · Split and extract** — Create new files at page boundaries or from specified ranges. Keep the original untouched.
 - [ ] **P04 · Launch · Markup** — Draw, highlight, underline or add a text box. Undo changes and export a flattened copy.

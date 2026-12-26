@@ -10,7 +10,7 @@
 
 ## Try the design
 
-[Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, file sizes and sharing with fictional pages.
+[Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, compression, conversion and sharing. The file picker uses the names, types and sizes of selected files locally. Nothing is uploaded.
 
 - [Compare Scan placement](design/scan-options.png). The circular scan icon floats above the right end of the tab bar. Switch between **Library only** and **All three tabs** in the desktop sidebar or under **Settings → Show Scan button** on a phone. The study opens with all three for comparison.
 - Tap the scan icon at bottom right. Capture three sheets in a row and tap **Review**. Tap **View** on the blur warning, retake page two, then add or arrange pages before exporting.
@@ -20,6 +20,14 @@
 - The first run uses **Ultra compact**, Liquid Glass and Porcelain. Your appearance choices stay in this browser.
 
 ![The Pagefin Settings card, Appearance controls and Ion theme](design/appearance.png)
+
+## Use a document you already have
+
+- **From Library**, open a saved scan and tap the grid icon. The tool uses that document, including the page order and any text corrections.
+- **From Tools**, choose Compress PDF, Convert to Word, Extract text or Export images. Search saved scans or choose a PDF or image from Files or multiple images from Photos. You can use a tool without adding the file to Library.
+- To keep a selection in the demo until you reload, choose **Library → Import → Add to Library**. This adds a temporary entry with file details. The walkthrough never reads the file contents.
+
+![Using Compress PDF with a saved scan, a file or photos and adjusting image quality](design/tools.png)
 
 ## What should feel easy
 

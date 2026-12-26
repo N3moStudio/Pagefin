@@ -23,7 +23,11 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 Compare [the two visibility options](../design/scan-options.png). Option A keeps Scan on Library alone. Option B offers the same one-tap action on Library, Tools and Settings. The prototype starts in B and includes a switch for comparing the alternatives. Final visibility is open. Canceling an empty capture returns to the tab where it started.
 
-**Tools** starts a task such as Extract text, Convert to Word, Compress or Merge. Pick a source only after choosing the task. Hide unavailable tools in production.
+**Tools** offers Compress PDF, Convert to Word, Extract text and Export images in the [walkthrough](../design/tools.png). After choosing a tool, pick a PDF or image from Files, one or more images from Photos, or a saved scan from the searchable Library. Let people finish a one-off task without adding the original to Library. Keep **Import** in Library for people who want to save the source. Hide unavailable tools in production.
+
+**From an open document**, tap the grid icon labeled “Document tools”. Show the title and page count above the tools and skip source selection. Use the current page order and corrected text. Back returns to the open document. Always work on a copy.
+
+**Compress PDF** compares the original and estimated output size as the quality slider moves. In the native app, render a copy, show its measured size and let the user share or save it. The walkthrough uses illustrative estimates. Its local picker only uses file metadata for the current session and never sends the file anywhere.
 
 **Settings** opens with Appearance, followed by capture, recognition, export, privacy, storage, help and credits. Keep one navigation stack per tab.
 

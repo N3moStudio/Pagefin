@@ -168,8 +168,18 @@ main.captureScreen,main.reviewScreen{overflow:hidden;padding:0}
 @media(max-width:790px) and (max-height:646px){
  .prefs .sizeBlock{box-shadow:0 -7px 8px var(--bg)}
 }
+.tools small{color:var(--sub);font-size:.9em;line-height:1.35}
+.tools{min-height:108px;gap:16px}.sources .tools{min-height:96px}
+.sourceNote{font-size:.95em;line-height:1.45;color:var(--sub);margin:13px 3px 16px}
+.sizeBar{height:8px;background:color-mix(in srgb,var(--accent) 9%,transparent);margin:10px 0 17px;border-radius:12px}
+.sizeBar.original{background:color-mix(in srgb,var(--alt) 38%,var(--paper))}
+.sizeBar i{display:block;height:100%;border-radius:12px;background:var(--accent)}
+#saving{font-size:.98em;color:var(--accent)}
+.fileCover{background:color-mix(in srgb,var(--alt) 10%,var(--paper));display:grid;place-items:center}
+#extracted{min-height:230px;margin-bottom:8px}#pickerError:empty{display:none}
+@media(max-width:365px){.sources.grid{grid-template-columns:1fr 1fr}.sources .tools{padding:12px;gap:8px}}
 </style>
-<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div class="switcher"><small>Show Scan above the tab bar</small><section id="options"></section></div><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, file sizes and sharing are simulated. Apple’s native controls will render on iPhone.</small></aside><span id="moveStatus" role="status"></span>
+<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div class="switcher"><small>Show Scan above the tab bar</small><section id="options"></section></div><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, conversion and sharing are simulated. Selected files stay local. Apple’s native controls will render on iPhone.</small></aside><span id="moveStatus" role="status"></span>
 <div id="phone" aria-label="iPhone prototype"></div>
 <script>
 const palettes={"Glacier":[["#255BA4","#FFFFFF","#3D6594","#F2F6FB","#FFFFFF","#17283B","#53667D"],["#B5D9FF","#10243D","#ACCCF0","#111923","#1B2633","#EFF5FC","#A7BACF"]],"Afterhours":[["#7142A9","#FFFFFF","#67528F","#F4F1FA","#FFFFFF","#252037","#665879"],["#D1B4FF","#271440","#BFB0E4","#12101B","#211D2F","#F4EFFF","#B8ACCB"]],"Porcelain":[["#323B3F","#FFFFFF","#526777","#F6F5F2","#FFFFFF","#202221","#60635D"],["#DBE4E9","#20272A","#B7C7D1","#171715","#242421","#F3F3EB","#B9BCB0"]],"Ion":[["#516700","#FFFFFF","#53603B","#F4F7EC","#FFFFFF","#202719","#58634C"],["#D7FF4F","#182000","#BECD98","#10170D","#20291C","#F4F8E9","#B8C4A6"]],"Ember":[["#A74416","#FFFFFF","#79523E","#FCF4EE","#FFFFFF","#302019","#735A4D"],["#FF9C68","#321B0E","#DDB49D","#21150F","#33231B","#FFF2E9","#D1B8AA"]],"Bloom":[["#902755","#FFF9FB","#75475E","#F6EEEB","#FFFAF7","#30212B","#6C5261"],["#ECA8CC","#35152A","#D7AFC4","#21191E","#31252C","#FFF2F8","#CDB1BF"]],"Blueprint":[["#2151C7","#FFFFFF","#415C8C","#EDF2FF","#FFFFFF","#132747","#526582"],["#A8C4FF","#10275C","#B2C4E6","#111B30","#202F4A","#F0F5FF","#B6C5DF"]],"Titanium":[["#475465","#FFFFFF","#536174","#F1F3F6","#FFFFFF","#222830","#5D6877"],["#D4DCE8","#202731","#BBC8DA","#15171B","#242830","#F2F5FA","#B6C0CE"]],"Sand":[["#804A29","#FFFFFF","#775334","#F3EDE1","#FFFCF6","#362B22","#705E4C"],["#EBC3A0","#382110","#D6C1A7","#1D1914","#302820","#FCF4E6","#CBBBA7"]]};
@@ -177,6 +187,9 @@ const icon='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMj
 document.querySelector('.mark').src=icon
 const sizes=['Ultra compact','Extra compact','Compact','Small','Medium','Large','Largest']
 const glyphs={
+ compress:'M4 4l6 6M4 10h6V4m10 16-6-6m6 0h-6v6M20 4l-6 6m6 0h-6V4M4 20l6-6m-6 0h6v6',
+ photos:'M3 4h18v16H3zM3 17l5-6 4 4 3-3 6 6M15 8h.2',
+ folder:'M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20',
  plus:'M5 12h14M12 5v14',up:'M5 14l7-7 7 7',down:'M5 9l7 7 7-7',
  camera:'M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
  bolt:'M14 2 4 14h7l-1 8 10-13h-7z',noBolt:'M10 6l4-4-1 7h7l-4 5m-3 4-3 4 1-8H4l3-4M3 3l18 18',
@@ -242,13 +255,162 @@ function sheet(i,p=0){
  <section class="row"><em>${names[i]}</em><em>${p+1} / 2</em></section></div>`
 }
 const listrow=(ico,name,sub,action)=>btn(name,action,'',g(ico)+'<span class="grow">'+name+'</span><small>'+sub+'</small>'+g('next',15))
-function library(){
- return `<div class="row"><h2>Library</h2>${btn('Import',"ask('import')",'glass import',g('imp',18)+'Import')}</div>
- <label class="search flex">${g('search',19)}<input placeholder="Search scans and text" aria-label="Search sample scans" oninput="searchDocs(this.value)"></label>
- <h3>Recent</h3><div class="table">${titles.map((t,i)=>i===0&&!saved?'':btn(t,'openFile('+i+')','doc','<div class="cover">'+(i?sheet(i):paper(archived.pages[0],0))+'</div><div class="v grow"><b class="docname">'+t+'</b><small>'+captions[i]+'</small><time>'+(i?'2 pages':countLabel(archived.pages.length))+'</time></div>'+g('next',16))).join('')}</div><p id="empty" hidden>No matching samples</p>`
+// The walkthrough keeps imported file metadata in memory. No file contents leave the picker.
+const toolList=[
+ ['compress','Compress PDF','Reduce file size'],
+ ['doc','Convert to Word','Editable DOCX'],
+ ['text','Extract text','Read and copy'],
+ ['copy','Export images','JPEG or PNG']
+]
+let job=0,toolInput=null,toolOrigin='Tools',toolQuality=55,imageType=0,openedSaved=false
+const localItems=[]
+function escaped(value){
+ return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 }
-function searchDocs(q){let count=0;document.querySelectorAll('.doc').forEach(el=>{el.style.display=(el.textContent+(archived&&el.ariaLabel===titles[0]?archived.pages.map(r=>r.text).join(' '):'')).toLowerCase().includes(q.trim().toLowerCase())?'flex':'none';count+=el.style.display==='flex'});$('#empty').hidden=!!count}
-function tools(){return '<h2>Tools</h2><p class="muted">Try a tool with the studio agreement.</p><div class="grid">'+[['copy','Export images',"demo('Export');choose(3)"],['text','Extract text',"demo('Text')"],['doc','Convert to Word',"demo('Export');choose(1)"],['imp','Compress PDF',"demo('Export');choose(0)"]].map(([i,n,a])=>btn(n,a,'card tools',g(i,26)+'<b>'+n+'</b>')).join('')+'</div><h3>More planned tools</h3>'+card('Merge & split PDFs · Sign · Redact · ID cards · Receipt tables','padded')}
+function sizeLabel(n){
+ if(n<1000)return n+' B'
+ if(n<1000000)return Math.round(n/1000)+' KB'
+ return (n/1000000).toFixed(2)+' MB'
+}
+function sampleSource(i){
+ if(i===0)return scanSource(archived.pages)
+ return {name:titles[i],icon:sheet(i),detail:captions[i],count:'2 pages',bytes:[0,4380000,1260000,2520000,620000,1830000][i],
+         text:[titles[i],captions[i],...samples[i]].join('\n\n').replaceAll('|','    ')}
+}
+function scanSource(records){
+ return {name:titles[0],icon:paper(records[0],0),detail:captions[0],count:countLabel(records.length),
+         bytes:records.length*1580000,text:records.map(r=>r.text).join('\n\n')}
+}
+function sourceCover(doc){
+ return doc.local?'<div class="cover fileCover">'+g(doc.photo?'photos':'doc',24)+'</div>':'<div class="cover">'+doc.icon+'</div>'
+}
+function documentRows(picking=false){
+ const rows=[]
+ function add(doc,source,open){
+  const action=picking?'useSource('+source+')':open
+  rows.push(btn(escaped(doc.name),action,'doc',sourceCover(doc)+'<div class="grow v"><b class="docname">'+escaped(doc.name)+'</b><small>'+doc.detail+'</small><time>'+doc.count+' · '+sizeLabel(doc.bytes)+'</time></div>'+g('next',16)))
+ }
+ localItems.forEach((doc,i)=>add(doc,'localItems['+i+']','inspectImport('+i+')'))
+ titles.forEach((_,i)=>{if(i||saved)add(sampleSource(i),'sampleSource('+i+')','openFile('+i+')')})
+ return '<label class="search flex">'+g('search',19)+'<input placeholder="Search scans and text" aria-label="Search sample scans" oninput="searchDocs(this.value)"></label>'+
+ (picking?'':'<h3>Recent</h3>')+'<div class="table">'+rows.join('')+'</div><p id="empty" hidden>No matching documents</p>'
+}
+function library(){
+ return '<div class="row"><h2>Library</h2>'+btn('Import','beginTool(-1)','glass import',g('imp',18)+'Import')+'</div>'+documentRows()
+}
+function searchDocs(q){
+ let count=0
+ document.querySelectorAll('.doc').forEach(el=>{
+  const text=el.textContent+(archived&&el.ariaLabel===titles[0]?archived.pages.map(r=>r.text).join(' '):'')
+  const found=text.toLowerCase().includes(q.trim().toLowerCase())
+  el.style.display=found?'flex':'none'
+  if(found)count++
+ })
+ $('#empty').hidden=!!count
+}
+function toolGrid(direct=false){
+ return '<div class="grid">'+toolList.map(([key,label,detail],i)=>btn(label,(direct?'applyDirect':'beginTool')+'('+i+')','card tools',g(key,25)+'<span class="v"><b>'+label+'</b><small>'+detail+'</small></span>')).join('')+'</div>'
+}
+function tools(){
+ return '<h2>Tools</h2><p class="muted">Choose a tool, then a saved scan, file or photo.</p>'+toolGrid()+
+ '<h3>More planned tools</h3>'+card('Merge & split PDFs · Sign · Redact · ID cards · Receipt tables','padded')
+}
+function beginTool(index){job=index;toolInput=null;toolOrigin=screen;goto('Sources')}
+function inspectImport(index){toolInput=localItems[index];toolOrigin='Library';goto('DocumentTools')}
+function directTools(){
+ toolInput=file?sampleSource(file):scanSource(pages)
+ toolOrigin=screen
+ goto('DocumentTools')
+}
+function inputCard(){
+ const doc=toolInput
+ return card('<div class="flex">'+sourceCover(doc)+'<div class="v grow"><b class="docname">'+escaped(doc.name)+'</b><small>'+doc.count+' · '+sizeLabel(doc.bytes)+'</small></div></div>','padded')
+}
+function documentTools(){
+ return header('Document tools',toolOrigin)+inputCard()+'<h3>Choose a tool</h3>'+toolGrid(true)+
+ '<p class="sourceNote">Your original stays unchanged.</p>'
+}
+function applyDirect(index){job=index;useSource(toolInput)}
+function useSource(doc){
+ const prev=screen
+ toolInput=doc;toolQuality=55;imageType=0
+ if(job===-1){goto('ImportCheck');return}
+ toolBack=prev
+ goto('ToolPreview')
+}
+let toolBack='Sources'
+function sources(){
+ const importing=job===-1
+ return header(importing?'Import':toolList[job][1],toolOrigin)+
+ '<h3>From your iPhone</h3><div class="grid sources">'+
+ btn('Files',"pickLocal(false)",'card tools',g('folder',26)+'<span class="v"><b>Files</b><small>PDF or image</small></span>')+
+ btn('Photos',"pickLocal(true)",'card tools',g('photos',26)+'<span class="v"><b>Photos</b><small>One or more</small></span>')+
+ '</div><p class="sourceNote">This preview uses file names and sizes only. Nothing is uploaded.</p><p class="danger" role="alert" id="pickerError"></p>'+
+ (importing?'': '<h3>Library</h3>'+documentRows(true))
+}
+function pickLocal(photos){
+ const picker=document.createElement('input')
+ picker.type='file';picker.hidden=true;picker.multiple=photos
+ picker.accept=photos?'image/*':'application/pdf,.pdf,image/*'
+ $('#pickerError').textContent=''
+ picker.oncancel=()=>picker.remove()
+ picker.onchange=()=>{
+  const files=Array.from(picker.files)
+  picker.remove()
+  if(!files.length||screen!=='Sources')return
+  const images=files.every(f=>/^image\//i.test(f.type)||/\.(jpe?g|png|heif|heic|webp)$/i.test(f.name))
+  const pdf=!photos&&files.length===1&&(files[0].type==='application/pdf'||/\.pdf$/i.test(files[0].name))
+  if((!pdf&&!images)||files.some(f=>!f.size)){
+   $('#pickerError').textContent=photos?'Choose a nonempty image.':'Choose a nonempty PDF or image.'
+   return
+  }
+  useSource({name:files.length>1?files.length+' photos':files[0].name,bytes:files.reduce((sum,f)=>sum+f.size,0),
+    count:pdf?'PDF':files.length===1?'Image':files.length+' images',detail:'Local selection · Demo',local:true,photo:images})
+ }
+ $('main').append(picker)
+ picker.click()
+}
+function importCheck(){
+ return header('Import','Sources')+inputCard()+'<p class="sourceNote">Add the name and size to this demo library until you reload. The file itself stays on your device.</p>'+
+ btn('Add to Library',"localItems.unshift(toolInput);goto('Library')",'call wide')
+}
+function updateEstimate(value){
+ toolQuality=Number(value)
+ const bytes=toolInput.bytes
+ const result=Math.max(1,Math.round(bytes*(.11+.84*(toolQuality/100)**1.6)))
+ $('#resultSize').textContent=sizeLabel(result)
+ $('#qualityValue').textContent=toolQuality+'%'
+ $('#saving').textContent=Math.round((1-result/bytes)*100)+'% smaller'
+ $('#sizeBar').style.width=(100*result/bytes)+'%'
+}
+function toolPreview(){
+ const doc=toolInput
+ const selected=header(toolList[job][1],toolBack)+inputCard()
+ let options
+ if(job===0){
+  options='<h3>Size preview</h3>'+card(
+   '<div class="row"><small>Original</small><b>'+sizeLabel(doc.bytes)+'</b></div><div class="sizeBar original"></div>'+
+   '<div class="row"><small>Compressed</small><b id="resultSize"></b></div><div class="sizeBar"><i id="sizeBar"></i></div>'+
+   '<b id="saving"></b>','padded')+
+   '<h3>Image quality</h3>'+card('<div class="row"><small>Smaller</small><b id="qualityValue"></b><small>Sharper</small></div><div class="flex">'+range('Image quality',10,100,toolQuality,'updateEstimate(this.value)')+'</div>','padded')
+ }else if(job===1){
+  options='<h3>Word document</h3>'+card('Create editable paragraphs with page breaks. Word may rearrange the layout.','padded')
+ }else if(job===2){
+  options=doc.local?'<h3>Text recognition</h3>'+card('The iPhone app will read the selected pages on-device. The prototype does not read their contents.','padded'):
+    '<h3>Recognized text</h3><textarea aria-label="Selected document text" id="extracted" readonly>'+escaped(doc.text)+'</textarea>'+btn('Select text',"$('#extracted').select()",'glass wide secondary')
+ }else{
+  options='<h3>Image format</h3>'+segment(['JPEG','PNG'],imageType,i=>'imageType='+i+';render(true)')+'<p class="sourceNote">One image per page, in document order.</p>'
+ }
+ return selected+options+'<p class="sourceNote">'+(job===0?'Sizes are illustrative. ':'Preview only. ')+'No file is created or sent.</p>'+
+ btn('Preview sharing',go('ToolDestinations'),'call wide',g('share')+' Preview sharing')
+}
+function toolDestinations(){
+ const type=['Compressed PDF','Word document','Plain text',imageType?'PNG images':'JPEG images'][job]
+ return header('Share a copy','ToolPreview')+inputCard()+'<h3>'+type+'</h3><div class="table">'+['Save to Files','AirDrop','Mail','Messages'].map((n,i)=>listrow(i?'share':'folder',n,'',"goto('ToolDone')")).join('')+'</div><p class="sourceNote">Simulated destinations. Nothing will be sent.</p>'
+}
+function toolDone(){
+ return header('Preview complete','ToolPreview')+inputCard()+'<p class="sourceNote">Your original is unchanged. No file was created or sent.</p>'+btn('Done','goto(toolOrigin)','call wide')
+}
 function settings(){
  return `<h2>Settings</h2>${btn('Appearance',go('Appearance'),'card appearance','<span class="swatches"><img src="'+icon+'" alt=""></span><span class="v grow"><b style="font-size:1.36em">Appearance</b><small>'+pref.theme+' · Crease</small></span>'+g('next',17))}
  <h4>Display</h4><div class="table">${listrow('moon','Dark mode',pref.dark?'On':'Off',"setting('dark',!pref.dark)")}${listrow('theme','Interface size',sizes[pref.size],go('Appearance'))}</div>
@@ -307,12 +469,13 @@ function paper(record,number,preview=false){
  '<p class="'+(record.source===5?'sign':'quote')+'">'+note+'</p><section class="row"><em>Marina Studio</em><em>'+String(number+1).padStart(2,'0')+'</em></section></div>'
 }
 function resetBatch(n=0){
+ openedSaved=false
  file=0;page=Math.max(0,n-1);nextSource=n;retaking=false;removed=null;captureBase=n;format=0
  pages=Array.from({length:n},(_,i)=>makePage(i))
 }
 function openFile(i){
  if(!i&&archived){resetBatch();pages=structuredClone(archived.pages);nextSource=archived.nextSource;captureBase=pages.length}
- file=i;page=0;goto(i?'Sample':'Review')
+ file=i;openedSaved=true;page=0;goto(i?'Sample':'Review')
 }
 function startScan(){resetBatch();goto('Capture')}
 function addPage(){retaking=false;captureBase=pages.length;goto('Capture')}
@@ -481,10 +644,11 @@ function undoCapture(){
  render()
 }
 function review(){
- if(file)return header(titles[file],'Library')+'<div class="focus">'+sheet(file,page)+'</div>'+segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')
+ const toolButton=btn('Document tools','directTools()','glass circle',g('tools',19))
+ if(file)return header(titles[file],'Library',toolButton)+'<div class="focus">'+sheet(file,page)+'</div>'+segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')
  const bad=pages.findIndex(r=>r.blur&&!r.accepted)
  const warn=bad<0?'':'<div class="row warn">'+btn('Inspect blurry page','selectPage('+bad+')','',g('alert',18)+'<b>Page '+(bad+1)+' looks blurry</b>')+(bad===page?btn('Keep page','pages[page].accepted=true;render()','','Keep'):btn('View blurry page','selectPage('+bad+')','','View '+g('next',14)))+'</div>'
- return '<div class="inspection"><div class="head">'+btn('Discard scan',"ask('discard')",'glass circle',g('x'))+'<b>Studio agreement</b>'+btn('Export',go('Export'),'call small')+'</div>'+
+ return '<div class="inspection"><div class="head">'+btn('Discard scan',"ask('discard')",'glass circle',g('x'))+'<b>Studio agreement</b>'+(openedSaved?toolButton:'')+btn('Export',go('Export'),'call small')+'</div>'+
  '<div class="paperView">'+paper(pages[page],page)+'</div>'+
  '<div class="row position"><button aria-label="Previous page" onclick="selectPage(page-1)" '+(page===0?'disabled':'')+'>'+g('back',18)+'</button><span role="status">Page '+(page+1)+' of '+pages.length+'</span><button aria-label="Next page" onclick="selectPage(page+1)" '+(page===pages.length-1?'disabled':'')+'>'+g('next',18)+'</button></div>'+
  rail('Review')+warn+
@@ -538,10 +702,10 @@ function bytes(){
  $('#bytes').textContent='≈ '+[(n*(.115+quality*quality*.00013)).toFixed(2)+' MB',20+2*n+' KB',Math.max(1,Math.ceil(pages.reduce((sum,r)=>sum+r.text.length,0)/1024))+' KB',(n*(.18+quality*quality*.00017)).toFixed(2)+' MB'][format]
 }
 function finish(){archived={pages:structuredClone(pages),nextSource};saved=true;goto('Saved')}
-function ask(s){modal=s;phone.querySelectorAll('main,nav,.quick').forEach(el=>el.inert=true);let m=document.createElement('div');m.id='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',s==='discard'?'Discard this scan?':s==='share'?'Share a copy':'Import a sample')
- let choices=s==='import'?['Photos','Files']:['AirDrop','Mail','Messages','Save to Files']
+function ask(s){modal=s;phone.querySelectorAll('main,nav,.quick').forEach(el=>el.inert=true);let m=document.createElement('div');m.id='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',s==='discard'?'Discard this scan?':'Share a copy')
+ let choices=['AirDrop','Mail','Messages','Save to Files']
  m.innerHTML=s==='discard'?'<div class="prompt glass"><b>Discard this scan?</b><p>'+(pages.length===1?'This page':'All '+countLabel())+' and your text edits will be lost.</p><div class="flex wide">'+btn('Cancel','closeSheet()')+btn('Discard',"resetBatch();goto('Library')",'danger')+'</div></div>':
- '<div class="prompt bottom glass"><b>'+(s==='share'?'Share a copy':'Import a sample')+'</b><small>Simulated destinations</small>'+choices.map(x=>btn(x,s==='share'?'finish()':"demo('Review')")).join('')+btn('Cancel','closeSheet()')+'</div>'
+ '<div class="prompt bottom glass"><b>Share a copy</b><small>Simulated destinations</small>'+choices.map(x=>btn(x,'finish()')).join('')+btn('Cancel','closeSheet()')+'</div>'
  phone.append(m);$('#modal button').focus({preventScroll:true})
 }
 function closeSheet(){phone.querySelectorAll('main,nav,.quick').forEach(el=>el.inert=false);modal='';$('#modal')?.remove()}
@@ -568,7 +732,7 @@ function render(keep=false){
  endPageDrag(false)
  $('#options').innerHTML=scanButtons(false)
  let scroll=keep?$('main')?.scrollTop:0;apply()
- let draw={Library:library,Tools:tools,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
+ let draw={Library:library,Tools:tools,Sources:sources,ImportCheck:importCheck,DocumentTools:documentTools,ToolPreview:toolPreview,ToolDestinations:toolDestinations,ToolDone:toolDone,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
  phone.innerHTML='<div class="bar">9:41<svg viewBox="0 0 74 20" fill="currentColor"><path d="M1 16v-4h3v4h-3m5 0V9h3v7h-3m5 0V6h3v10h-3m5 0V3h3v13h-3M24 7q9-9 18 0l-2 2q-7-7-14 0zM28 11q5-6 10 0l-2 2q-3-3-6 0zM31 15q2-3 4 0l-2 2z"/><rect x="47" y="4" width="24" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="6" width="20" height="8" rx="2"/></svg></div><main>'+draw[screen]()+'</main>'
  if(screen==='Capture'){phone.classList.add('capturing');$('main').className='captureScreen'}
  if(screen==='Review')$('main').className='reviewScreen'
@@ -592,9 +756,10 @@ function render(keep=false){
  if(screen==='Appearance')sizeTo(pref.size)
  if(screen==='Text')$('#ocr').value=pages[page].text
  if(screen==='Export')bytes()
+ if(screen==='ToolPreview'&&job===0)updateEstimate(toolQuality)
  $('main').scrollTop=scroll||0
- $('#links').innerHTML=['Library','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog'].map(t=>btn(t==='Batch'?'3 pages':t,"demo('"+t+"')",(screen==='Capture'&&pages.length?t==='Batch':t===screen)?'active':'')).join('')
- $('#guide').textContent=({Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Tap a thumbnail to inspect it. Hold and drag it to change the order while scanning.',Review:'Hold and drag a thumbnail to reorder pages. Arrange also lets you move or remove a page.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
+ $('#links').innerHTML=['Library','Capture','Batch','Review','Text','Export','Tools','Settings','Appearance','Dialog'].map(t=>btn(t==='Batch'?'3 pages':t,"demo('"+t+"')",(screen==='Capture'&&pages.length?t==='Batch':t===screen)?'active':'')).join('')
+ $('#guide').textContent=({Tools:'Try Compress PDF, then choose a document from Library or pick a file.',Sources:'Select a saved scan or choose Files or Photos. Imported content stays on this device.',ToolPreview:'Try different options before previewing how to share a copy.',Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Tap a thumbnail to inspect it. Hold and drag it to change the order while scanning.',Review:'Hold and drag a thumbnail to reorder pages. Arrange also lets you move or remove a page.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
 }
 let pan=null
 phone.addEventListener('pointerdown',e=>{
