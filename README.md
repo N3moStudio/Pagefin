@@ -6,6 +6,18 @@
 
 **Planning stage.** Pagefin will turn paper, photos and existing PDFs into documents you can search, edit and share. The first release should work without an account or a connection.
 
+[**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
+
+## Try the design
+
+[Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, file sizes and sharing with fictional pages.
+
+- Tap **Scan**, capture twice and replace page two. Try correcting the transcript and selecting Word.
+- Slide the bottom bar to **Settings → Appearance**. Tap the document preview to choose a theme. Try the size slider, Solid and Reset to Standard.
+- The first run uses **Ultra compact**, Liquid Glass and Porcelain. Your appearance choices stay in this browser.
+
+![The Pagefin Settings card, Appearance controls and Ion theme](design/appearance.png)
+
 ## What should feel easy
 
 Imagine submitting a two-page rental agreement from a desk at the end of an appointment.
@@ -16,6 +28,8 @@ Imagine submitting a two-page rental agreement from a desk at the end of an appo
 4. Choose **Searchable PDF** to keep the page appearance or **Word** for editable paragraphs. See the final size before sharing.
 5. Save to Files or choose a compatible app in the iPhone share sheet. Find the agreement again by searching for the booking reference.
 
+![Pagefin Library, single-page retake and export flow](design/scanning.png)
+
 ## Design decisions
 
 - **iPhone only.** Native SwiftUI with Liquid Glass for controls. Keep the page surface opaque, sharp and color accurate.
@@ -23,3 +37,9 @@ Imagine submitting a two-page rental agreement from a desk at the end of an appo
 - **Privacy by default.** Plan for local document storage and text recognition. Any later cloud service requires a deliberate choice.
 
 This repository holds product and design work. There is no installable build yet.
+
+## Track the work
+
+The [145-item checklist](FEATURES.md) covers 13 areas. **First** is the first working build, **Launch** adds release requirements, **Next** adds specialist tools and **Explore** needs validation. These are proposed priorities. Start with the two-page OCR and export test in the [plan](docs/PLAN.md).
+
+The interactive roadmap filters by area, stage and progress. Checkmarks stay in the browser. Export the visible items to CSV to keep a snapshot. To update the shared plan, edit `FEATURES.md`, run `python3 scripts/build_tracker.py` and commit the refreshed `roadmap.html`.

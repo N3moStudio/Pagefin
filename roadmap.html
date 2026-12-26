@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagefin · Feature roadmap</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f5f2;--ink:#202221;--accent:#323b3f;--paper:#fff;--muted:#585d60;--line:#dddeda;--tint:#e7edf2}
+*{box-sizing:border-box}body{margin:0 auto;padding:44px 22px 80px;max-width:1050px;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+header,.flex,.filters,label{display:flex;align-items:center;gap:16px}header{margin-bottom:16px}img{width:68px;border-radius:23%}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.045em;margin:0;line-height:1.2}h2{font-size:21px;letter-spacing:-.03em;margin:28px 0 10px}b{font-weight:630}p{max-width:83ch;color:var(--muted);margin:8px 0}small{font-size:13px;color:var(--muted)}
+.tools{position:sticky;top:0;padding:14px 0;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(18px);z-index:1}
+.filters{gap:8px;flex-wrap:wrap}input,select,button{font:inherit;accent-color:var(--accent);cursor:pointer;min-width:0}
+select,button,input[type=search]{padding:10px 13px;background:var(--paper);border:1px solid var(--line);border-radius:13px;color:inherit;font-size:15px;min-height:44px}
+button{font-weight:600}input[type=search]{flex:2;cursor:text}select{flex:1}#area{flex:1.6}
+.flex{justify-content:space-between;gap:8px}.results{margin-top:10px;font-size:14px;color:var(--muted)}progress{width:100%;height:6px;border:0;border-radius:10px;display:block;margin-top:8px;accent-color:var(--accent)}
+progress::-webkit-progress-bar{background:var(--line);border-radius:10px}progress::-webkit-progress-value{background:var(--accent);border-radius:10px}
+.items{background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden}label{align-items:flex-start;padding:17px 18px;cursor:pointer;gap:14px}label+label{border-top:1px solid var(--line)}.detail{display:block;color:var(--muted);line-height:1.46;font-size:15px;margin-top:2px}label>span{flex:1}label>small{text-align:right;line-height:1.6}strong{display:block;padding:2px 9px;background:var(--tint);border-radius:15px;font-size:12px;font-weight:600;color:var(--accent)}[data-stage=First] strong{background:var(--accent);color:var(--paper)}
+label:has(:checked) b{text-decoration:line-through;color:var(--muted)}input[type=checkbox]{width:20px;height:20px;margin:3px 0 0;flex:none}#note{font-size:14px}
+[hidden]{display:none!important}details{margin:12px 0;font-size:14px}summary{cursor:pointer;font-weight:600}summary::marker{color:var(--muted)}
+@media(max-width:680px){body{padding:24px 14px 50px}.filters{display:grid;grid-template-columns:1fr 1fr}#query{grid-column:span 2}#area{grid-area:3/1/4/2}#scope{grid-area:2/2/3/3}select{width:100%;text-overflow:ellipsis}label{padding:14px 10px;gap:9px}.detail{font-size:14px}.tools{padding:8px 0}img{width:52px}h2{font-size:19px}small{font-size:12px}}
+@media(prefers-color-scheme:dark){:root{--bg:#171715;--ink:#f3f3eb;--accent:#dbe4e9;--paper:#242421;--muted:#c6c8c2;--line:#3e4141;--tint:#343b44}}
+@media print{body{padding:0}.tools{position:static}.filters,button,details,#note{display:none}label{break-inside:avoid}h2{break-after:avoid}}
+</style>
+<header><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiPgogIDx0aXRsZT5QYWdlZmluIOKAoiBDcmVhc2U8L3RpdGxlPgogIDxwYXRoIGZpbGw9IiMwZDEwMTYiIGQ9Ik0wIDBIMTAyNFYxMDI0SDBaIi8+CiAgPHBhdGggZmlsbD0iI2ZkZmRmYSIgZD0iTTIzMSAzMDMgNjExIDE0MyA4MDYgMjQxIDQyNyA0MDYgNDI3IDc5NSAyMzEgODgwWiIvPgogIDxwYXRoIGZpbGw9IiM5OGFiYzIiIGQ9Ik0yMzEgMzAzIDQyNyA0MDZWNzk1TDIzMSA4ODBaIi8+CiAgPHBhdGggZmlsbD0iI2ZkZmRmYSIgZD0iTTIzMSAzMDMgNDI3IDQwNlY2ODJMMjMxIDg4MFoiLz4KICA8cGF0aCBmaWxsPSIjNzA4NDlkIiBkPSJNNjExIDE0MyA4MDYgMjQxVjUyMkw2MTEgNDIxWiIvPgogIDxwYXRoIGZpbGw9IiNlMWViZjciIGQ9Ik0yMzEgMzAzIDYxMSAxNDMgODA2IDI0MSA0MjcgNDA2WiIvPgogIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik00MjcgNTAyIDgwNiAzNDAgODA2IDUyMiA0MjcgNjg0WiIvPgogIDxwYXRoIGZpbGw9IiNjNWQzZTYiIGQ9Ik00MjcgNjg0IDYxMSA2MDQgNDI3IDUwMloiLz4KPC9zdmc+Cg=="><div><small>N3moStudio &nbsp; / &nbsp; iPhone</small><h1>Pagefin roadmap</h1></div></header>
+<div class="flex"><p>Check off each feature when it passes on iPhone. Start with <b>First</b> to see the first working build.</p><button id="download">Save CSV</button></div>
+<small id="note">Your checkmarks stay in this browser. Save a CSV of the visible rows to keep a copy. GitHub stays unchanged.</small>
+<details><summary>How the stages work</summary><p><b>First</b> proves scanning, text recognition, editable Word files and sharing. <b>Launch</b> fills out the first release. <b>Next</b> adds specialist tools. <b>Explore</b> holds open questions about quality, cost and privacy.</p></details>
+<div class="tools"><div class="filters">
+<input id="query" type="search" placeholder="Search features or IDs" aria-label="Search features">
+<select id="stage" aria-label="Stage"><option value="">All stages</option><option value="First">First (35)</option><option value="Launch">Launch (48)</option><option value="Next">Next (43)</option><option value="Explore">Explore (19)</option></select>
+<select id="area" aria-label="Feature area"><option value="">All areas</option><option value="0">Capture</option><option value="1">Import and receive</option><option value="2">Page editing and image cleanup</option><option value="3">Text recognition and editing</option><option value="4">Export and conversion</option><option value="5">Share and send</option><option value="6">PDF tools, forms and signatures</option><option value="7">Library and search</option><option value="8">Specialist scanning modes</option><option value="9">Privacy and user control</option><option value="10">iPhone controls and appearance</option><option value="11">Shortcuts, automation and services</option><option value="12">Reliability and release</option></select>
+<select id="scope" aria-label="Progress"><option value="">All items</option><option value="todo">To do</option><option value="done">Done</option></select>
+<button id="clear">Clear filters</button></div>
+<div class="flex results" role="status"><span id="found"></span><span id="count"></span></div>
+<progress aria-label="All features completed" value="0" max="145"></progress></div>
+<div id="empty" hidden>No matches. Try a shorter search or clear the filters.</div>
+<section data-group="0"><h2>Capture</h2><div class="items"><label data-stage="First"><input type="checkbox" id="C01" >
+        <span><b>One-tap scan</b><span class="detail">Open the camera from Library without an account, upsell or setup tour. Ask for permission on first use.</span></span>
+        <small><strong>First</strong> C01</small></label><label data-stage="First"><input type="checkbox" id="C02" >
+        <span><b>Multipage capture</b><span class="detail">Collect two or more sheets in order. Let the user review before finishing.</span></span>
+        <small><strong>First</strong> C02</small></label><label data-stage="First"><input type="checkbox" id="C03" >
+        <span><b>Automatic and manual shutter</b><span class="detail">Detect edges, wait for a stable page or let the user capture immediately. Confirm both paths on hardware.</span></span>
+        <small><strong>First</strong> C03</small></label><label data-stage="First"><input type="checkbox" id="C04" >
+        <span><b>Correct perspective</b><span class="detail">Straighten a tilted page and let the user move all four corners before accepting it.</span></span>
+        <small><strong>First</strong> C04</small></label><label data-stage="First"><input type="checkbox" id="C05" >
+        <span><b>Replace one page</b><span class="detail">Flag a potentially blurry page, offer Retake or Keep and preserve every other page and its edits.</span></span>
+        <small><strong>First</strong> C05</small></label><label data-stage="Launch"><input type="checkbox" id="C06" >
+        <span><b>Camera fallback</b><span class="detail">With access denied or camera unavailable, offer Settings, Photos and Files without losing a draft.</span></span>
+        <small><strong>Launch</strong> C06</small></label><label data-stage="Launch"><input type="checkbox" id="C07" >
+        <span><b>Low light</b><span class="detail">Provide flash control and a readable low-light hint. Avoid washing out thermal receipts.</span></span>
+        <small><strong>Launch</strong> C07</small></label><label data-stage="Launch"><input type="checkbox" id="C08" >
+        <span><b>Quality check</b><span class="detail">Flag likely glare, cut-off text, low contrast and blank pages. Allow every warning to be dismissed.</span></span>
+        <small><strong>Launch</strong> C08</small></label><label data-stage="Launch"><input type="checkbox" id="C09" >
+        <span><b>Duplicate warning</b><span class="detail">Compare adjacent captures. Ask before removing either copy.</span></span>
+        <small><strong>Launch</strong> C09</small></label><label data-stage="Next"><input type="checkbox" id="C10" >
+        <span><b>Long batch</b><span class="detail">Scan a 50-page packet with a running count, pause, resume and missing-page review.</span></span>
+        <small><strong>Next</strong> C10</small></label><label data-stage="Next"><input type="checkbox" id="C11" >
+        <span><b>Hands-free capture</b><span class="detail">Capture after a page turn, announce success with a haptic or sound and suppress repeated shots of the same sheet.</span></span>
+        <small><strong>Next</strong> C11</small></label><label data-stage="Explore"><input type="checkbox" id="C12" >
+        <span><b>Guided framing</b><span class="detail">Give spoken left, right and distance hints with an optional level and overhead stand mode.</span></span>
+        <small><strong>Explore</strong> C12</small></label></div></section>
+<section data-group="1"><h2>Import and receive</h2><div class="items"><label data-stage="First"><input type="checkbox" id="I01" >
+        <span><b>Photos</b><span class="detail">Pick several images in the intended order without granting library-wide access. Respect orientation.</span></span>
+        <small><strong>First</strong> I01</small></label><label data-stage="First"><input type="checkbox" id="I02" >
+        <span><b>PDFs from Files</b><span class="detail">Open a scanned PDF or a PDF with existing text. Preserve the source and avoid adding a duplicate text layer.</span></span>
+        <small><strong>First</strong> I02</small></label><label data-stage="Launch"><input type="checkbox" id="I03" >
+        <span><b>Incoming share extension</b><span class="detail">Accept PDF and image attachments shared from other apps. Queue the import for review.</span></span>
+        <small><strong>Launch</strong> I03</small></label><label data-stage="Launch"><input type="checkbox" id="I04" >
+        <span><b>Mixed documents</b><span class="detail">Combine selected PDF pages, HEIC, JPEG and PNG images and fresh scans in one draft.</span></span>
+        <small><strong>Launch</strong> I04</small></label><label data-stage="Launch"><input type="checkbox" id="I05" >
+        <span><b>Page selection</b><span class="detail">Preview, choose a range or select nonconsecutive pages before importing a large document.</span></span>
+        <small><strong>Launch</strong> I05</small></label><label data-stage="Launch"><input type="checkbox" id="I06" >
+        <span><b>Problem files</b><span class="detail">Handle damaged, unavailable and password-protected files with an actionable message. Open protected documents only with the supplied password.</span></span>
+        <small><strong>Launch</strong> I06</small></label><label data-stage="Next"><input type="checkbox" id="I07" >
+        <span><b>Clipboard</b><span class="detail">Paste an image using a visible Paste control. Never inspect the clipboard on launch.</span></span>
+        <small><strong>Next</strong> I07</small></label><label data-stage="Next"><input type="checkbox" id="I08" >
+        <span><b>Batch intake</b><span class="detail">Import a folder or multiple PDFs as separate documents, showing per-file progress and retry.</span></span>
+        <small><strong>Next</strong> I08</small></label><label data-stage="Explore"><input type="checkbox" id="I09" >
+        <span><b>More sources</b><span class="detail">Evaluate multipage TIFF, web-to-PDF and long screenshots. Preserve page order and mark unsupported items.</span></span>
+        <small><strong>Explore</strong> I09</small></label></div></section>
+<section data-group="2"><h2>Page editing and image cleanup</h2><div class="items"><label data-stage="First"><input type="checkbox" id="E01" >
+        <span><b>Page strip</b><span class="detail">See numbered thumbnails. Drag to reorder, add a page, remove one and undo.</span></span>
+        <small><strong>First</strong> E01</small></label><label data-stage="First"><input type="checkbox" id="E02" >
+        <span><b>Crop and rotate</b><span class="detail">Rotate by 90 degrees or adjust crop. Keep visible content, OCR coordinates and export in sync.</span></span>
+        <small><strong>First</strong> E02</small></label><label data-stage="Launch"><input type="checkbox" id="E03" >
+        <span><b>Filters</b><span class="detail">Compare Original, Auto, Color, Grayscale and high-contrast Black &amp; White before applying.</span></span>
+        <small><strong>Launch</strong> E03</small></label><label data-stage="Launch"><input type="checkbox" id="E04" >
+        <span><b>Fine adjustments</b><span class="detail">Use a bottom glass slider for brightness, contrast and sharpness with a value, reset and before/after preview.</span></span>
+        <small><strong>Launch</strong> E04</small></label><label data-stage="Launch"><input type="checkbox" id="E05" >
+        <span><b>Batch adjustments</b><span class="detail">Apply a filter to selected pages or all pages without changing crops.</span></span>
+        <small><strong>Launch</strong> E05</small></label><label data-stage="Launch"><input type="checkbox" id="E06" >
+        <span><b>Non-destructive history</b><span class="detail">Undo, redo and return to the accepted source image without repeated compression.</span></span>
+        <small><strong>Launch</strong> E06</small></label><label data-stage="Launch"><input type="checkbox" id="E07" >
+        <span><b>Shadow cleanup</b><span class="detail">Reduce uneven lighting while retaining pale pencil marks, stamps and signatures.</span></span>
+        <small><strong>Launch</strong> E07</small></label><label data-stage="Next"><input type="checkbox" id="E08" >
+        <span><b>Deskew</b><span class="detail">Correct small rotation errors with fine angle control and a reference grid.</span></span>
+        <small><strong>Next</strong> E08</small></label><label data-stage="Next"><input type="checkbox" id="E09" >
+        <span><b>Eraser</b><span class="detail">Remove edge clutter, holes and stray marks on a copy. Clearly distinguish cleanup from permanent redaction.</span></span>
+        <small><strong>Next</strong> E09</small></label><label data-stage="Next"><input type="checkbox" id="E10" >
+        <span><b>Paper layout</b><span class="detail">Fit, fill or center content with adjustable margins, orientation and background. Warn about clipping.</span></span>
+        <small><strong>Next</strong> E10</small></label><label data-stage="Explore"><input type="checkbox" id="E11" >
+        <span><b>Curved pages</b><span class="detail">Flatten a bound page and remove fingers from margins with an original-versus-result check.</span></span>
+        <small><strong>Explore</strong> E11</small></label></div></section>
+<section data-group="3"><h2>Text recognition and editing</h2><div class="items"><label data-stage="First"><input type="checkbox" id="T01" >
+        <span><b>Offline OCR</b><span class="detail">Recognize printed text in captured pages, photos and image-only PDFs in airplane mode. Start with printed English.</span></span>
+        <small><strong>First</strong> T01</small></label><label data-stage="First"><input type="checkbox" id="T02" >
+        <span><b>Searchable PDF</b><span class="detail">Embed selectable text aligned with the image. Find and copy a reference in a second reader with automatic OCR disabled.</span></span>
+        <small><strong>First</strong> T02</small></label><label data-stage="First"><input type="checkbox" id="T03" >
+        <span><b>Editable transcript</b><span class="detail">Tap Text to read page by page, select words, copy a selection, a page or the whole document.</span></span>
+        <small><strong>First</strong> T03</small></label><label data-stage="First"><input type="checkbox" id="T04" >
+        <span><b>Correct mistakes</b><span class="detail">Edit a misread name or number. Update search, TXT and Word output. Preserve the original pixels.</span></span>
+        <small><strong>First</strong> T04</small></label><label data-stage="First"><input type="checkbox" id="T05" >
+        <span><b>Recognition failures</b><span class="detail">Distinguish processing, partial, failed and complete. Allow retry or a clearly labeled image-only export.</span></span>
+        <small><strong>First</strong> T05</small></label><label data-stage="Launch"><input type="checkbox" id="T06" >
+        <span><b>Search matches</b><span class="detail">Show the matched phrase and page number. Jump to and highlight that location on the scan.</span></span>
+        <small><strong>Launch</strong> T06</small></label><label data-stage="Launch"><input type="checkbox" id="T07" >
+        <span><b>Languages</b><span class="detail">Offer automatic recognition and a manual choice from languages supported on this device. Explain limitations.</span></span>
+        <small><strong>Launch</strong> T07</small></label><label data-stage="Launch"><input type="checkbox" id="T08" >
+        <span><b>Uncertain words</b><span class="detail">Mark uncertain lines for review and reveal the corresponding crop. Prioritize totals, dates and reference codes.</span></span>
+        <small><strong>Launch</strong> T08</small></label><label data-stage="Launch"><input type="checkbox" id="T09" >
+        <span><b>Corrected PDF text</b><span class="detail">Map verified edits to the hidden text layer. Never leave old text underneath corrections or duplicate selectable words.</span></span>
+        <small><strong>Launch</strong> T09</small></label><label data-stage="Next"><input type="checkbox" id="T10" >
+        <span><b>Reading order</b><span class="detail">Preserve paragraphs, bullets, columns, headings and page breaks across a packet. Offer manual correction.</span></span>
+        <small><strong>Next</strong> T10</small></label><label data-stage="Next"><input type="checkbox" id="T11" >
+        <span><b>Smart actions</b><span class="detail">Tap detected phone numbers, email, links, addresses or dates. Ask before adding a contact or event.</span></span>
+        <small><strong>Next</strong> T11</small></label><label data-stage="Next"><input type="checkbox" id="T12" >
+        <span><b>Read aloud</b><span class="detail">Speak selected text or a document with pause, rate and voice controls and page progress.</span></span>
+        <small><strong>Next</strong> T12</small></label><label data-stage="Next"><input type="checkbox" id="T13" >
+        <span><b>Tables</b><span class="detail">Detect headers, rows and columns, then let the user fix cells before spreadsheet export.</span></span>
+        <small><strong>Next</strong> T13</small></label><label data-stage="Explore"><input type="checkbox" id="T14" >
+        <span><b>Handwriting</b><span class="detail">Measure recognition on real class notes and mixed print. Clearly flag low-confidence output.</span></span>
+        <small><strong>Explore</strong> T14</small></label><label data-stage="Explore"><input type="checkbox" id="T15" >
+        <span><b>Translation</b><span class="detail">Compare source and translation side by side. Identify available offline languages and any network need.</span></span>
+        <small><strong>Explore</strong> T15</small></label><label data-stage="Explore"><input type="checkbox" id="T16" >
+        <span><b>Document questions</b><span class="detail">Summarize a scan or answer questions with links back to the exact pages. State when evidence is missing.</span></span>
+        <small><strong>Explore</strong> T16</small></label></div></section>
+<section data-group="4"><h2>Export and conversion</h2><div class="items"><label data-stage="First"><input type="checkbox" id="X01" >
+        <span><b>Word DOCX</b><span class="detail">Write real editable paragraphs and page breaks from corrected text. Open, change and resave in Word and Pages. Explain reflow.</span></span>
+        <small><strong>First</strong> X01</small></label><label data-stage="First"><input type="checkbox" id="X02" >
+        <span><b>Plain text</b><span class="detail">Save UTF-8 TXT with paragraph and page boundaries. Test punctuation and accented characters.</span></span>
+        <small><strong>First</strong> X02</small></label><label data-stage="First"><input type="checkbox" id="X03" >
+        <span><b>Image PDF</b><span class="detail">Preserve visual appearance when recognition is off. Keep small print legible at normal zoom.</span></span>
+        <small><strong>First</strong> X03</small></label><label data-stage="First"><input type="checkbox" id="X04" >
+        <span><b>Export review</b><span class="detail">Confirm filename, format, page count and actual finished byte size before handing off a copy.</span></span>
+        <small><strong>First</strong> X04</small></label><label data-stage="Launch"><input type="checkbox" id="X05" >
+        <span><b>Quality slider</b><span class="detail">Drag between Smaller and Sharper. Update an estimated size during movement and show measured bytes after rendering.</span></span>
+        <small><strong>Launch</strong> X05</small></label><label data-stage="Launch"><input type="checkbox" id="X06" >
+        <span><b>Size target</b><span class="detail">Try 1 MB, 2 MB, 5 MB or a custom limit. If impossible at readable quality, propose splitting the file.</span></span>
+        <small><strong>Launch</strong> X06</small></label><label data-stage="Launch"><input type="checkbox" id="X07" >
+        <span><b>Page images</b><span class="detail">Save all or selected pages as numbered JPEG or PNG files in the correct order.</span></span>
+        <small><strong>Launch</strong> X07</small></label><label data-stage="Launch"><input type="checkbox" id="X08" >
+        <span><b>PDF sizing</b><span class="detail">Offer original proportions, A4, US Letter and Legal, with a per-page preview.</span></span>
+        <small><strong>Launch</strong> X08</small></label><label data-stage="Launch"><input type="checkbox" id="X09" >
+        <span><b>Page ranges</b><span class="detail">Share selected pages, the current page or the entire document, with matching text and thumbnails.</span></span>
+        <small><strong>Launch</strong> X09</small></label><label data-stage="Next"><input type="checkbox" id="X10" >
+        <span><b>Excel and CSV</b><span class="detail">Export reviewed tables as XLSX or CSV with preserved dates, decimals and leading zeros. Keep untrusted text literal.</span></span>
+        <small><strong>Next</strong> X10</small></label><label data-stage="Next"><input type="checkbox" id="X11" >
+        <span><b>Layout-aware Word</b><span class="detail">Recreate headings, lists, images and simple tables where reliable. Offer text-only export for complex layouts.</span></span>
+        <small><strong>Next</strong> X11</small></label><label data-stage="Next"><input type="checkbox" id="X12" >
+        <span><b>More text formats</b><span class="detail">Export selectable rich text, Markdown and HTML, including links and headings.</span></span>
+        <small><strong>Next</strong> X12</small></label><label data-stage="Next"><input type="checkbox" id="X13" >
+        <span><b>Packaging</b><span class="detail">Batch export several files in a ZIP, avoiding name collisions and unintended extra pages.</span></span>
+        <small><strong>Next</strong> X13</small></label><label data-stage="Explore"><input type="checkbox" id="X14" >
+        <span><b>Archival PDF</b><span class="detail">Offer PDF/A only after independent conformance validation, including fonts and color profiles.</span></span>
+        <small><strong>Explore</strong> X14</small></label><label data-stage="Explore"><input type="checkbox" id="X15" >
+        <span><b>Additional formats</b><span class="detail">Test one page per PowerPoint slide, TIFF and accessible tagged PDF with real receiving apps.</span></span>
+        <small><strong>Explore</strong> X15</small></label></div></section>
+<section data-group="5"><h2>Share and send</h2><div class="items"><label data-stage="First"><input type="checkbox" id="S01" >
+        <span><b>Native share sheet</b><span class="detail">Send the chosen file type to compatible destinations such as Mail, Messages, AirDrop, Word or a messaging app. Verify the received attachment.</span></span>
+        <small><strong>First</strong> S01</small></label><label data-stage="First"><input type="checkbox" id="S02" >
+        <span><b>Save to Files</b><span class="detail">Choose On My iPhone, iCloud Drive or an installed Files provider. Handle replacement and cancellation safely.</span></span>
+        <small><strong>First</strong> S02</small></label><label data-stage="First"><input type="checkbox" id="S03" >
+        <span><b>Share text</b><span class="detail">Copy or share selected recognized words directly without creating a file.</span></span>
+        <small><strong>First</strong> S03</small></label><label data-stage="Launch"><input type="checkbox" id="S04" >
+        <span><b>Share recovery</b><span class="detail">Keep the draft and options when sharing is canceled or fails. Offer Save to Files if an app is missing.</span></span>
+        <small><strong>Launch</strong> S04</small></label><label data-stage="Launch"><input type="checkbox" id="S05" >
+        <span><b>Print</b><span class="detail">Use AirPrint with page range, orientation and scaling preview.</span></span>
+        <small><strong>Launch</strong> S05</small></label><label data-stage="Launch"><input type="checkbox" id="S06" >
+        <span><b>Multiple attachments</b><span class="detail">Export separate PDFs or a merged PDF from a library selection. Show the combined size.</span></span>
+        <small><strong>Launch</strong> S06</small></label><label data-stage="Next"><input type="checkbox" id="S07" >
+        <span><b>Reusable destinations</b><span class="detail">Save a folder, name pattern and format as a preset. Reconfirm access if the folder moves.</span></span>
+        <small><strong>Next</strong> S07</small></label><label data-stage="Next"><input type="checkbox" id="S08" >
+        <span><b>Handoff checklist</b><span class="detail">Show selected pages, file size, OCR status and any outstanding warnings. Never claim delivery based on opening the share sheet.</span></span>
+        <small><strong>Next</strong> S08</small></label><label data-stage="Explore"><input type="checkbox" id="S09" >
+        <span><b>Private links</b><span class="detail">Consider expiring links with explicit upload consent, access controls and revoke/delete actions.</span></span>
+        <small><strong>Explore</strong> S09</small></label><label data-stage="Explore"><input type="checkbox" id="S10" >
+        <span><b>Remote delivery</b><span class="detail">Assess fax or direct provider integrations only if iOS sharing falls short. Show price, recipient and data transfer before sending.</span></span>
+        <small><strong>Explore</strong> S10</small></label></div></section>
+<section data-group="6"><h2>PDF tools, forms and signatures</h2><div class="items"><label data-stage="Launch"><input type="checkbox" id="P01" >
+        <span><b>Reader</b><span class="detail">Zoom, scroll, jump by thumbnail and find in document. Restore the last page on reopen.</span></span>
+        <small><strong>Launch</strong> P01</small></label><label data-stage="Launch"><input type="checkbox" id="P02" >
+        <span><b>Merge</b><span class="detail">Choose PDFs or scans and preview the combined order. Preserve existing selectable text.</span></span>
+        <small><strong>Launch</strong> P02</small></label><label data-stage="Launch"><input type="checkbox" id="P03" >
+        <span><b>Split and extract</b><span class="detail">Create new files at page boundaries or from specified ranges. Keep the original untouched.</span></span>
+        <small><strong>Launch</strong> P03</small></label><label data-stage="Launch"><input type="checkbox" id="P04" >
+        <span><b>Markup</b><span class="detail">Draw, highlight, underline or add a text box. Undo changes and export a flattened copy.</span></span>
+        <small><strong>Launch</strong> P04</small></label><label data-stage="Launch"><input type="checkbox" id="P05" >
+        <span><b>Handwritten signature</b><span class="detail">Draw, resize and place a signature. Ask before saving it for reuse. Describe it as a visual signature.</span></span>
+        <small><strong>Launch</strong> P05</small></label><label data-stage="Next"><input type="checkbox" id="P06" >
+        <span><b>Forms</b><span class="detail">Fill actual PDF fields and checkboxes, then reopen the saved copy and verify the values.</span></span>
+        <small><strong>Next</strong> P06</small></label><label data-stage="Next"><input type="checkbox" id="P07" >
+        <span><b>Reusable stamps</b><span class="detail">Place dates, initials, page numbers, a custom stamp or a watermark on chosen pages.</span></span>
+        <small><strong>Next</strong> P07</small></label><label data-stage="Next"><input type="checkbox" id="P08" >
+        <span><b>Bookmarks and outlines</b><span class="detail">Add named destinations and navigate a long document by section.</span></span>
+        <small><strong>Next</strong> P08</small></label><label data-stage="Next"><input type="checkbox" id="P09" >
+        <span><b>Compare</b><span class="detail">Compare versions side by side with matching zoom and visible page differences.</span></span>
+        <small><strong>Next</strong> P09</small></label><label data-stage="Explore"><input type="checkbox" id="P10" >
+        <span><b>Edit visible PDF text</b><span class="detail">Test font substitution and layout integrity. Explain when only an editable transcript is practical.</span></span>
+        <small><strong>Explore</strong> P10</small></label><label data-stage="Explore"><input type="checkbox" id="P11" >
+        <span><b>Signing workflow</b><span class="detail">Evaluate certificate-based digital signatures and signature requests separately from drawing a signature.</span></span>
+        <small><strong>Explore</strong> P11</small></label></div></section>
+<section data-group="7"><h2>Library and search</h2><div class="items"><label data-stage="First"><input type="checkbox" id="L01" >
+        <span><b>Local library</b><span class="detail">Save a named document with a thumbnail, page count and modification date. Reopen it after restart without signing in.</span></span>
+        <small><strong>First</strong> L01</small></label><label data-stage="First"><input type="checkbox" id="L02" >
+        <span><b>Full-text search</b><span class="detail">Find a scan by its title or a phrase inside it. Reflect corrections and deletions.</span></span>
+        <small><strong>First</strong> L02</small></label><label data-stage="First"><input type="checkbox" id="L03" >
+        <span><b>Recover drafts</b><span class="detail">Recover accepted pages and edits after an interruption. Distinguish an unfinished scan from an exported file.</span></span>
+        <small><strong>First</strong> L03</small></label><label data-stage="Launch"><input type="checkbox" id="L04" >
+        <span><b>Organize</b><span class="detail">Create nested folders and tags, move items in bulk and surface Favorites and Recent.</span></span>
+        <small><strong>Launch</strong> L04</small></label><label data-stage="Launch"><input type="checkbox" id="L05" >
+        <span><b>Manage files</b><span class="detail">Rename, duplicate, move and share without overwriting the source. Make duplicate names unambiguous.</span></span>
+        <small><strong>Launch</strong> L05</small></label><label data-stage="Launch"><input type="checkbox" id="L06" >
+        <span><b>Browse</b><span class="detail">Switch list/grid and sort by title, size, date or page count. Filter by tag, format or recognition status.</span></span>
+        <small><strong>Launch</strong> L06</small></label><label data-stage="Launch"><input type="checkbox" id="L07" >
+        <span><b>Recently Deleted</b><span class="detail">Restore a deleted document or permanently remove it after an explicit confirmation. Show remaining retention time.</span></span>
+        <small><strong>Launch</strong> L07</small></label><label data-stage="Launch"><input type="checkbox" id="L08" >
+        <span><b>Filename suggestions</b><span class="detail">Suggest a title from a date, merchant or heading. Fall back to a timestamp and allow editing.</span></span>
+        <small><strong>Launch</strong> L08</small></label><label data-stage="Next"><input type="checkbox" id="L09" >
+        <span><b>Smart folders</b><span class="detail">Save a search for unfiled receipts, recent contracts or documents needing review.</span></span>
+        <small><strong>Next</strong> L09</small></label><label data-stage="Next"><input type="checkbox" id="L10" >
+        <span><b>Storage management</b><span class="detail">Identify large scans, clear disposable previews and check suspected duplicate files side by side.</span></span>
+        <small><strong>Next</strong> L10</small></label><label data-stage="Next"><input type="checkbox" id="L11" >
+        <span><b>Version history</b><span class="detail">Restore a previous page order, crop or transcript without losing the current version.</span></span>
+        <small><strong>Next</strong> L11</small></label><label data-stage="Next"><input type="checkbox" id="L12" >
+        <span><b>Backup and restore</b><span class="detail">Export a portable library with folders, originals and edits. Preview conflicts before import.</span></span>
+        <small><strong>Next</strong> L12</small></label><label data-stage="Explore"><input type="checkbox" id="L13" >
+        <span><b>Optional iCloud sync</b><span class="detail">Keep local capture working offline, show upload state and test conflicting edits, deletion and account changes.</span></span>
+        <small><strong>Explore</strong> L13</small></label></div></section>
+<section data-group="8"><h2>Specialist scanning modes</h2><div class="items"><label data-stage="Next"><input type="checkbox" id="M01" >
+        <span><b>ID cards</b><span class="detail">Capture front and back, align both on one sheet and choose scale. Explain which data stays in the library.</span></span>
+        <small><strong>Next</strong> M01</small></label><label data-stage="Next"><input type="checkbox" id="M02" >
+        <span><b>Receipts</b><span class="detail">Extract merchant, date, currency, tax, tip and total for confirmation. Export an expense summary with source references.</span></span>
+        <small><strong>Next</strong> M02</small></label><label data-stage="Next"><input type="checkbox" id="M03" >
+        <span><b>Invoices</b><span class="detail">Review invoice number, due date, supplier and line items. Flag arithmetic mismatches without changing values.</span></span>
+        <small><strong>Next</strong> M03</small></label><label data-stage="Next"><input type="checkbox" id="M04" >
+        <span><b>Books</b><span class="detail">Split one spread into left and right pages with adjustable gutter, reading direction and page order.</span></span>
+        <small><strong>Next</strong> M04</small></label><label data-stage="Next"><input type="checkbox" id="M05" >
+        <span><b>Whiteboards</b><span class="detail">Correct perspective and glare while preserving colored markers and diagrams.</span></span>
+        <small><strong>Next</strong> M05</small></label><label data-stage="Next"><input type="checkbox" id="M06" >
+        <span><b>Business cards</b><span class="detail">Preview name, company, phone and email before adding a contact or exporting a vCard.</span></span>
+        <small><strong>Next</strong> M06</small></label><label data-stage="Next"><input type="checkbox" id="M07" >
+        <span><b>QR and barcodes</b><span class="detail">Detect and copy the encoded value. Show the destination before opening a link.</span></span>
+        <small><strong>Next</strong> M07</small></label><label data-stage="Next"><input type="checkbox" id="M08" >
+        <span><b>Photos and artwork</b><span class="detail">Preserve color and texture. Skip aggressive whitening and unnecessary text recognition.</span></span>
+        <small><strong>Next</strong> M08</small></label><label data-stage="Explore"><input type="checkbox" id="M09" >
+        <span><b>Long receipts</b><span class="detail">Stitch overlapping captures, warn on missing rows and retain the individual images.</span></span>
+        <small><strong>Explore</strong> M09</small></label><label data-stage="Explore"><input type="checkbox" id="M10" >
+        <span><b>Bulk separation</b><span class="detail">Detect separator sheets or QR markers to divide a packet, then ask the user to approve the boundaries.</span></span>
+        <small><strong>Explore</strong> M10</small></label><label data-stage="Explore"><input type="checkbox" id="M11" >
+        <span><b>Study aids</b><span class="detail">Turn selected passages into flashcards with source page links and editable answers.</span></span>
+        <small><strong>Explore</strong> M11</small></label></div></section>
+<section data-group="9"><h2>Privacy and user control</h2><div class="items"><label data-stage="First"><input type="checkbox" id="D01" >
+        <span><b>Local processing</b><span class="detail">Capture, OCR, search, convert and export without network or account. Test with airplane mode on.</span></span>
+        <small><strong>First</strong> D01</small></label><label data-stage="First"><input type="checkbox" id="D02" >
+        <span><b>Data boundaries</b><span class="detail">Keep scans and indexes in protected app storage. Avoid document text, filenames and images in logs. Clean abandoned temporary copies.</span></span>
+        <small><strong>First</strong> D02</small></label><label data-stage="Launch"><input type="checkbox" id="D03" >
+        <span><b>Permissions</b><span class="detail">Ask for camera or photo access at the point of use. Explain limited access and let the user continue with other sources.</span></span>
+        <small><strong>Launch</strong> D03</small></label><label data-stage="Launch"><input type="checkbox" id="D04" >
+        <span><b>App lock</b><span class="detail">Optional Face ID or device passcode on return, configurable timeout and obscured app-switcher previews.</span></span>
+        <small><strong>Launch</strong> D04</small></label><label data-stage="Launch"><input type="checkbox" id="D05" >
+        <span><b>Metadata</b><span class="detail">Omit source GPS and device metadata from new exports by default. Explain the limits of passing through existing PDFs.</span></span>
+        <small><strong>Launch</strong> D05</small></label><label data-stage="Launch"><input type="checkbox" id="D06" >
+        <span><b>Deletion</b><span class="detail">Purge originals, OCR, index entries, previews, versions and temporary files when permanently deleted. Clarify that exported copies remain.</span></span>
+        <small><strong>Launch</strong> D06</small></label><label data-stage="Next"><input type="checkbox" id="D07" >
+        <span><b>Password-protected PDF</b><span class="detail">Use supported platform protection for new exports and verify that a second reader prompts correctly.</span></span>
+        <small><strong>Next</strong> D07</small></label><label data-stage="Next"><input type="checkbox" id="D08" >
+        <span><b>Permanent redaction</b><span class="detail">Create a new sanitized copy. Ensure hidden text, annotations, attachments, old revisions and thumbnails cannot reveal the removed area.</span></span>
+        <small><strong>Next</strong> D08</small></label><label data-stage="Next"><input type="checkbox" id="D09" >
+        <span><b>Sensitive information review</b><span class="detail">Suggest possible account numbers and addresses for manual confirmation. Never claim automatic detection catches everything.</span></span>
+        <small><strong>Next</strong> D09</small></label><label data-stage="Next"><input type="checkbox" id="D10" >
+        <span><b>Private folders</b><span class="detail">Separate locked documents from normal previews, search results, widgets and recent activity.</span></span>
+        <small><strong>Next</strong> D10</small></label><label data-stage="Explore"><input type="checkbox" id="D11" >
+        <span><b>Temporary session</b><span class="detail">Offer a one-time export without intentionally archiving the original. Explain recipient and backup limitations.</span></span>
+        <small><strong>Explore</strong> D11</small></label></div></section>
+<section data-group="10"><h2>iPhone controls and appearance</h2><div class="items"><label data-stage="First"><input type="checkbox" id="A01" >
+        <span><b>Bottom tab bar</b><span class="detail">Use Library, Tools and Settings with native Liquid Glass selection. Keep each tab’s place. Scan opens a task above the tabs.</span></span>
+        <small><strong>First</strong> A01</small></label><label data-stage="First"><input type="checkbox" id="A02" >
+        <span><b>Appearance card</b><span class="detail">Show Crease over two offset theme swatches, current theme and chevron. Make the entire row tappable.</span></span>
+        <small><strong>First</strong> A02</small></label><label data-stage="First"><input type="checkbox" id="A03" >
+        <span><b>Live preview</b><span class="detail">Tap the document illustration to open Theme. Changing appearance updates the sample and preserves open work.</span></span>
+        <small><strong>First</strong> A03</small></label><label data-stage="First"><input type="checkbox" id="A04" >
+        <span><b>Seven sizes</b><span class="detail">Start at Ultra compact. Support Extra compact, Compact, Small, Standard, Large and Largest via a stepped slider and two A buttons.</span></span>
+        <small><strong>First</strong> A04</small></label><label data-stage="First"><input type="checkbox" id="A05" >
+        <span><b>Reset and remember</b><span class="detail">Reset to Standard only on request. Persist the choice. Missing or invalid stored size falls back to Ultra compact.</span></span>
+        <small><strong>First</strong> A05</small></label><label data-stage="First"><input type="checkbox" id="A06" >
+        <span><b>Glass and Solid</b><span class="detail">Default to Liquid Glass. Offer Solid for app surfaces. Keep paper and OCR text opaque, including in dark mode.</span></span>
+        <small><strong>First</strong> A06</small></label><label data-stage="First"><input type="checkbox" id="A07" >
+        <span><b>Native confirmations</b><span class="detail">Discard with a clear consequence, destructive action and Cancel. Cancel keeps all pages and edits.</span></span>
+        <small><strong>First</strong> A07</small></label><label data-stage="First"><input type="checkbox" id="A08" >
+        <span><b>Crease only</b><span class="detail">Show the approved mark across the app, theme preview and Home Screen. Changing a theme never changes the app icon.</span></span>
+        <small><strong>First</strong> A08</small></label><label data-stage="Launch"><input type="checkbox" id="A09" >
+        <span><b>Nine themes</b><span class="detail">Porcelain, Glacier, Afterhours, Ion, Ember, Bloom, Blueprint, Titanium and Sand. Check light and dark palettes.</span></span>
+        <small><strong>Launch</strong> A09</small></label><label data-stage="Launch"><input type="checkbox" id="A10" >
+        <span><b>Accessibility</b><span class="detail">Test VoiceOver reading order, adjustable values, larger text, contrast, reduced motion and transparency. Keep controls at least 44 pt high.</span></span>
+        <small><strong>Launch</strong> A10</small></label><label data-stage="Launch"><input type="checkbox" id="A11" >
+        <span><b>Haptics</b><span class="detail">Give distinct, optional feedback for capture, retake and completion. Always include a visible equivalent.</span></span>
+        <small><strong>Launch</strong> A11</small></label><label data-stage="Launch"><input type="checkbox" id="A12" >
+        <span><b>Settings</b><span class="detail">Keep capture defaults, language, export presets, storage, privacy, help and credits easy to find.</span></span>
+        <small><strong>Launch</strong> A12</small></label><label data-stage="Next"><input type="checkbox" id="A13" >
+        <span><b>Localization</b><span class="detail">Translate labels, dates and names. Check long strings, right-to-left reading and mixed-script filenames.</span></span>
+        <small><strong>Next</strong> A13</small></label></div></section>
+<section data-group="11"><h2>Shortcuts, automation and services</h2><div class="items"><label data-stage="Next"><input type="checkbox" id="W01" >
+        <span><b>Action Button and Shortcuts</b><span class="detail">Expose Scan Document and Scan to Text through App Intents, respecting lock and permission prompts.</span></span>
+        <small><strong>Next</strong> W01</small></label><label data-stage="Next"><input type="checkbox" id="W02" >
+        <span><b>Widgets and Control Center</b><span class="detail">Start a new scan quickly without exposing the last document.</span></span>
+        <small><strong>Next</strong> W02</small></label><label data-stage="Next"><input type="checkbox" id="W03" >
+        <span><b>Workflows</b><span class="detail">Save a sequence such as scan receipt, name it by month and merchant, make a small PDF and save to Expenses.</span></span>
+        <small><strong>Next</strong> W03</small></label><label data-stage="Next"><input type="checkbox" id="W04" >
+        <span><b>Batch queue</b><span class="detail">Process selected files with pause, cancel, progress and individual retries. Keep completed work.</span></span>
+        <small><strong>Next</strong> W04</small></label><label data-stage="Next"><input type="checkbox" id="W05" >
+        <span><b>Reminders</b><span class="detail">Offer a due-date reminder from a reviewed invoice with an editable title and date.</span></span>
+        <small><strong>Next</strong> W05</small></label><label data-stage="Explore"><input type="checkbox" id="W06" >
+        <span><b>Connected folders</b><span class="detail">Evaluate direct Drive, Dropbox, OneDrive, WebDAV or SMB destinations when Files does not cover the workflow.</span></span>
+        <small><strong>Explore</strong> W06</small></label><label data-stage="Explore"><input type="checkbox" id="W07" >
+        <span><b>Collaboration</b><span class="detail">Consider shared folders, access roles and activity history only with explicit enrollment, revocation and recovery.</span></span>
+        <small><strong>Explore</strong> W07</small></label></div></section>
+<section data-group="12"><h2>Reliability and release</h2><div class="items"><label data-stage="First"><input type="checkbox" id="Q01" >
+        <span><b>Save safely</b><span class="detail">Simulate storage exhaustion, interruption, canceled sharing and an OCR error. Preserve the last good document.</span></span>
+        <small><strong>First</strong> Q01</small></label><label data-stage="Launch"><input type="checkbox" id="Q02" >
+        <span><b>Large documents</b><span class="detail">Check a 50-page packet on the lowest supported iPhone. Record peak memory, time and legibility. Cancel and resume without loss.</span></span>
+        <small><strong>Launch</strong> Q02</small></label><label data-stage="Launch"><input type="checkbox" id="Q03" >
+        <span><b>Real-world test set</b><span class="detail">Test skew, glare, faded receipts, mixed PDFs, tables, signatures, colored paper and missing corners with synthetic or consented samples.</span></span>
+        <small><strong>Launch</strong> Q03</small></label><label data-stage="Launch"><input type="checkbox" id="Q04" >
+        <span><b>No surprise charges</b><span class="detail">Decide pricing separately. Explain any future limit before capture. Keep existing local files accessible.</span></span>
+        <small><strong>Launch</strong> Q04</small></label><label data-stage="Launch"><input type="checkbox" id="Q05" >
+        <span><b>Device testing</b><span class="detail">Check small and large iPhones, rotation, incoming calls, lock and unlock, offline startup and recovery after relaunch.</span></span>
+        <small><strong>Launch</strong> Q05</small></label><label data-stage="Launch"><input type="checkbox" id="Q06" >
+        <span><b>Help and privacy</b><span class="detail">Explain where scans live, what leaves the device and how to recover drafts. Offer feedback with no documents attached by default.</span></span>
+        <small><strong>Launch</strong> Q06</small></label></div></section>
+<script>
+const $=s=>document.querySelector(s),items=[...document.querySelectorAll('label')]
+const storage='pagefin.roadmap.v1'
+function warn(){$('#note').textContent='This browser cannot save checkmarks here. Export a CSV before closing the page.'}
+try{const done=JSON.parse(localStorage.getItem(storage)||'{}');for(let {firstElementChild:c} of items)c.checked=done[c.id]??c.checked}catch{warn()}
+function update(){
+ let checked=0,shown=0
+ const words=$('#query').value.toLowerCase().trim().split(/\s+/)
+ for(let row of items){
+  let box=row.firstElementChild,group=row.closest('section')
+  const haystack=(group.querySelector('h2').textContent+' '+row.textContent).toLowerCase()
+  row.hidden=!words.every(w=>haystack.includes(w))||
+    ($('#area').value!==''&&$('#area').value!==group.dataset.group)||
+    ($('#stage').value&&$('#stage').value!==row.dataset.stage)||
+    ($('#scope').value&&box.checked!==($('#scope').value==='done'))
+  if(!row.hidden)shown++
+  if(box.checked)checked++
+ }
+ document.querySelectorAll('section').forEach(s=>s.hidden=!s.querySelector('label:not([hidden])'))
+ $('#empty').hidden=shown>0
+ $('#found').textContent=shown+' shown'
+ $('#count').textContent=checked+' of '+items.length+' done'
+ $('progress').value=checked
+}
+document.querySelector('.filters').oninput=()=>{update();window.scrollTo(0,0)}
+document.addEventListener('change',e=>{
+ if(e.target.type!=='checkbox')return
+ try{localStorage.setItem(storage,JSON.stringify(Object.fromEntries(items.map(({firstElementChild:c})=>[c.id,c.checked]))))}catch{warn()}
+ update()
+})
+$('#clear').onclick=()=>{document.querySelectorAll('.filters input,select').forEach(e=>e.value='');update();window.scrollTo(0,0)}
+$('#download').onclick=()=>{
+ const rows=[['ID','Stage','Area','Feature','Acceptance test','Done']]
+ for(let row of items.filter(r=>!r.hidden))rows.push([row.firstElementChild.id,row.dataset.stage,row.closest('section').firstElementChild.textContent,row.querySelector('b').textContent,row.querySelector('.detail').textContent,row.firstElementChild.checked?'Yes':'No'])
+ const csv=rows.map(r=>r.map(v=>'"'+v.replace(/"/g,'""')+'"').join(',')).join('\r\n')
+ let a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='Pagefin-roadmap.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+update()
+</script></html>
