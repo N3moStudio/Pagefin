@@ -4,7 +4,7 @@
 
 The walkthrough uses fictional documents and a simulated camera. Download and open the self-contained HTML file in a browser. Its glass, dialogs and device frame approximate the intent. In production, let iOS draw its controls and system prompts.
 
-The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. The guided camera uses AVFoundation and keeps the thumbnail strip visible while scanning. The optional VisionKit camera hands the whole batch to Pagefin when it closes.
+The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. Apple’s VisionKit camera handles all scanning and returns a complete batch. Earlier viewfinder mockups are historical.
 
 ## Follow the studio’s iPhone patterns
 
@@ -31,33 +31,25 @@ Use [the same Scan position](../design/scan-options.png) on Library, Tools and S
 
 **Compress PDF** compares the original and estimated output size as the quality slider moves. In the native app, render a copy, show its measured size and let the user share or save it. The walkthrough uses illustrative estimates. Its local picker only uses file metadata for the current session and never sends the file anywhere.
 
-**Settings** opens with Appearance. Finish with a single [About Pagefin row](../design/about.png) showing the current build and a disclosure chevron. Keep the Crease icon and studio credit inside the details screen. Keep one navigation stack per tab.
+**Settings** starts with Appearance. It contains the only controls for the display, interface size, surface style and theme. Library offers file name suggestions. Page review offers checks for gaps, duplicates and order issues. Support & information contains Diagnostics and About Pagefin.
 
-**Copy diagnostics** copies only the fields shown in About. The walkthrough labels its own revision as Preview 7. It shows the frame dimensions, runtime and active display preferences. For the iPhone build, use the actual app version and build number, distribution channel, iOS version, device model and display preferences. Omit document names, paths, images, recognized text, identifiers and raw logs. Show confirmation after the copy succeeds. If the clipboard is unavailable in the walkthrough, select the same text for manual copying. Nothing is sent automatically.
+**Diagnostics** is off by default. Turning it on records time-stamped local events and numeric metrics for navigation, settings, scanner handoff, imports, OCR, drafts, cleanup, exports and sharing. Keep the latest events in two rotating files of up to 256 KB each. A report adds build, iOS and display details. Do not include document names, paths, images, recognized text, identifiers or raw errors. Turning logging off retains past events for inspection. Copy, share and confirmed erasure are explicit actions.
 
 Use a SwiftUI `TabView` and let the system move the selected pill. Give the camera and focused review a full-screen presentation. A sheet presents export choices, with the filename and current selection kept visible. Use system share and file pickers for the final handoff. [Apple’s SwiftUI navigation guidance](https://developer.apple.com/videos/play/wwdc2025/323/)
 
 ## One-handed multipage scanning
 
-1. **Start.** One tap on Scan opens the camera. Frame a page, keep the shutter centered, and leave Review disabled until the first capture. No page-count setup.
-2. **Keep scanning.** After every shot, increment the captured count, append a numbered thumbnail and keep the next page framed. For example, after three captures the live preview says “Page 4” while the header says “3 pages captured”. Show the latest thumbnails automatically and let earlier pages scroll back into view.
-3. **Inspect.** Tap Review at bottom right or tap a thumbnail. Swipe through the stack, or use Previous and Next. A warning badge follows the affected page if its position changes. Tap View to inspect it, then Keep or Retake. Canceling a retake leaves the document unchanged.
-4. **Edit.** Add returns to capture and appends to the same set. Hold a thumbnail in either Capture or Review to move it. Arrange retains arrow controls and removal with undo. Keep source, OCR and warnings together. Preserve the selected page when undoing a removal.
-5. **Finish.** Tap Share for the entire PDF or Export to adjust size, format and page range. Hold a Library document to share or save a copy directly. Exporting one sheet works without an extra camera step.
-
-### Moving pages in both thumbnail strips
-
-- Tap to inspect. Swipe immediately to scroll. Hold for about a third of a second until the page lifts above the finger. Never make Next or Add draggable.
-- Slide left or right. Preview the destination with a numbered label and dashed gap. Shift neighboring thumbnails to make room. Scroll near the edges on long scans.
-- Release to insert the sheet at the new position. Follow the current page by identity through the move, even during a retake. Update numbering, warnings and text order together. Camera Undo always removes the newest capture, regardless of its current position.
-- Moving far outside the strip, a canceled touch or Escape cancels the move. The walkthrough also accepts Alt + Left or Right on a focused thumbnail. Offer equivalent accessibility actions in the iPhone build.
-
-The illustrated camera is a proposed custom viewfinder. Check the system scanner against this interaction first. If its controls cannot provide the live count, strip and placement, prototype a custom camera before committing to this exact screen.
+1. **Scan** opens Apple’s document camera directly. Apple manages the live page highlight, Auto and Manual, shutter and initial cropping. Cancel returns to the starting tab or the open document.
+2. **Import** opens a native menu with Files and Photos. Tool screens offer the same choices above the library in a separate rounded row.
+3. **Finish scanning** in the system camera. Pagefin stores the pages and thumbnails, reads text one page at a time, saves progress and opens Review. Reopening an interrupted draft resumes the pending pages.
+4. **Review** shows quality warnings. Drag a thumbnail to another location to move its image, text and warnings together. Add and Retake let you select a source within the current document.
+5. **Edit → Clean up page → Crop** shows a 2.75× loupe, offset from the touch, with a crosshair on the actual corner. The original Pagefin can restore is the image received from Apple or imported from a file.
+6. **Share** sends a searchable PDF to the iOS share sheet. Export adjusts format, size and page range.
 
 ## Appearance contract
 
 1. **Settings card.** Make the entire row a button with 20 pt padding, a 54 pt Crease preview, two swatches rotated −15° and −7°, title, current value such as “Porcelain · Crease” and a disclosure chevron. At accessibility sizes remove decorative swatches first and let text wrap.
-2. **Preview.** Open Appearance with a live sample document, a “Theme · Porcelain” pill and a sample title, type and page count underneath. Use fictional content so private scans never appear in settings. Tap the preview to choose a theme. Follow it with a read-only Crease row.
+2. **Preview.** Open Appearance with a live sample document, a sample title, type and page count underneath, and a compact theme button in the bottom right. Use fictional content so private scans never appear in settings. Tap the preview to choose a theme. Follow it with a read-only Crease row.
 3. **Themes.** Start with Porcelain. Offer Glacier, Afterhours, Porcelain, Ion, Ember, Bloom, Blueprint, Titanium and Sand. Adapt the grid to one column when needed. Keep the page image, text recognition, crop and Home Screen icon unchanged.
 4. **Surfaces.** Start with Liquid Glass and offer Solid. Prefer native tab bars, menus, sliders and sheets. Apply glass only to additional controls that need it. Group nearby custom glass controls in `GlassEffectContainer`. Use opaque app surfaces for Solid or Reduce Transparency. Respect system choices for OS-owned elements. [Apple materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Custom glass controls](https://developer.apple.com/documentation/SwiftUI/Applying-Liquid-Glass-to-custom-views)
 5. **Text & spacing.** Show a live value above a native [stepped slider](https://developer.apple.com/documentation/swiftui/slider/init%28value%3Ain%3Astep%3Aoneditingchanged%3A%29), with an A button on each side. Disable only the unavailable step. Preserve 44 pt tap targets and system accessibility text sizes. Place the size block last, below Display and just above the bottom bar. Keep the minimum at the left end. The Reset button returns to Ultra compact without shifting the track or the A buttons.
