@@ -11,7 +11,7 @@ Pagefin succeeds when the customer can do all three things offline, knows if pag
 | Pagefin, private N3moStudio repository, iPhone only | Native SwiftUI, Xcode 26, Swift 5 language mode and iOS 26 for Liquid Glass |
 | Crease only, Elsepin’s Appearance card, sizes and themes | Porcelain as the starting theme, follow system light and dark by default |
 | Liquid Glass navigation, sliders and Apple confirmation prompts. The scan icon floats above the lower-right end of the bar on all three main tabs. | Import sits beside the Library title. Keep build details in the About Pagefin row in Settings. |
-| Text recognition, conversion and broad sharing | On-device recognition starting with printed English, editable DOCX, TXT, PDF, Files and the iOS share sheet |
+| Text recognition, conversion and broad sharing | On-device language detection, OCR review, editable DOCX, XLSX, TXT, PDF, Files and the iOS share sheet |
 | Full premium feature roadmap | Local storage first. No required login, watermark, subscription or cloud service in the first build |
 
 The working name is chosen. App Store availability, commercial name clearance, pricing, distribution and final deployment target remain open. If earlier iOS support matters, measure the extra testing and add standard system controls where glass is unavailable.
@@ -22,7 +22,7 @@ The working name is chosen. App Store availability, commercial name clearance, p
 | --- | --- | --- |
 | 1. Prove export | Start with two synthetic page images. Build OCR, TXT, DOCX and searchable PDF before polishing the camera. | Search for MS-2604 in another PDF reader with recognition disabled. Copy it once. Open the DOCX in Word and Pages, change a paragraph and save it. |
 | 2. Make a safe draft | Give documents and pages stable IDs. Write accepted source pages, thumbnails, edits and transcript separately. | Kill and reopen after accepting two pages. Rotate, reorder, retake and undo without mismatching text or changing an imported original. |
-| 3. Capture real paper | Present the system scanner. Support Photos and Files. Start with post-capture checks. | In airplane mode, capture a sharp page and a blurred page. Replace only page two. Handle denied camera permission with import. |
+| 3. Capture real paper | Offer guided capture, the Apple scanner, Photos and Files. Review image quality before accepting a flagged capture. | In airplane mode, capture a sharp page and a blurred page. Replace only page two. Handle denied camera permission with import. |
 | 4. Build the iPhone shell | Connect the library, text editor, search, settings and export sheet. Follow the [interaction specification](INTERFACE.md). | Change a theme, size and surface. Cancel a discard prompt. Return to the same document with changes intact. |
 | 5. Share a finished copy | Write a typed temporary file. Offer Files, compatible share destinations and Copy Text. | Open the received attachment. Verify name, pages, type, size, search and selection. Cancellation leaves the draft usable. |
 
@@ -44,6 +44,7 @@ The native build includes these workflows. Accepted pages autosave as drafts, an
 | User chooses | Result | Boundary to explain |
 | --- | --- | --- |
 | Copy text / TXT | Editable recognized characters, with corrections and page order | Formatting, handwriting and tables can be imperfect. |
+| Tables to Excel | One sheet per table on the selected page | Review structure, merged cells and text values before calculating totals. |
 | Searchable PDF | The visible scan plus an embedded text layer with page coordinates | The first build embeds machine OCR. Until corrected-layer support passes T09, tell the user that transcript corrections apply to text and Word only. |
 | Word (.docx) | Real editable paragraphs with explicit page breaks | Text reflows. Rebuilding complex layouts and tables is separate work. |
 | Image PDF or JPEG/PNG | Page appearance at the chosen image quality | No selectable text is promised. State which pages will export. |
@@ -55,7 +56,7 @@ The native build includes these workflows. Accepted pages autosave as drafts, an
 
 ## Architecture and important tradeoffs
 
-1. **Capture.** Wrap [VisionKit’s document camera](https://developer.apple.com/documentation/visionkit/vndocumentcameraviewcontroller) in a full-screen presentation. The system provides the camera interface and returns page images on completion. Treat the accepted image as the earliest available original. Pagefin can recover pages after they arrive. Test interruptions inside the system camera separately. The [multipage design](INTERFACE.md#one-handed-multipage-scanning) calls for a live strip with press-and-hold reordering, a running count and in-camera undo. If the system UI cannot supply them, use an AVFoundation prototype to evaluate those controls, per-shot persistence and edge detection on hardware.
+1. **Capture.** Guided capture uses AVFoundation. Detect stable rectangles in the video stream, then obtain a still image and check its corners again. Persist each accepted page. A separate [VisionKit document camera](https://developer.apple.com/documentation/visionkit/vndocumentcameraviewcontroller) returns a complete batch on confirmation. Test interruptions in each path separately.
 2. **Page processing.** Import images in order. Normalize orientation before [Core Image perspective correction](https://developer.apple.com/documentation/coreimage/ciperspectivecorrection). Store edits as parameters over a stable source. Inspect a lower-resolution version for blur and clipping. Keep a manual override. Avoid applying perspective correction twice.
 3. **Recognition.** Run [Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images) locally on the final oriented image. Store normalized bounds, confidence, page revision, recognized strings and user corrections. Reprocess changed pages only. A retake invalidates old OCR. Offer a comparison if a reprocess would erase a correction.
 4. **PDF.** Inspect existing text page by page. Keep born-digital originals intact and preserve existing text where possible. Test [PDFKit’s saved OCR option](https://developer.apple.com/documentation/pdfkit/pdfdocumentwriteoption/savetextfromocroption) and independently inspect output. A viewer may recognize a bitmap on demand, which can hide export bugs. If alignment or corrected text requires explicit positioning, draw one text layer using the final page transform and Core Graphics. Never combine the two OCR strategies on a single page. [Apple’s PDFKit session](https://developer.apple.com/videos/play/wwdc2022/10089/)

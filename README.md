@@ -6,7 +6,7 @@
 
 **Native developer build · iPhone · iOS 26+**
 
-Pagefin scans paper with VisionKit, recognizes text on the device with Vision, and stores documents in a local library. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, plain text, JPEG or PNG.
+Pagefin scans paper using a guided camera or the Apple scanner. It reads text, looks for tables and stores documents on the iPhone. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, Excel workbook, plain text, JPEG or PNG.
 
 [![Pagefin iPhone tests](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml/badge.svg)](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml)
 
@@ -18,10 +18,15 @@ Pagefin scans paper with VisionKit, recognizes text on the device with Vision, a
 
 Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose your team in Signing & Capabilities. The project has no external packages or signing credentials.
 
-- In **Simulator**, tap Scan and choose the generated Marina Studio pages in Debug. Choose 1 and 3, then Review. Tap **Insert here** and choose 2. These pages run through the same recognition code as imports.
-- On **iPhone**, tap the scan icon on any main tab to open Apple’s document camera. Save the batch in the camera to bring it into Pagefin. The app saves each processed page as a draft. Pages still inside the system camera have not yet reached Pagefin.
+- In **Simulator**, tap Scan and choose the generated Marina Studio pages in Debug. Choose 1 and 3, then Review. Tap **Insert here** and choose 2. Use **Camera sample** to photograph a simulated page. The app runs the same Vision and Core Image code as it does on imported images.
+- On **iPhone**, tap Scan on any main tab. Hold the whole page in view or tap the shutter. After automatic capture, move the page away before scanning the next. If Pagefin flags a concern, inspect the preview and choose Retake or Keep page. Drag thumbnails to reorder them. Undo removes the latest capture even after a move.
+- For Apple’s camera, enable **Settings → Use Apple scanner by default**. Save the batch in the system camera to bring it into Pagefin. Only pages received by Pagefin can be saved to drafts.
 - Hold **Scan** and choose **Add to last scan**. Hold a library row for **Add pages** or choose **Import** for a new document. Open a scan and choose **Edit → Document tools**, or start in Tools with a one-off copy from Files or Photos.
 - In **Review**, drag a thumbnail onto another to reorder. Tap Retake, choose the source, compare the images at the same zoom and keep either. Use **Undo retake** before leaving the editor. Change a suggested title in **Edit → Rename**. Closing a draft keeps it under **Continue scanning**. Save moves it into Recent.
+- **Share** at the bottom right of Review prepares a searchable PDF and opens the iOS share sheet. You can also hold a Library row and choose **Share PDF** or **Save PDF to Files**. In Review, use **Edit → Save PDF to Files** for the direct picker. Choose **Export** to change format, pages or size.
+- **Edit → Clean up page** lets you move four corners, erase marks in margins, adjust curved book pages or boost contrast. Check Preview, then Apply to refresh recognition. Restore original returns to the earliest image retained by Pagefin. Edits and erased marks can be recovered from that image. Use a separate redaction tool for sensitive content.
+- **Text** highlights words to check. Tap a suggestion to select it. Retry OCR or try the handwriting pass and review its result before tapping Done. Search the Library for Receipt, Invoice or Contract. **Edit → Category** lets you correct the guess.
+- **Tools → Tables to Excel** looks for tables on one page at a time. Pick a thumbnail, inspect and edit cells, then prepare the file. Each table on that page becomes a sheet. Cells are literal text so leading zeroes and identifiers survive. Convert amounts to numbers in Excel before calculating totals.
 - In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word and plain text use edited text. PDF search uses machine recognition of the page image.
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Open About Pagefin to copy a diagnostic summary without including a scan, its name or its transcript.
 
@@ -35,8 +40,9 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 
 ## First-build limits
 
-- Imported PDFs become scanned image copies with fresh OCR. Original files are untouched. Forms, signatures, links and vector layout are not retained in the copy. DOCX output is editable text with page breaks.
-- Missing-page detection is a suggestion for one skipped number between explicit page markers like “Page 1 of 3” and “Page 3 of 3”. It never inserts or reorders a page on its own.
+- Imported PDFs keep extractable text and its position on each page. Image-only pages use OCR. A scanned copy preserves the visible page as an image. Interactive forms, signature validity, links and vector graphics remain in the source file. A partial text layer may need **Text → Retry OCR**.
+- Page checks compare printed numbers, long matching transcripts and identical images. Review offers suggestions for gaps, duplicates and order. These checks can miss inconsistent numbering. Only the user can move or remove a page.
+- The handwriting option enhances ink and reruns Vision OCR. Check names, totals, cursive and unusual scripts manually. The book slider corrects a smooth bow. The eraser paints white over a selected area and cannot reconstruct hidden letters.
 - Test focus, perspective, glare, camera permissions, interruptions and sharing with installed apps on an actual iPhone. This is development software. Keep original documents backed up. Deleting a scan is permanent after confirmation.
 
 ## Explore the earlier web prototype
@@ -79,7 +85,7 @@ Imagine submitting a two-page rental agreement from a desk at the end of an appo
 - **Crease is the app icon.** [Editable vector](design/icons/Crease.svg) · [1024 × 1024 PNG](design/icons/Crease.png). Keep the white and slate paper folds on graphite. Let iOS mask the square corners.
 - **Privacy by default.** Keep document storage and text recognition local. Any later cloud service requires a deliberate choice.
 
-The web walkthrough illustrates additional planned interactions, including blur warnings and a custom live camera strip.
+The earlier web walkthrough uses scripted sample documents. Use the Xcode project to test real OCR, file creation and the camera.
 
 ## Track the work
 

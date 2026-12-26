@@ -4,7 +4,7 @@
 
 The walkthrough uses fictional documents and a simulated camera. Download and open the self-contained HTML file in a browser. Its glass, dialogs and device frame approximate the intent. In production, let iOS draw its controls and system prompts.
 
-The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. The native camera uses VisionKit. Pagefin’s own thumbnail strip is available after the system camera returns and during simulator sample capture.
+The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. The guided camera uses AVFoundation and keeps the thumbnail strip visible while scanning. The optional VisionKit camera hands the whole batch to Pagefin when it closes.
 
 ## Follow the studio’s iPhone patterns
 
@@ -25,7 +25,7 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 Use [the same Scan position](../design/scan-options.png) on Library, Tools and Settings. Returning from an empty capture restores the tab where it started. The button stays hidden on deeper screens, including Appearance and About Pagefin.
 
-**Tools** offers Compress PDF, Convert to Word, Extract text and Export images in the [walkthrough](../design/tools.png). After choosing a tool, pick a PDF or image from Files, one or more images from Photos, or a saved scan from the searchable Library. Let people finish a one-off task without adding the original to Library. Keep **Import** in Library for people who want to save the source. Hide unavailable tools in production.
+**Tools** includes Compress PDF, Convert to Word, Extract text, Export images, Tables to Excel and Handwriting. After choosing a tool, pick a PDF or image from Files, one or more images from Photos, or a saved scan from the searchable Library. Let people finish a one-off task without adding the original to Library. Keep **Import** in Library for people who want to save the source. Hide unavailable tools in production.
 
 **From an open document**, tap the grid icon labeled “Document tools”. Show the title and page count above the tools and skip source selection. Use the current page order and corrected text. Back returns to the open document. Always work on a copy.
 
@@ -43,7 +43,7 @@ Use a SwiftUI `TabView` and let the system move the selected pill. Give the came
 2. **Keep scanning.** After every shot, increment the captured count, append a numbered thumbnail and keep the next page framed. For example, after three captures the live preview says “Page 4” while the header says “3 pages captured”. Show the latest thumbnails automatically and let earlier pages scroll back into view.
 3. **Inspect.** Tap Review at bottom right or tap a thumbnail. Swipe through the stack, or use Previous and Next. A warning badge follows the affected page if its position changes. Tap View to inspect it, then Keep or Retake. Canceling a retake leaves the document unchanged.
 4. **Edit.** Add returns to capture and appends to the same set. Hold a thumbnail in either Capture or Review to move it. Arrange retains arrow controls and removal with undo. Keep source, OCR and warnings together. Preserve the selected page when undoing a removal.
-5. **Finish.** Text, Export, the discard prompt and the saved library row reflect the actual selection and count. Exporting one sheet works without an extra camera step.
+5. **Finish.** Tap Share for the entire PDF or Export to adjust size, format and page range. Hold a Library document to share or save a copy directly. Exporting one sheet works without an extra camera step.
 
 ### Moving pages in both thumbnail strips
 

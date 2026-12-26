@@ -2,23 +2,29 @@
 
 Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app and its file formats independently of the web prototype.
 
-## First native build
+## Simulator builds
+
+[Direct Share and page checks](https://github.com/N3moStudio/Pagefin/actions/runs/51878991539) passed 11 tests. The UI test opened the system share sheet and checked for Copy. The screenshot shows the generated PDF and Save to Files. The test stopped before sending any document.
 
 [The iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/51877010197) used iOS 26.5 and Xcode 26.6. All six unit tests and three UI tests passed. It used generated pages and checked file output on the simulator. Hardware camera checks and delivery through external apps remain open.
 
 [Main tabs](../design/native/tabs.png) · [Missing pages and export](../design/native/review.png) · [Word export](../design/native/word.png) · [Appearance and diagnostics](../design/native/preferences.png)
 
+[Share in Review and the iOS sheet](../design/native/sharing.png)
+
+The [manual compatibility workflow](../.github/workflows/compatibility.yml) builds the Release configuration for an unsigned generic iPhone and runs the simulator suite on an Intel host. This checks the camera code omitted by simulator-only compile conditions. A successful build still requires an iPhone to exercise the camera.
+
 ## Automated coverage
 
 | Test | Evidence |
 | --- | --- |
-| [Core](../PagefinTests/PagefinTests.swift) | Ordered page IDs, gap warnings and dismissal, undo after replacement, archive reload, invalid catalogs, title safety and XML escaping |
-| [Page processing](../PagefinTests/ProcessingTests.swift) | Apple Vision on generated images, searchable text and page count in PDFKit, importing a rendered PDF page, measured byte limits, rejection of an impossible limit and readable export data |
-| [UI](../PagefinUITests/PagefinUITests.swift) | Scan availability on the three tabs, relaunch after interruption, appending to the same document, missing-page insertion, retake comparison, undo, export, Appearance and About |
+| [Core](../PagefinTests/PagefinTests.swift) | Page IDs, duplicate, order and gap checks, ambiguous dates, quality thresholds, stable corners, repeated shutter suppression, archive migration, undo, safe file names and workbook cells |
+| [Page processing](../PagefinTests/ProcessingTests.swift) | Vision on synthetic pages, tilted-page detection, cropping, erasing, bow adjustment, restoring pictures and corrections, high-contrast OCR on printed text, invoice tables, PDF text reuse, byte limits and export data |
+| [UI](../PagefinUITests/PagefinUITests.swift) | Scan on three tabs, simulated shutter, multipage Review, cleanup, OCR retry, draft recovery, append, missing-page insertion, retake comparison, undo, PDF, Word, Excel, system share sheet, Appearance and About |
 
-Run **Product → Test** in Xcode, or use the [simulator script](../scripts/test-ios.sh). The [Actions workflow](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) also accepts manual runs. Open the run’s **Pagefin-simulator** artifact for its screenshots, log and Xcode test report. Artifacts expire after five days.
+Run **Product → Test** in Xcode, or use the [simulator script](../scripts/test-ios.sh). The [Actions workflow](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) also accepts manual runs. Select a host from the macOS 15 and 26 pools. The workflow selects an installed Xcode 26 and the script selects an available iPhone simulator. No provisioning profile or distribution certificate is required for that run. Open the run’s **Pagefin-simulator** artifact for its screenshots, log and Xcode test report. Artifacts expire after five days.
 
-The simulator-only buttons generate images with the printed numbers 1, 2 and 3. Recognition, storage and exports use the app’s production code. The test launch arguments isolate UI test data in a dedicated directory. The reset argument only clears that test directory in a debug build.
+The simulator-only buttons generate images with the printed numbers 1, 2 and 3, a ruled invoice and a page at an angle on a gray surface. The sample shutter sends a JPEG through cropping and OCR. It bypasses live camera input and hardware timing. Recognition, storage and exports use the app’s production code. The test launch arguments isolate UI test data in a dedicated directory. The reset argument only clears that test directory in a debug build.
 
 ## Checks on a physical iPhone
 
@@ -30,3 +36,7 @@ Use printed test pages with fictional content. Record the build using **Settings
 4. In airplane mode import a sample PDF, correct text and export a DOCX. Open it in Word and Pages, edit a paragraph, save and reopen. Compare the page order and characters with the original.
 5. Export a PDF under 2 MB and verify the received file’s byte count. Search for a known reference in another reader with automatic text recognition disabled. Check the position of selected words. Test Files, AirDrop, Mail and cancellation in the share sheet.
 6. Try all seven interface sizes and nine themes, VoiceOver, Reduce Motion and Reduce Transparency. Verify all controls remain reachable on the smallest supported iPhone.
+7. Hold a page still for one second. Verify that the first capture happens once. Lift it away, place the next page in the same position, then repeat in manual mode. Try glossy, bent and narrow paper. Record missed and repeated shots, false warnings and incorrect corners.
+8. Try a handwritten shopping list and a paragraph of cursive. Count wrong words before and after the handwriting pass. Check low-confidence suggestions against the image, correct one word and confirm Undo restores unsaved work when retrying.
+9. Import a PDF with rotated selectable text and one containing both printed words and raster inserts. Verify search and selection against the source. Try a multi-column invoice, correct an amount and inspect the exported workbook in Excel or Numbers.
+10. Turn a page under uneven light, apply the book adjustment and erase a margin mark. Save, terminate, relaunch and restore the original. Confirm the count, text and image match the accepted source.
