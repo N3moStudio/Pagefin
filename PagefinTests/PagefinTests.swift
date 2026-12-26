@@ -224,3 +224,19 @@ extension PagefinTests {
         }
     }
 }
+
+extension PagefinTests {
+    func testToolDescriptionsAndSources() {
+        let tools = Tool.allCases
+        XCTAssertEqual(Set(tools.map(\.id)).count, tools.count)
+        XCTAssertEqual(Set(tools.map(\.heading)).count, tools.count)
+        for tool in tools {
+            XCTAssertFalse(tool.detail.isEmpty)
+            XCTAssertFalse(tool.purpose.isEmpty)
+            XCTAssertEqual(tool.pdfOnly, tool == .compress || tool == .images)
+        }
+        XCTAssertTrue(Tool.images.purpose.contains("JPEG"))
+        XCTAssertTrue(Tool.images.purpose.contains("PNG"))
+        XCTAssertTrue(Tool.handwriting.purpose.contains("ink"))
+    }
+}

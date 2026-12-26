@@ -67,36 +67,6 @@ private struct PagefinWindow: View {
     }
 }
 
-enum Tool: String, Identifiable, CaseIterable {
-    case compress = "Compress PDF"
-    case word = "Convert to Word"
-    case text = "Extract text"
-    case images = "Export images"
-    case tables = "Tables to Excel"
-    case handwriting = "Handwriting"
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .compress: "arrow.down.right.and.arrow.up.left"
-        case .word: "doc.richtext"
-        case .text: "text.alignleft"
-        case .images: "photo.on.rectangle"
-        case .tables: "tablecells"
-        case .handwriting: "pencil.and.scribble"
-        }
-    }
-    var detail: String {
-        switch self {
-        case .compress: "Reduce file size"
-        case .word: "Editable DOCX"
-        case .text: "Read and copy"
-        case .images: "JPEG or PNG"
-        case .tables: "Review and save XLSX"
-        case .handwriting: "Read handwritten notes"
-        }
-    }
-}
-
 struct Home: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
@@ -104,15 +74,30 @@ struct Home: View {
     @State private var query = ""
     @State private var pendingDelete: Scan?
 
-    @State private var showImport = false
     @State private var importTool: Tool?
     @State private var files = false
     @State private var photos = false
     @State private var selection: [PhotosPickerItem] = []
 
-    private func chooseImport(tool: Tool? = nil) {
+    private func pick(_ source: ImportSource, for tool: Tool? = nil) {
         importTool = tool
-        showImport = true
+        switch source {
+        case .files: files = true
+        case .photos: photos = true
+        #if targetEnvironment(simulator) && DEBUG
+        case .fixtures: begin(Scan(), .choose, tool: tool)
+        #endif
+        }
+    }
+
+    @ViewBuilder private var importActions: some View {
+        Button("Files", systemImage: "folder") { pick(.files) }
+        Button("Photos", systemImage: "photo") { pick(.photos) }
+        #if targetEnvironment(simulator) && DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ImportFixtures") {
+            Button("Test fixtures") { pick(.fixtures) }
+        }
+        #endif
     }
 
     private func begin(_ scan: Scan = Scan(), _ action: Session.Route = .camera, tool: Tool? = nil) {
@@ -153,14 +138,7 @@ struct Home: View {
                 } label: {
                     Label("New scan", systemImage: "text.viewfinder")
                 }
-                Button {
-                    chooseImport()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.down")
-                        Text("Import")
-                    }
-                }
+                Menu("Import", systemImage: "square.and.arrow.down") { importActions }
             }
         }.padding(.trailing, 20).padding(.bottom, 14)
     }
@@ -176,8 +154,8 @@ struct Home: View {
                     )
                     .navigationTitle("Library").onAppear { Trace.log("tab.library") }
                     .toolbar {
-                        Button {
-                            chooseImport()
+                        Menu {
+                            importActions
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.and.arrow.down")
@@ -195,18 +173,17 @@ struct Home: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 12) {
                             ForEach(Tool.allCases) { tool in
                                 NavigationLink {
-                                    ToolSource(tool: tool) { scan in
-                                        if let scan {
-                                            begin(scan, .review, tool: tool)
-                                        } else {
-                                            chooseImport(tool: tool)
-                                        }
-                                    }
+                                    ToolSource(
+                                        tool: tool, open: { begin($0, .review, tool: tool) },
+                                        pick: { pick($0, for: tool) })
                                 } label: {
                                     VStack(alignment: .leading, spacing: 8) {
-                                        Image(systemName: tool.symbol).font(.title2).padding(.bottom, 8)
+                                        Image(systemName: tool.symbol).font(.title2).frame(height: 28).padding(
+                                            .bottom, 6)
                                         Text(tool.rawValue).font(.headline).foregroundStyle(look.ink)
                                         Text(tool.detail).font(.subheadline).foregroundStyle(look.muted)
+                                            .fixedSize(horizontal: false, vertical: true).frame(
+                                                minHeight: 34, alignment: .topLeading)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                                         .background(look.paper, in: .rect(cornerRadius: 18))
                                 }.accessibilityIdentifier("tool-" + tool.id)
@@ -224,18 +201,11 @@ struct Home: View {
                 }
             }
         }
-        .confirmationDialog("Import from", isPresented: $showImport, titleVisibility: .visible) {
-            Button("Files") { files = true }
-            Button("Photos") { photos = true }
-            #if targetEnvironment(simulator) && DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-ImportFixtures") {
-                Button("Test fixtures") { begin(Scan(), .choose, tool: importTool) }
-            }
-            #endif
-            Button("Cancel", role: .cancel) {}
-        }
-        .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) {
-            result in
+        .fileImporter(
+            isPresented: $files,
+            allowedContentTypes: importTool?.pdfOnly == true ? [.pdf] : [.pdf, .image],
+            allowsMultipleSelection: importTool?.pdfOnly != true
+        ) { result in
             switch result {
             case .success(let urls):
                 guard !urls.isEmpty else { return }
@@ -291,16 +261,6 @@ private struct ScanSurface: ViewModifier {
     }
 }
 
-struct ToolSource: View {
-    let tool: Tool
-    let choose: (Scan?) -> Void
-    @State private var query = ""
-    var body: some View {
-        DocumentList(query: $query, open: { choose($0) }, external: { choose(nil) })
-            .navigationTitle(tool.rawValue).navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct DocumentList: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
@@ -309,7 +269,7 @@ struct DocumentList: View {
     var open: (Scan) -> Void
     var append: ((Scan) -> Void)?
     var delete: ((Scan) -> Void)?
-    var external: (() -> Void)?
+    var source: ToolInput?
 
     private var matches: [Scan] {
         library.scans.filter { scan in
@@ -320,20 +280,19 @@ struct DocumentList: View {
     }
 
     var body: some View {
+        if source != nil && library.scans.isEmpty {
+            rows
+        } else {
+            rows.searchable(
+                text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
+        }
+    }
+
+    private var rows: some View {
         List {
-            if let external {
+            if let source {
                 Section {
-                    Button(action: external) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "square.and.arrow.down").font(.headline)
-                                .frame(width: 36, height: 36)
-                                .background(look.accent.opacity(0.10), in: .rect(cornerRadius: 11))
-                            Text("Choose from Files or Photos").font(.body.weight(.medium))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(look.muted)
-                        }.padding(.vertical, 5).foregroundStyle(look.accent).contentShape(.rect)
-                    }.accessibilityLabel("Choose from Files or Photos")
-                        .listRowSeparator(.hidden).listRowBackground(look.paper)
+                    source.listRowSeparator(.hidden).listRowBackground(look.paper)
                 }
             }
             if matches.isEmpty {
@@ -341,15 +300,15 @@ struct DocumentList: View {
                     if query.isEmpty {
                         ContentUnavailableView {
                             Label(
-                                external == nil ? "Ready to scan" : "No saved scans",
-                                systemImage: external == nil ? "doc.viewfinder" : "tray"
+                                source == nil ? "Ready to scan" : "No saved scans",
+                                systemImage: source == nil ? "doc.viewfinder" : "tray"
                             )
                             .foregroundStyle(look.ink)
                         } description: {
                             Text(
-                                external == nil
+                                source == nil
                                     ? "Scan a page or import a PDF or photo. Documents stay on your iPhone."
-                                    : "Choose a PDF or image above. Scans you save in Library will also appear here."
+                                    : "Saved scans will appear here. You can use a file above without adding it to Library."
                             )
                             .foregroundStyle(look.muted)
                         }
@@ -415,8 +374,7 @@ struct DocumentList: View {
             }
         }.scrollContentBackground(.hidden).background(look.background)
             .modifier(QuickSharePresenter(share: quick))
-            .searchable(
-                text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
+
     }
 }
 

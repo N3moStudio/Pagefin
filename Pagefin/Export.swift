@@ -161,6 +161,7 @@ struct ExportView: View {
     @State private var format: Format = .pdf
     let session: Session
     @Environment(\.dismiss) private var dismiss
+    @State private var tool: Tool?
     @State private var quality = 85.0
     @State private var limit = 0
     @State private var custom = "2"
@@ -174,12 +175,32 @@ struct ExportView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Format", selection: $format) {
-                    ForEach(Format.allCases) { Text($0.rawValue).tag($0) }
+                if tool == .images {
+                    Section("Image format") {
+                        Picker("Image format", selection: $format) {
+                            Text("JPEG").tag(Format.jpeg)
+                            Text("PNG").tag(Format.png)
+                        }.pickerStyle(.segmented)
+                        Text(
+                            format == .jpeg
+                                ? "JPEG keeps files small for messages and email."
+                                : "PNG avoids further compression loss. It usually takes more space and can’t restore lost detail."
+                        )
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else if tool == nil {
+                    Picker("Format", selection: $format) {
+                        ForEach(Format.allCases) { Text($0.rawValue).tag($0) }
+                    }
                 }
                 Section("Pages") {
                     Stepper("First page · \(first)", value: $first, in: 1...last)
                     Stepper("Last page · \(last)", value: $last, in: first...max(first, session.document.pages.count))
+                }
+                if format == .jpeg || format == .png {
+                    let count = last - first + 1
+                    Label(count == 1 ? "1 image" : "\(count) images, one per page", systemImage: "photo.on.rectangle")
+                        .font(.subheadline)
                 }
                 if format == .pdf {
                     Section("PDF size") {
@@ -219,7 +240,7 @@ struct ExportView: View {
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .disabled(busy)
-            .navigationTitle("Export").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tool?.rawValue ?? "Export").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -234,8 +255,11 @@ struct ExportView: View {
         .onAppear {
             last = session.document.pages.count
             format = session.format
-            if session.initialTool == .compress { quality = 65 }
-            session.initialTool = nil
+            if let initial = session.initialTool {
+                tool = initial
+                if initial == .compress { quality = 65 }
+                session.initialTool = nil
+            }
         }
         .onChange(of: format) { reset() }
         .onChange(of: first) { reset() }.onChange(of: last) { reset() }

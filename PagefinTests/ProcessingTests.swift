@@ -121,6 +121,46 @@ final class ProcessingTests: XCTestCase {
         XCTAssertTrue(resumed.pages.allSatisfy { $0.text.contains("2604") })
     }
 
+    func testExportOneImagePerPDFPage() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let processor = Processor(archive: archive)
+        let pdf = root.appendingPathComponent("pages.pdf")
+        let size = CGRect(x: 0, y: 0, width: 260, height: 360)
+        try UIGraphicsPDFRenderer(bounds: size).writePDF(to: pdf) { renderer in
+            for number in 1...2 {
+                renderer.beginPage()
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 32)]
+                ("Page \(number) of 2" as NSString).draw(at: CGPoint(x: 25, y: 40), withAttributes: attributes)
+            }
+        }
+        let count = try await processor.pdfCount(pdf)
+        XCTAssertEqual(count, 2)
+        var pages: [Sheet] = []
+        for i in 0..<count { pages.append(try await processor.pdfPage(pdf, index: i)) }
+        for format in [Format.jpeg, .png] {
+            let output = try format.export(pages: pages, archive: archive, name: "Pages", quality: 1, limit: nil)
+            let folder = try XCTUnwrap(output.files.first?.deletingLastPathComponent())
+            defer { try? FileManager.default.removeItem(at: folder) }
+            XCTAssertEqual(output.files.count, 2)
+            var bytes = 0
+            for (index, file) in output.files.enumerated() {
+                let data = try Data(contentsOf: file)
+                let source = try Data(contentsOf: archive.image(pages[index].image))
+                let jpeg = format == .jpeg
+                let ext = jpeg ? "jpg" : "png"
+                XCTAssertEqual(file.lastPathComponent, "Pages-00\(index+1).\(ext)")
+                XCTAssertTrue(data.starts(with: jpeg ? [0xff, 0xd8] : [0x89, 0x50, 0x4e, 0x47]))
+                if jpeg { XCTAssertEqual(data, source) }
+                let image = try XCTUnwrap(UIImage(data: data))
+                XCTAssertEqual(image.size, UIImage(data: source)?.size)
+                bytes += data.count
+            }
+            XCTAssertEqual(output.bytes, bytes)
+        }
+    }
+
     func testConvertedCopies() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -14,6 +14,7 @@ struct Editor: View {
     @State private var rename = false
     @State private var title = ""
 
+    private var pdfOnly: Bool { session.initialTool?.pdfOnly == true && session.document.pages.isEmpty }
     private var document: Scan { session.document }
     private var reviewing: Bool { session.route == .review && !document.pages.isEmpty }
 
@@ -99,7 +100,8 @@ struct Editor: View {
             session.importPhotos(items)
         }
         .fileImporter(
-            isPresented: $files, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: !session.retaking
+            isPresented: $files, allowedContentTypes: pdfOnly ? [.pdf] : [.pdf, .image],
+            allowsMultipleSelection: !session.retaking && !pdfOnly
         ) { result in
             do { session.importFiles(try result.get()) } catch { session.message = error.localizedDescription }
         }
@@ -166,15 +168,17 @@ struct Editor: View {
                 Button {
                     files = true
                 } label: {
-                    Label("Files", systemImage: "folder").frame(maxWidth: .infinity)
+                    Label(pdfOnly ? "Choose PDF from Files" : "Files", systemImage: "folder").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                PhotosPicker(
-                    selection: $photos, maxSelectionCount: session.retaking ? 1 : nil, selectionBehavior: .ordered,
-                    matching: .images
-                ) {
-                    Label("Photos", systemImage: "photo").frame(maxWidth: .infinity)
-                }.buttonStyle(.glass)
+                if !pdfOnly {
+                    PhotosPicker(
+                        selection: $photos, maxSelectionCount: session.retaking ? 1 : nil, selectionBehavior: .ordered,
+                        matching: .images
+                    ) {
+                        Label("Photos", systemImage: "photo").frame(maxWidth: .infinity)
+                    }.buttonStyle(.glass)
+                }
                 #if targetEnvironment(simulator) && DEBUG
                 HStack {
                     ForEach(1...3, id: \.self) { number in

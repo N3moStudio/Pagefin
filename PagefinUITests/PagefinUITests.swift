@@ -202,8 +202,7 @@ final class PagefinUITests: XCTestCase {
 
     @MainActor
     private func dismissImportMenu(_ app: XCUIApplication) {
-        // iOS can present a popover with an outside-tap dismissal instead
-        // of a sheet with a visible cancel action.
+        // The toolbar menu dismisses when tapped outside its content.
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
         } else {
@@ -231,27 +230,91 @@ final class PagefinUITests: XCTestCase {
         dismissImportMenu(app)
         app.tabBars.buttons["Tools"].tap()
         for name in [
-            "Extract text", "Convert to Word", "Export images", "Handwriting", "Tables to Excel", "Compress PDF",
+            "Extract text", "Convert to Word", "PDF to images", "Handwriting", "Tables to Excel", "Compress PDF",
         ] {
             app.buttons["tool-" + name].tap()
-            let source = app.buttons["Choose from Files or Photos"]
-            XCTAssertTrue(source.waitForExistence(timeout: 8))
+            let pdfOnly = name == "PDF to images" || name == "Compress PDF"
+            let file = app.buttons["toolFiles"]
+            let photo = app.buttons["toolPhotos"]
+            XCTAssertTrue(file.waitForExistence(timeout: 8))
+            XCTAssertTrue(file.isHittable)
+            XCTAssertEqual(file.label, pdfOnly ? "Choose PDF from Files" : "Files")
+            XCTAssertEqual(photo.exists, !pdfOnly)
+            XCTAssertFalse(app.buttons["Choose from Files or Photos"].exists)
+            XCTAssertFalse(app.buttons["Scan pages"].exists)
+            let purpose = app.staticTexts["toolPurpose"]
+            XCTAssertTrue(purpose.waitForExistence(timeout: 8))
+            XCTAssertGreaterThan(purpose.label.count, 30)
             let empty = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label CONTAINS %@", "No saved scans")
             ).firstMatch
             XCTAssertTrue(empty.waitForExistence(timeout: 8))
-            XCTAssertLessThanOrEqual(source.frame.maxY, empty.frame.minY)
-            XCTAssertGreaterThan(source.frame.height, 44)
-            if name == "Extract text" {
-                attach("Tool source")
-                source.tap()
-                XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 8))
-                XCTAssertTrue(app.buttons["Photos"].exists)
-                XCTAssertFalse(app.buttons["Scan pages"].exists)
-                dismissImportMenu(app)
+            XCTAssertLessThanOrEqual(purpose.frame.maxY, file.frame.minY)
+            XCTAssertLessThanOrEqual(file.frame.maxY, empty.frame.minY)
+            XCTAssertLessThan(file.frame.maxY, app.frame.midY)
+            XCTAssertGreaterThanOrEqual(file.frame.height, 44)
+            XCTAssertFalse(file.frame.intersects(app.tabBars.firstMatch.frame))
+            if !pdfOnly {
+                XCTAssertTrue(photo.isHittable)
+                XCTAssertFalse(file.frame.intersects(photo.frame))
+                XCTAssertEqual(photo.frame.minY, file.frame.minY, accuracy: 1)
+                XCTAssertFalse(photo.frame.intersects(app.tabBars.firstMatch.frame))
             }
+            attach(name + " input")
             app.navigationBars.buttons.firstMatch.tap()
         }
+    }
+
+    @MainActor
+    func testNativeToolPickers() {
+        continueAfterFailure = false
+        for (name, action) in [("PDF to images", "toolFiles"), ("Handwriting", "toolPhotos")] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-UITesting", "-ResetUITests"]
+            app.launch()
+            app.tabBars.buttons["Tools"].tap()
+            app.buttons["tool-" + name].tap()
+            let button = app.buttons[action]
+            XCTAssertTrue(button.waitForExistence(timeout: 8))
+            button.tap()
+            let cancel = app.buttons["Cancel"].firstMatch
+            let presented = cancel.waitForExistence(timeout: 6) || !button.isHittable
+            XCTAssertTrue(presented, "The system picker must cover the source screen")
+            attach(name + " picker")
+            if cancel.isHittable {
+                cancel.tap()
+                XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            }
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testSavedScanToImages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        app.buttons["Return two pages"].tap()
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["document"].firstMatch.waitForExistence(timeout: 8))
+        app.tabBars.buttons["Tools"].tap()
+        app.buttons["tool-PDF to images"].tap()
+        let saved = app.buttons["document"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 8))
+        attach("Image source library")
+        saved.tap()
+        let prepare = app.buttons["prepare"]
+        XCTAssertTrue(prepare.waitForExistence(timeout: 12))
+        XCTAssertEqual(prepare.label, "Prepare JPEG")
+        attach("JPEG export")
+        app.segmentedControls.buttons["PNG"].firstMatch.tap()
+        XCTAssertEqual(prepare.label, "Prepare PNG")
+        prepare.tap()
+        XCTAssertTrue(app.buttons["Share or save to Files"].waitForExistence(timeout: 15))
+        attach("PNG export")
     }
 
     @MainActor
@@ -262,7 +325,6 @@ final class PagefinUITests: XCTestCase {
         app.launch()
         app.tabBars.buttons["Tools"].tap()
         app.buttons["tool-Tables to Excel"].tap()
-        app.buttons["Choose from Files or Photos"].tap()
         app.buttons["Test fixtures"].tap()
         let invoice = app.buttons["Sample invoice"]
         XCTAssertTrue(invoice.waitForExistence(timeout: 10))

@@ -36,7 +36,11 @@ struct Transcript: View {
                         Text(message).foregroundStyle(.orange)
                     } else if proposed != nil {
                         HStack {
-                            Text("Check this reading before saving.")
+                            if proposed?.recognition == .handwriting {
+                                Text("Check handwriting against the original, especially names and numbers.")
+                            } else {
+                                Text("Check this reading before saving.")
+                            }
                             Spacer()
                             Button("Undo") { reset() }.accessibilityIdentifier("undoOCR")
                         }
@@ -44,6 +48,8 @@ struct Transcript: View {
                         Text("Recognition failed. Your scan is safe. Retry or type below.")
                     } else if text.isEmpty {
                         Text("No text recognized. Retry or type below.")
+                    } else if page?.recognition == .handwriting {
+                        Label("Text from enhanced handwriting", systemImage: "pencil")
                     } else if page?.recognition == .embedded {
                         Label("Text from the original PDF", systemImage: "doc.text")
                     } else {
@@ -81,7 +87,8 @@ struct Transcript: View {
                     Spacer()
                     ShareLink(item: text).disabled(text.isEmpty)
                 }.font(.subheadline)
-            }.padding().navigationTitle("Text · Page \(session.selected+1)").navigationBarTitleDisplayMode(.inline)
+            }.padding().navigationTitle("\(handwriting ? "Handwriting" : "Text") · Page \(session.selected+1)")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
