@@ -1,0 +1,168 @@
+import CoreImage
+import UIKit
+import Vision
+
+struct PageEdits: Equatable, Sendable {
+    static let full = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+    var corners = full
+    var bow: Double = 0
+    var strokes = [[CGPoint]]()
+    var contrast = false
+    var valid: Bool {
+        guard corners.count == 4 else { return false }
+        for i in 0..<4 {
+            let a = corners[i]
+            let b = corners[(i + 1) % 4]
+            let c = corners[(i + 2) % 4]
+            if (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < 0.02 { return false }
+        }
+        return true
+    }
+
+    static func detect(_ image: CGImage) -> [CGPoint]? {
+        let request = VNDetectDocumentSegmentationRequest()
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        try? handler.perform([request])
+        if let document = request.results?.first, let points = quad(document) { return points }
+        let fallback = VNDetectRectanglesRequest()
+        fallback.minimumConfidence = 0.75
+        fallback.minimumSize = 0.32
+        fallback.minimumAspectRatio = 0.22
+        fallback.maximumObservations = 4
+        fallback.quadratureTolerance = 28
+        try? handler.perform([fallback])
+        return fallback.results?.compactMap(quad).max { area($0) < area($1) }
+    }
+
+    static func area(_ p: [CGPoint]) -> CGFloat {
+        var result: CGFloat = 0
+        for i in p.indices {
+            let next = p[(i + 1) % p.count]
+            result += p[i].x * next.y - p[i].y * next.x
+        }
+        return result / 2
+    }
+
+    static func quad(_ box: VNRectangleObservation) -> [CGPoint]? {
+        let points = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft].map {
+            CGPoint(x: min(1, max(0, $0.x)), y: min(1, max(0, 1 - $0.y)))
+        }
+        guard PageEdits(corners: points).valid, area(points) > 0.2 else { return nil }
+        return points
+    }
+
+    func render(_ source: UIImage) throws -> UIImage {
+        guard valid, let raw = source.cgImage else { throw ScannerError.unreadable }
+        let size = source.size
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        var cg = raw
+        if !strokes.isEmpty {
+            let result = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                source.draw(at: .zero)
+                let canvas = context.cgContext
+                canvas.setStrokeColor(UIColor.white.cgColor)
+                canvas.setLineWidth(size.width * 0.065)
+                canvas.setLineCap(.round)
+                canvas.setLineJoin(.round)
+                for stroke in strokes {
+                    let scaled = stroke.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+                    guard let start = scaled.first else { continue }
+                    canvas.move(to: start)
+                    for point in scaled { canvas.addLine(to: point) }
+                    canvas.strokePath()
+                }
+            }
+            guard let erased = result.cgImage else { throw ScannerError.unreadable }
+            cg = erased
+        }
+        var ci = CIImage(cgImage: cg)
+        if corners != Self.full {
+            let points = corners.map { CIVector(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
+            ci = ci.applyingFilter(
+                "CIPerspectiveCorrection",
+                parameters: [
+                    "inputTopLeft": points[0], "inputTopRight": points[1],
+                    "inputBottomRight": points[2], "inputBottomLeft": points[3],
+                ])
+        }
+        if contrast {
+            ci = ci.applyingFilter(
+                "CIColorControls", parameters: [kCIInputContrastKey: 1.24, kCIInputSaturationKey: 0.15])
+        }
+        let bounds = ci.extent
+        guard bounds.width >= 10, bounds.height >= 10, max(bounds.width, bounds.height) <= 4800,
+            let corrected = CIContext().createCGImage(ci, from: bounds)
+        else { throw ScannerError.unreadable }
+        guard abs(bow) > 0.001 else { return UIImage(cgImage: corrected) }
+        // Counter the page's bow one vertical strip at a time. Stretch the sampling area at
+        // the top or bottom edge so that no rows of the original page are cropped away.
+        let w = corrected.width
+        let h = corrected.height
+        return UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: format).image { context in
+            let canvas = context.cgContext
+            canvas.setShouldAntialias(false)
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            for x in 0..<w {
+                let u = Double(x) / Double(w - 1)
+                let delta = bow * 4 * u * (1 - u) * Double(h) * 0.105
+                guard let strip = corrected.cropping(to: CGRect(x: x, y: 0, width: 1, height: h)) else { continue }
+                UIImage(cgImage: strip).draw(
+                    in: CGRect(x: Double(x), y: max(0, delta), width: 1, height: Double(h) - abs(delta)))
+            }
+        }
+    }
+}
+
+extension Processor {
+    func preview(_ page: Sheet, edits: PageEdits? = nil) throws -> UIImage {
+        let source = try Self.decoded(Data(contentsOf: archive.image(page.image)), maxEdge: 1000)
+        return try edits?.render(source) ?? source
+    }
+
+    func apply(_ edits: PageEdits, to page: Sheet) throws -> Sheet {
+        let source = try Self.decoded(Data(contentsOf: archive.image(page.image)))
+        var result = try save(edits.render(source))
+        result.original = page.original ?? page.image
+        result.beforeEdits = page.original == nil ? PageReading(page) : page.beforeEdits
+        return result
+    }
+
+    func restore(_ page: Sheet) throws -> Sheet {
+        guard let id = page.original else { return page }
+        let data = try Data(contentsOf: archive.image(id))
+        var result = page
+        result.image = id
+        result.original = nil
+        result.beforeEdits = nil
+        if let reading = page.beforeEdits {
+            result.lines = reading.lines
+            result.recognition = reading.recognition
+            result.correction = reading.correction
+            result.tables = reading.tables
+            result.quality = reading.quality
+            result.signature = reading.signature
+        } else {
+            result = try save(Self.decoded(data))
+        }
+        return result
+    }
+
+    func capture(_ data: Data, autoCrop: Bool) throws -> Sheet {
+        try autoreleasepool {
+            let image = try Self.decoded(data)
+            guard autoCrop, let small = try Self.decoded(data, maxEdge: 950).cgImage,
+                let points = PageEdits.detect(small), PageEdits.area(points) < 0.975,
+                let cropped = try? PageEdits(corners: points).render(image)
+            else { return try save(image) }
+            var result = try save(cropped)
+            let original = UUID()
+            guard let bytes = image.jpegData(compressionQuality: 0.97) else { throw ScannerError.unreadable }
+            try bytes.write(to: archive.image(original), options: [.atomic, .completeFileProtection])
+            result.original = original
+            return result
+        }
+    }
+}

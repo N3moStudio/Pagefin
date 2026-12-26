@@ -2,6 +2,55 @@ import XCTest
 
 final class PagefinUITests: XCTestCase {
     @MainActor
+    func testGuidedCaptureAndCleanup() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        app.buttons["Camera sample"].tap()
+        let shutter = app.buttons["Capture page"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 10))
+        XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        for number in 1...2 {
+            shutter.tap()
+            let keep = app.buttons["Keep page"]
+            let total = app.staticTexts["\(number) captured"]
+            let end = Date().addingTimeInterval(45)
+            while !total.exists && !keep.exists && Date() < end { Thread.sleep(forTimeInterval: 0.25) }
+            if keep.exists { keep.tap() }
+            XCTAssertTrue(total.waitForExistence(timeout: 10))
+            XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        }
+        attach("Guided capture")
+        app.buttons["Review"].tap()
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 10))
+        app.buttons["Edit"].tap()
+        app.buttons["Clean up page"].tap()
+        let book = app.buttons["Book"]
+        XCTAssertTrue(book.waitForExistence(timeout: 12))
+        attach("Crop")
+        book.tap()
+        app.sliders["Page curve"].adjust(toNormalizedSliderPosition: 0.58)
+        let apply = app.buttons["Apply"]
+        XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        attach("Book")
+        apply.tap()
+        XCTAssertTrue(app.buttons["Text"].waitForExistence(timeout: 45))
+        app.buttons["Text"].tap()
+        let retry = app.buttons["Retry OCR"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        retry.tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 40))
+        attach("Read text")
+        app.buttons["Done"].tap()
+        app.buttons["Save"].tap()
+        app.buttons["document"].firstMatch.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Share PDF"].waitForExistence(timeout: 8))
+        attach("Quick actions")
+    }
+
+    @MainActor
     func testNavigationAndResume() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

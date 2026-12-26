@@ -4,6 +4,8 @@ struct SettingsView: View {
     @Environment(\.look) private var look
     @AppStorage("mode") private var mode = 0
     @AppStorage("detectGaps") private var detectGaps = true
+    @AppStorage("steadyCapture") private var auto = true
+    @AppStorage("systemScanner") private var systemScanner = false
     @AppStorage("suggestName") private var suggestName = true
 
     var body: some View {
@@ -45,7 +47,9 @@ struct SettingsView: View {
             }.listRowBackground(look.paper)
             Section("Documents") {
                 Toggle("Suggest file names", isOn: $suggestName)
-                Toggle("Check for missing pages", isOn: $detectGaps)
+                Toggle("Check page order and duplicates", isOn: $detectGaps)
+                Toggle("Use Apple scanner by default", isOn: $systemScanner)
+                if !systemScanner { Toggle("Capture when steady", isOn: $auto) }
             }.listRowBackground(look.paper)
             Section {
                 NavigationLink {

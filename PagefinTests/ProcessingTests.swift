@@ -43,6 +43,42 @@ final class ProcessingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: storage.image(first.image).path))
     }
 
+    func testCameraCropCleanupAndRestore() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = try Archive(folder: root)
+        let processor = Processor(archive: storage)
+        let sample = try await processor.cameraSample(2)
+        let bytes = try XCTUnwrap(sample.jpegData(compressionQuality: 0.97))
+        let cropped = try await processor.capture(bytes, autoCrop: true)
+        XCTAssertNotNil(cropped.original)
+        XCTAssertTrue(cropped.text.contains("2604"))
+        let uncut = try await processor.restore(cropped)
+        XCTAssertNil(uncut.original)
+        let image = try XCTUnwrap(UIImage(contentsOfFile: storage.image(uncut.image).path))
+        XCTAssertEqual(image.size.width, 1440)
+        var base = try await processor.fixture(1)
+        base.correction = "Manual correction"
+        base.tables = [TableData(rows: [["001"]])]
+        let edits = PageEdits(
+            corners: [
+                CGPoint(x: 0.02, y: 0.03), CGPoint(x: 0.97, y: 0.02), CGPoint(x: 0.97, y: 0.97),
+                CGPoint(x: 0.02, y: 0.96),
+            ], bow: 0.25, strokes: [[CGPoint(x: 0.04, y: 0.4), CGPoint(x: 0.04, y: 0.6)]], contrast: true)
+        let cleaned = try await processor.apply(edits, to: base)
+        XCTAssertEqual(cleaned.original, base.image)
+        XCTAssertNotEqual(cleaned.image, base.image)
+        XCTAssertTrue(cleaned.text.contains("2604"))
+        try storage.save([Scan(pages: [cleaned])])
+        try storage.removeUnusedImages(in: storage.load())
+        let restored = try await processor.restore(cleaned)
+        XCTAssertEqual(restored.image, base.image)
+        XCTAssertEqual(restored.text, base.text)
+        XCTAssertEqual(restored.tables, base.tables)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: storage.image(base.image, thumbnail: true).path))
+        XCTAssertFalse(PageEdits(corners: Array(PageEdits.full.reversed())).valid)
+    }
+
     func testTableAndInkPass() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -18,6 +18,7 @@ struct Sheet: Codable, Identifiable, Equatable, Sendable {
     var recognition: Recognition?
     var quality: [QualityIssue]?
     var original: UUID?
+    var beforeEdits: PageReading?
     var signature: String?
     var tables: [TableData]?
     var text: String { correction ?? lines.map(\.value).joined(separator: "\n") }
@@ -84,5 +85,23 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
         let clean = title.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters))
             .joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ".")))
         return clean.isEmpty ? "Scan" : String(clean.unicodeScalars.prefix(55))
+    }
+}
+
+struct PageReading: Codable, Sendable, Equatable {
+    let lines: [TextLine]
+    let correction: String?
+    let recognition: Recognition?
+    let quality: [QualityIssue]?
+    let signature: String?
+    let tables: [TableData]?
+
+    init(_ page: Sheet) {
+        lines = page.lines
+        correction = page.correction
+        recognition = page.recognition
+        quality = page.quality
+        signature = page.signature
+        tables = page.tables
     }
 }

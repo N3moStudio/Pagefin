@@ -98,7 +98,10 @@ struct Home: View {
                 Button {
                     begin(Scan(), .choose)
                 } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.down")
+                        Text("Import")
+                    }
                 }
             }
         }.padding(.trailing, 20).padding(.bottom, 14)
@@ -118,7 +121,10 @@ struct Home: View {
                         Button {
                             begin(Scan(), .choose)
                         } label: {
-                            Label("Import", systemImage: "square.and.arrow.down")
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.down")
+                                Text("Import")
+                            }
                         }
                         .labelStyle(.titleAndIcon).accessibilityIdentifier("import")
                     }

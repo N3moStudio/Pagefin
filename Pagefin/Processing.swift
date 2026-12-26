@@ -72,7 +72,23 @@ actor Processor {
     }
 
     #if targetEnvironment(simulator) && DEBUG
-    func fixture(_ number: Int) throws -> Sheet {
+    func fixture(_ number: Int) throws -> Sheet { try save(fixtureImage(number)) }
+
+    func cameraSample(_ number: Int) throws -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let paper = fixtureImage(number)
+        return UIGraphicsImageRenderer(size: CGSize(width: 1440, height: 1920), format: format).image { context in
+            UIColor(white: 0.24, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1440, height: 1920))
+            context.cgContext.translateBy(x: 720, y: 960)
+            context.cgContext.rotate(by: -0.048)
+            paper.draw(in: CGRect(x: -600, y: -810, width: 1200, height: 1620))
+        }
+    }
+
+    private func fixtureImage(_ number: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -116,7 +132,7 @@ actor Processor {
             printLine("Please return the keys before leaving.", 790, 39)
             printLine("Page \(number) of 3", 1450, 46, true)
         }
-        return try save(image)
+        return image
     }
     #endif
 }

@@ -12,6 +12,8 @@ struct Editor: View {
     @State private var quick = QuickShare()
     @State private var files = false
     @State private var camera = false
+    @State private var guided = false
+    @AppStorage("systemScanner") private var systemScanner = false
     @State private var confirmDelete = false
     @State private var rename = false
     @State private var title = ""
@@ -81,7 +83,9 @@ struct Editor: View {
         }
         .interactiveDismissDisabled()
         .task {
-            if session.route == .camera && canScan { camera = true }
+            if session.route == .camera && canScan {
+                if systemScanner { camera = true } else { guided = true }
+            }
         }
         .onChange(of: session.route, initial: true) { _, _ in session.showToolIfNeeded() }
         .onChange(of: photos) { _, items in
@@ -94,6 +98,12 @@ struct Editor: View {
         ) { result in
             do { session.importFiles(try result.get()) } catch { session.message = error.localizedDescription }
         }
+        .fullScreenCover(
+            isPresented: $guided,
+            onDismiss: {
+                if session.pending != nil { session.panel = .compare }
+            }
+        ) { GuidedCamera(session: session) }
         .fullScreenCover(isPresented: $camera) {
             DocumentCamera { scan in
                 camera = false
@@ -122,6 +132,7 @@ struct Editor: View {
             case .text: Transcript(session: session)
             case .handwriting: Transcript(session: session, handwriting: true)
             case .tables: TableReview(session: session)
+            case .cleanup: CleanupView(session: session)
             case .export: ExportView(session: session)
             }
         }
@@ -172,11 +183,16 @@ struct Editor: View {
                 }
                 if canScan {
                     Button {
+                        guided = true
+                    } label: {
+                        Label("Guided scan", systemImage: "viewfinder").frame(maxWidth: .infinity)
+                    }.buttonStyle(.glassProminent)
+                    Button {
                         camera = true
                     } label: {
-                        Label("Scan with camera", systemImage: "camera").frame(maxWidth: .infinity)
+                        Label("Apple scanner", systemImage: "camera").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glass)
                 }
                 Button {
                     files = true
@@ -210,6 +226,7 @@ struct Editor: View {
                         }
                     }.buttonStyle(.glass)
                 }
+                Button("Camera sample") { guided = true }.buttonStyle(.glass)
                 Text("Simulator samples · Marina Studio").font(.caption).foregroundStyle(.secondary)
                 #endif
                 if !document.pages.isEmpty && !session.retaking {
@@ -276,6 +293,7 @@ struct Editor: View {
                 }
                 Spacer()
                 Menu {
+                    Button("Clean up page", systemImage: "crop") { session.panel = .cleanup }
                     Button("Save PDF to Files", systemImage: "folder") {
                         quick.start(document, in: session.archive, saveOnly: true)
                     }
@@ -349,6 +367,13 @@ struct PageStrip: View {
                                 .overlay(alignment: .bottomLeading) {
                                     Text("\(index+1)").font(.caption2.bold()).foregroundStyle(.white)
                                         .padding(4).background(.black.opacity(0.75), in: .rect(cornerRadius: 5))
+                                }
+                                .overlay(alignment: .topTrailing) {
+                                    if item.quality?.isEmpty == false || item.recognition == .failed {
+                                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(
+                                            .black, .yellow
+                                        ).font(.caption)
+                                    }
                                 }
                                 .clipShape(.rect(cornerRadius: 6))
                                 .overlay {

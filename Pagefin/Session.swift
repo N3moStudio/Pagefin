@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class Session: Identifiable {
     enum Route { case camera, choose, review }
     enum Panel: String, Identifiable {
-        case text, export, compare, tables, handwriting
+        case text, export, compare, tables, handwriting, cleanup
         var id: String { rawValue }
     }
     let id = UUID()
@@ -158,7 +158,7 @@ final class Session: Identifiable {
                     }
                 } else {
                     let data = try await Task.detached { try Data(contentsOf: url, options: .mappedIfSafe) }.value
-                    accept(try await processor.process(data))
+                    accept(try await processor.capture(data, autoCrop: true))
                 }
             }
             review()
@@ -170,7 +170,7 @@ final class Session: Identifiable {
             for (i, item) in items.enumerated() {
                 progress = "Reading image \(i+1) of \(items.count)…"
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }
-                accept(try await processor.process(data))
+                accept(try await processor.capture(data, autoCrop: true))
             }
             review()
         }
