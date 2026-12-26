@@ -202,3 +202,25 @@ extension PagefinTests {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 }
+
+extension PagefinTests {
+    func testCropLoupeStaysOnScreenAndOutOfTheWay() {
+        for size in [
+            CGSize(width: 310, height: 400), CGSize(width: 342, height: 552),
+            CGSize(width: 298, height: 270), CGSize(width: 330, height: 185),
+        ] {
+            for u in 0...10 {
+                for v in 0...10 {
+                    let touch = CGPoint(x: CGFloat(u) * size.width / 10, y: CGFloat(v) * size.height / 10)
+                    let lens = Loupe(touch: touch, bounds: size)
+                    let radius = lens.diameter / 2
+                    XCTAssertGreaterThanOrEqual(lens.center.x, radius)
+                    XCTAssertLessThanOrEqual(lens.center.x + radius, size.width)
+                    XCTAssertGreaterThanOrEqual(lens.center.y, radius)
+                    XCTAssertLessThanOrEqual(lens.center.y + radius, size.height)
+                    XCTAssertGreaterThanOrEqual(hypot(lens.center.x - touch.x, lens.center.y - touch.y) - radius, 40)
+                }
+            }
+        }
+    }
+}

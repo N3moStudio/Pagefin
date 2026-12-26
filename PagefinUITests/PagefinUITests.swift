@@ -18,7 +18,13 @@ final class PagefinUITests: XCTestCase {
         app.buttons["Clean up page"].tap()
         let book = app.buttons["Book"]
         XCTAssertTrue(book.waitForExistence(timeout: 12))
+        let corner = app.descendants(matching: .any)["corner0"].firstMatch
+        XCTAssertTrue(corner.waitForExistence(timeout: 10))
         attach("Crop")
+        let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.55))
+        start.press(forDuration: 0.45, thenDragTo: start.withOffset(CGVector(dx: 25, dy: 40)))
+        XCTAssertTrue(app.buttons["Apply"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.buttons["Full page"].tap()
         book.tap()
         app.sliders["Page curve"].adjust(toNormalizedSliderPosition: 0.58)
         let apply = app.buttons["Apply"]

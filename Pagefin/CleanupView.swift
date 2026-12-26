@@ -9,6 +9,7 @@ struct CleanupView: View {
     }
     @Environment(\.dismiss) private var dismiss
     @Bindable var session: Session
+    @GestureState private var drag: CornerDrag?
     @State private var mode = Mode.crop
     @State private var input: UIImage?
     @State private var preview: UIImage?
@@ -137,20 +138,7 @@ struct CleanupView: View {
                 ZStack {
                     Image(uiImage: image).resizable().shadow(color: .black.opacity(0.16), radius: 7)
                     if mode == .crop {
-                        Path { path in
-                            path.addLines(edits.corners.map { scaled($0, size) })
-                            path.closeSubpath()
-                        }.stroke(edits.valid ? Color.accentColor : .red, lineWidth: 2)
-                        ForEach(0..<4, id: \.self) { i in
-                            Circle().fill(.tint).frame(width: 19, height: 19).overlay(
-                                Circle().stroke(.white, lineWidth: 2)
-                            )
-                            .frame(width: 44, height: 44).contentShape(.rect)
-                            .position(scaled(edits.corners[i], size))
-                            .gesture(
-                                DragGesture(minimumDistance: 0, coordinateSpace: .named("paper"))
-                                    .onChanged { edits.corners[i] = normalized($0.location, size) })
-                        }
+                        cropOverlay(image, size: size, canvas: proxy.size)
                     } else if mode == .erase {
                         Canvas { context, size in
                             for points in edits.strokes + [stroke] {
@@ -176,6 +164,83 @@ struct CleanupView: View {
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private struct CornerDrag {
+        let index: Int
+        let translation: CGSize
+        let touch: CGPoint
+    }
+
+    private func shifted(_ point: CGPoint, by delta: CGSize, size: CGSize) -> CGPoint {
+        let base = scaled(point, size)
+        return normalized(CGPoint(x: base.x + delta.width, y: base.y + delta.height), size)
+    }
+
+    private func cropOverlay(_ image: UIImage, size: CGSize, canvas: CGSize) -> some View {
+        var live = edits
+        if let drag {
+            live.corners[drag.index] = shifted(edits.corners[drag.index], by: drag.translation, size: size)
+        }
+        let points = live.corners.map { scaled($0, size) }
+        let color: Color = live.valid ? .accentColor : .red
+        return ZStack {
+            Path { path in
+                path.addLines(points)
+                path.closeSubpath()
+            }.stroke(color, lineWidth: 2)
+            ForEach(0..<4, id: \.self) { i in
+                Circle().fill(color).frame(width: 19, height: 19)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+                    .accessibilityElement().accessibilityLabel("Crop corner \(i + 1)")
+                    .accessibilityIdentifier("corner\(i)")
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named("paper"))
+                            .updating($drag) { value, state, _ in
+                                state = CornerDrag(index: i, translation: value.translation, touch: value.location)
+                            }
+                            .onEnded { value in
+                                edits.corners[i] = shifted(edits.corners[i], by: value.translation, size: size)
+                                Trace.log("crop.corner", ["index": i, "valid": edits.valid ? 1 : 0])
+                            }
+                    )
+                    .position(points[i])
+            }
+            if let drag {
+                let margin = CGPoint(x: (canvas.width - size.width) / 2, y: (canvas.height - size.height) / 2)
+                let touch = CGPoint(x: drag.touch.x + margin.x, y: drag.touch.y + margin.y)
+                let loupe = Loupe(touch: touch, bounds: canvas)
+                magnification(image, size: size, target: points[drag.index], diameter: loupe.diameter)
+                    .position(x: loupe.center.x - margin.x, y: loupe.center.y - margin.y)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }.frame(width: size.width, height: size.height)
+    }
+
+    private func magnification(_ image: UIImage, size: CGSize, target: CGPoint, diameter: CGFloat) -> some View {
+        let zoom: CGFloat = 2.75
+        let crosshair = Path { path in
+            let mid = diameter / 2
+            for sign in [-1.0, 1.0] {
+                path.move(to: CGPoint(x: mid + sign * 3, y: mid))
+                path.addLine(to: CGPoint(x: mid + sign * 16, y: mid))
+                path.move(to: CGPoint(x: mid, y: mid + sign * 3))
+                path.addLine(to: CGPoint(x: mid, y: mid + sign * 16))
+            }
+        }
+        return Color(white: 0.25)
+            .frame(width: diameter, height: diameter)
+            .overlay {
+                Image(uiImage: image).resizable()
+                    .frame(width: size.width * zoom, height: size.height * zoom)
+                    .offset(x: (size.width / 2 - target.x) * zoom, y: (size.height / 2 - target.y) * zoom)
+            }
+            .overlay(crosshair.stroke(.black, lineWidth: 3))
+            .overlay(crosshair.stroke(.white, lineWidth: 1.5))
+            .clipShape(.circle)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+            .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
     }
 
     private func scaled(_ p: CGPoint, _ size: CGSize) -> CGPoint {

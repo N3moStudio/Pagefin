@@ -42,24 +42,28 @@ private struct PagefinWindow: View {
             .modifier(InterfaceSize(step: look.step))
             .environment(\.look, look)
             .tint(look.accent)
-            .onChange(of: phase, initial: true) { _, value in
-                Trace.log(
-                    "app.phase",
-                    [
-                        "active": value == .active ? 1 : 0, "background": value == .background ? 1 : 0,
-                        "thermal": ProcessInfo.processInfo.thermalState.rawValue,
-                        "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0,
-                    ])
-            }
-            .onChange(
-                of: [
-                    look.step, Palette.all.firstIndex(where: { $0.name == theme }) ?? 2, look.scheme == .dark ? 1 : 0,
-                    look.solid ? 1 : 0,
-                ], initial: true
-            ) { _, values in
-                Trace.log(
-                    "app.appearance", ["size": values[0], "palette": values[1], "dark": values[2], "solid": values[3]])
-            }
+            .onChange(of: phase, initial: true) { _, value in logPhase(value) }
+            .onChange(of: look, initial: true) { _, value in logAppearance(value) }
+    }
+
+    private func logPhase(_ value: ScenePhase) {
+        let state = ProcessInfo.processInfo
+        let fields: [String: Int] = [
+            "active": value == .active ? 1 : 0,
+            "background": value == .background ? 1 : 0,
+            "thermal": state.thermalState.rawValue,
+            "lowPower": state.isLowPowerModeEnabled ? 1 : 0,
+        ]
+        Trace.log("app.phase", fields)
+    }
+
+    private func logAppearance(_ value: Look) {
+        let palette = Palette.all.firstIndex(where: { $0.name == value.name }) ?? 2
+        let fields: [String: Int] = [
+            "size": value.step, "palette": palette, "dark": value.scheme == .dark ? 1 : 0,
+            "solid": value.solid ? 1 : 0,
+        ]
+        Trace.log("app.appearance", fields)
     }
 }
 

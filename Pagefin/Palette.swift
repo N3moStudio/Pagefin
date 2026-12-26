@@ -66,7 +66,7 @@ struct Palette: Identifiable {
     ]
 }
 
-struct Look {
+struct Look: Equatable {
     var name = "Porcelain"
     var scheme = ColorScheme.light
     var solid = false
