@@ -1,0 +1,152 @@
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+
+@MainActor @Observable
+final class Session: Identifiable {
+    enum Route { case camera, choose, review }
+    enum Panel: String, Identifiable {
+        case text, export, compare
+        var id: String { rawValue }
+    }
+    let id = UUID()
+    let store: Library
+    let archive: Archive
+    let processor: Processor
+    var document: Scan
+    var route: Route
+    var panel: Panel?
+    var selected = 0
+    var message: String?
+    var progress: String?
+    var pending: Sheet?
+    var undo: Sheet?
+    var insertion: Int?
+    var retaking = false
+    var initialTool: Tool?
+    var transient: Bool
+
+    init(scan: Scan, store: Library, archive: Archive, route: Route, tool: Tool?) {
+        self.store = store
+        self.archive = archive
+        self.processor = Processor(archive: archive)
+        self.document = scan
+        self.route = route
+        initialTool = tool
+        transient = tool != nil && scan.pages.isEmpty
+        selected = max(0, scan.pages.count - 1)
+    }
+
+    var current: Sheet? { document.pages.indices.contains(selected) ? document.pages[selected] : nil }
+
+    func commit(_ change: (inout Scan) -> Void) {
+        var updated = document
+        change(&updated)
+        updated.draft = true
+        document = updated
+        if !transient {
+            do { try store.save(document) }
+            catch { message = "Changes are in memory only. \(error.localizedDescription)" }
+        }
+    }
+
+    func finish() throws {
+        var copy = document
+        copy.draft = false
+        try store.save(copy)
+        document = copy
+        transient = false
+    }
+
+    func accept(_ page: Sheet) {
+        if retaking, current != nil {
+            pending = page
+            route = .review
+            retaking = false
+            panel = .compare
+            return
+        }
+        let at = min(insertion ?? document.pages.count, document.pages.count)
+        commit { scan in
+            if scan.pages.isEmpty && UserDefaults.standard.object(forKey: "suggestName") as? Bool == false {
+                scan.title = "Scan · " + Date().formatted(date: .abbreviated, time: .shortened)
+            }
+            scan.insert(page, at: at)
+        }
+        selected = at
+        if insertion != nil { insertion = at + 1 }
+    }
+
+    func useRetake() {
+        guard let pending, current != nil else { return }
+        let index = selected
+        let previous = current
+        commit { _ = $0.replace(at: index, with: pending) }
+        undo = previous
+        self.pending = nil
+    }
+
+    func undoRetake() {
+        guard let undo, let index = document.pages.firstIndex(where: { $0.id == undo.id }) else { return }
+        commit { _ = $0.replace(at: index, with: undo) }
+        selected = index
+        self.undo = nil
+    }
+
+    func move(from id: UUID, to target: UUID) {
+        let selection = current?.id
+        commit { $0.move(id, to: target) }
+        selected = document.pages.firstIndex { $0.id == selection } ?? 0
+        insertion = nil
+    }
+
+    func review() {
+        insertion = nil
+        retaking = false
+        route = .review
+    }
+
+    func work(_ action: @escaping @MainActor () async throws -> Void) {
+        guard progress == nil else { return }
+        progress = "Reading page…"
+        Task {
+            defer { progress = nil }
+            do { try await action() }
+            catch {
+                if !document.pages.isEmpty { review() }
+                message = error.localizedDescription
+            }
+        }
+    }
+
+    func importFiles(_ urls: [URL]) {
+        work { [self] in
+            for url in urls {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                if url.pathExtension.lowercased() == "pdf" {
+                    let count = try await processor.pdfCount(url)
+                    for i in 0..<(retaking ? 1 : count) {
+                        progress = "Reading page \(i+1) of \(count)…"
+                        accept(try await processor.pdfPage(url, index: i))
+                    }
+                } else {
+                    let data = try await Task.detached { try Data(contentsOf: url, options: .mappedIfSafe) }.value
+                    accept(try await processor.process(data))
+                }
+            }
+            review()
+        }
+    }
+
+    func importPhotos(_ items: [PhotosPickerItem]) {
+        work { [self] in
+            for (i, item) in items.enumerated() {
+                progress = "Reading image \(i+1) of \(items.count)…"
+                guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }
+                accept(try await processor.process(data))
+            }
+            review()
+        }
+    }
+}

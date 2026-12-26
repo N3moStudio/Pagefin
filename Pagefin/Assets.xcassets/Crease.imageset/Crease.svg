@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Pagefin • Crease</title>
+  <path fill="#0d1016" d="M0 0H1024V1024H0Z"/>
+  <path fill="#fdfdfa" d="M231 303 611 143 806 241 427 406 427 795 231 880Z"/>
+  <path fill="#98abc2" d="M231 303 427 406V795L231 880Z"/>
+  <path fill="#fdfdfa" d="M231 303 427 406V682L231 880Z"/>
+  <path fill="#70849d" d="M611 143 806 241V522L611 421Z"/>
+  <path fill="#e1ebf7" d="M231 303 611 143 806 241 427 406Z"/>
+  <path fill="#ffffff" d="M427 502 806 340 806 522 427 684Z"/>
+  <path fill="#c5d3e6" d="M427 684 611 604 427 502Z"/>
+</svg>

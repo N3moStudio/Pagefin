@@ -1,0 +1,49 @@
+import XCTest
+@testable import Pagefin
+
+final class PagefinTests: XCTestCase {
+    private func page(_ value: String) -> Sheet { Sheet(lines: [TextLine(value: value, box: .zero)]) }
+
+    func testMissingPageInsertIgnoreAndMove() {
+        var scan = Scan()
+        let one = page("Receipt\nPage 1 of 3"), two = page("2 / 3"), three = page("3 of 3")
+        scan.insert(one, at: 0)
+        scan.insert(three, at: 1)
+        XCTAssertEqual(scan.gap?.missing, 2)
+        var ignored = scan
+        ignored.ignoredGaps.insert(scan.gap!.key)
+        XCTAssertNil(ignored.gap)
+        scan.insert(two, at: 1)
+        XCTAssertNil(scan.gap)
+        scan.move(two.id, to: three.id)
+        XCTAssertEqual(scan.pages.map(\.id), [one.id, three.id, two.id])
+        XCTAssertEqual(scan.gap?.missing, 2)
+        XCTAssertNil(Scan(pages: [page("3"), page("5")]).gap)
+        XCTAssertNil(Scan(pages: [one, page("Page 3 of 4")]).gap)
+    }
+
+    func testRetakeUndoAndDraftRecovery() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try Archive(folder: url)
+        var scan = Scan()
+        scan.insert(page("Marina Studio\n2026-06-18"), at: 0)
+        XCTAssertEqual(scan.title, "Marina Studio · 2026-06-18")
+        scan.pages[0].correction = "Fixed"
+        let original = scan.pages[0]
+        let previous = scan.replace(at: 0, with: page("New scan"))
+        XCTAssertEqual(scan.pages[0].id, original.id)
+        XCTAssertNotEqual(scan.pages[0].image, original.image)
+        XCTAssertEqual(scan.pages[0].text, "New scan")
+        _ = scan.replace(at: 0, with: previous)
+        XCTAssertEqual(scan.pages[0], original)
+        try store.save([scan])
+        var restored = try XCTUnwrap(Archive(folder: url).load().first)
+        XCTAssertTrue(restored.draft)
+        XCTAssertEqual(scan, restored)
+        restored.insert(page("Append"), at: 1)
+        XCTAssertEqual(restored.id, scan.id)
+        XCTAssertEqual(restored.title, scan.title)
+        XCTAssertEqual(restored.pages.first?.text, "Fixed")
+    }
+}
