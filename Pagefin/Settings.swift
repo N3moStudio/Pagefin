@@ -40,8 +40,8 @@ struct SettingsView: View {
                         }
                         .frame(width: 54, height: 54).padding(.leading, 10).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Appearance").font(.headline)
-                            Text("\(look.name) · Crease").font(.subheadline).foregroundStyle(.secondary)
+                            Text("Appearance").font(.headline).foregroundStyle(look.ink)
+                            Text("\(look.name) · Crease").font(.subheadline).foregroundStyle(look.muted)
                         }
                     }.padding(.vertical, 8)
                 }.accessibilityIdentifier("appearance")

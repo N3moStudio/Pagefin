@@ -4,25 +4,41 @@ import SwiftUI
 struct PagefinApp: App {
     @State private var library = Library()
     @AppStorage("mode") private var mode = 0
-    @AppStorage("step") private var step = 0
-    @AppStorage("theme") private var theme = "Porcelain"
-    @AppStorage("solid") private var solid = false
-    @Environment(\.colorScheme) private var system
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var preferredScheme: ColorScheme? {
+        switch mode {
+        case 1: .light
+        case 2: .dark
+        default: nil
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
-            let scheme: ColorScheme? = mode == 0 ? nil : (mode == 1 ? .light : .dark)
-            let look = Look(
-                name: theme, scheme: scheme ?? system, solid: solid || reduceTransparency,
-                step: Look.labels.indices.contains(step) ? step : 0)
-            Home()
-                .modifier(InterfaceSize(step: look.step))
+            PagefinWindow()
                 .environment(library)
-                .environment(\.look, look)
-                .tint(look.accent)
-                .preferredColorScheme(scheme)
+                .preferredColorScheme(preferredScheme)
         }
+    }
+}
+
+// Resolve the palette inside the window, where SwiftUI has applied both the
+// device appearance and any override. Native labels and glass use that same scheme.
+private struct PagefinWindow: View {
+    @AppStorage("step") private var step = 0
+    @AppStorage("theme") private var theme = "Porcelain"
+    @AppStorage("solid") private var solid = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let look = Look(
+            name: theme, scheme: scheme, solid: solid || reduceTransparency,
+            step: Look.labels.indices.contains(step) ? step : 0)
+        Home()
+            .modifier(InterfaceSize(step: look.step))
+            .environment(\.look, look)
+            .tint(look.accent)
     }
 }
 
@@ -233,10 +249,13 @@ struct DocumentList: View {
             }
             if matches.isEmpty {
                 if query.isEmpty {
-                    ContentUnavailableView(
-                        "Ready to scan", systemImage: "doc.viewfinder",
-                        description: Text("Scan a page or import a PDF or photo. Documents stay on your iPhone.")
-                    )
+                    ContentUnavailableView {
+                        Label("Ready to scan", systemImage: "doc.viewfinder")
+                            .foregroundStyle(look.ink)
+                    } description: {
+                        Text("Scan a page or import a PDF or photo. Documents stay on your iPhone.")
+                            .foregroundStyle(look.muted)
+                    }
                     .listRowBackground(Color.clear)
                 } else {
                     ContentUnavailableView.search(text: query)

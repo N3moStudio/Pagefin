@@ -22,15 +22,35 @@ print(max(choices)[-1])
 ')
 fi
 echo "Testing on $device"
-result="$PWD/build/Pagefin-$(date +%s).xcresult"
+base="$PWD/build/Pagefin-$(date +%s)"
 export NSUnbufferedIO=YES
+target=(-project Pagefin.xcodeproj -scheme Pagefin -configuration Debug
+  -destination "platform=iOS Simulator,id=$device,arch=$(uname -m)"
+  -parallel-testing-enabled NO)
 collect_attachments() {
-  if [[ -d "$result" ]]; then
-    xcrun xcresulttool export attachments --path "$result" --output-path build/screenshots || true
+  if [[ -d "$base.xcresult" ]]; then
+    xcrun xcresulttool export attachments --path "$base.xcresult" --output-path build/screenshots || true
+  fi
+  if [[ -d "$base-dark.xcresult" ]]; then
+    xcrun xcresulttool export attachments --path "$base-dark.xcresult" --output-path build/screenshots/dark || true
   fi
 }
 trap collect_attachments EXIT
-xcodebuild test -project Pagefin.xcodeproj -scheme Pagefin -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device,arch=$(uname -m)" \
-  -parallel-testing-enabled NO -resultBundlePath "$result" \
-  2>&1 | tee build/xcodebuild.log
+# Only change simulator settings on the disposable CI runner.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl ui "$device" appearance light
+fi
+xcodebuild test "${target[@]}" -resultBundlePath "$base.xcresult" 2>&1 | tee build/xcodebuild.log
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  xcrun simctl ui "$device" appearance dark
+  xcodebuild test-without-building "${target[@]}" -resultBundlePath "$base-dark.xcresult" \
+    -only-testing:PagefinUITests/AppearanceTests/testSystemContrast 2>&1 | tee build/dark-mode.log
+  collect_attachments
+  trap - EXIT
+  # Require the real rendered backgrounds to follow both simulator settings.
+  for tab in Library Tools Settings; do
+    grep -Fq "Light $tab" build/screenshots/manifest.json
+    grep -Fq "Dark $tab" build/screenshots/dark/manifest.json
+  done
+fi
