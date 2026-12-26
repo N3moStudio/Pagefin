@@ -11,7 +11,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## Capture
 
-- [ ] **C01 · First · One-tap scan** — Open the camera from the Scan button above the right end of the tab bar without an account, upsell or setup tour. Ask for permission on first use.
+- [ ] **C01 · First · One-tap scan** — Open the camera from the scan icon above the right end of the bar on Library, Tools and Settings. Ask for permission on first use. Skip login, upsells and setup tours. Cancel an empty capture to return to the starting tab.
 - [ ] **C02 · First · Multipage capture** — Keep the camera open after each shot. Update the count and numbered strip, allow Undo and let the user choose when to review.
 - [ ] **C03 · First · Automatic and manual shutter** — Detect edges, wait for a stable page or let the user capture immediately. Confirm both paths on hardware.
 - [ ] **C04 · First · Correct perspective** — Straighten a tilted page and let the user move all four corners before accepting it.
@@ -171,7 +171,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 - [ ] **A09 · Launch · Nine themes** — Porcelain, Glacier, Afterhours, Ion, Ember, Bloom, Blueprint, Titanium and Sand. Check light and dark palettes.
 - [ ] **A10 · Launch · Accessibility** — Test VoiceOver reading order, adjustable values, larger text, contrast, reduced motion and transparency. Keep controls at least 44 pt high.
 - [ ] **A11 · Launch · Haptics** — Give distinct, optional feedback for capture, retake and completion. Always include a visible equivalent.
-- [ ] **A12 · Launch · Settings** — Keep capture defaults, language, export presets, storage, privacy, help and credits easy to find.
+- [ ] **A12 · Launch · Settings** — Keep capture defaults, language, export presets, storage, privacy and help easy to find. Use one About Pagefin row for the version, build, credits and a copyable diagnostics report that excludes document data.
 - [ ] **A13 · Next · Localization** — Translate labels, dates and names. Check long strings, right-to-left reading and mixed-script filenames.
 
 ## Shortcuts, automation and services

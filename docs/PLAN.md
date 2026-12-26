@@ -10,7 +10,7 @@ Pagefin succeeds when the customer can do all three things offline, knows if pag
 | --- | --- |
 | Pagefin, private N3moStudio repository, iPhone only | SwiftUI, Swift 6, minimum iOS 26 for native Liquid Glass throughout |
 | Crease only, Elsepin’s Appearance card, sizes and themes | Porcelain as the starting theme, follow system light and dark by default |
-| Liquid Glass bottom navigation, sliders and Apple confirmation prompts | Library, Tools and Settings tabs with Scan above the lower-right corner of the tab bar. Compare Library only with all three tabs. Import sits beside the Library title |
+| Liquid Glass navigation, sliders and Apple confirmation prompts. The scan icon floats above the lower-right end of the bar on all three main tabs. | Import sits beside the Library title. Keep build details in the About Pagefin row in Settings. |
 | Text recognition, conversion and broad sharing | On-device recognition starting with printed English, editable DOCX, TXT, PDF, Files and the iOS share sheet |
 | Full premium feature roadmap | Local storage first. No required login, watermark, subscription or cloud service in the first build |
 
@@ -27,6 +27,17 @@ The working name is chosen. App Store availability, commercial name clearance, p
 | 5. Share a finished copy | Write a typed temporary file. Offer Files, compatible share destinations and Copy Text. | Open the received attachment. Verify name, pages, type, size, search and selection. Cancellation leaves the draft usable. |
 
 The first milestone is row 1. All five rows together cover the **First** checklist. **Launch** adds daily editing, real import and sharing edge cases, accessibility, organization and privacy tests. Specialist modes and ongoing service costs wait for evidence from actual use. See the [full backlog](../FEATURES.md).
+
+## Everyday improvements to try
+
+These are suggestions for usability testing. The first build priorities above stay the same.
+
+| When this happens | Try this behavior |
+| --- | --- |
+| A page was left on the desk after saving | Hold Scan and choose **Add to last scan**. Confirm the destination in the camera, then append the page without exporting a second document. Offer the same action from the document menu. |
+| A long packet jumps from printed page 3 to page 5 | Flag the possible gap in Review. Offer **Insert here** and **Ignore**. Only suggest a gap when numbering is consistent. Never reorder automatically. |
+| An upload form has a 2 MB limit | Choose **Under 2 MB** and check a magnified sample of the smallest text. Show the measured file size. Offer a split if the text would become illegible. |
+| A second shot might be worse than the first | Compare both versions at the same zoom and keep either. Undo restores the earlier page, crop and transcript. |
 
 ## What each export means
 

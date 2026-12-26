@@ -21,7 +21,7 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 **Library** opens with Import beside its title, then search and recent thumbnails. Place a circular 60 pt button at the lower right, 14 pt above the full-width floating tab bar. Center a 28 pt scan icon inside it. Keep “Scan” as the accessibility label. Reserve enough bottom padding that the final row can scroll above it. Hide Scan on deeper screens. With an empty library, offer the two actions and one sentence explaining on-device processing. Tapping a document restores the last viewed page. Search covers titles and recognized text.
 
-Compare [the two visibility options](../design/scan-options.png). Option A keeps Scan on Library alone. Option B offers the same one-tap action on Library, Tools and Settings. The prototype starts in B and includes a switch for comparing the alternatives. Final visibility is open. Canceling an empty capture returns to the tab where it started.
+Use [the same Scan position](../design/scan-options.png) on Library, Tools and Settings. Returning from an empty capture restores the tab where it started. The button stays hidden on deeper screens, including Appearance and About Pagefin.
 
 **Tools** offers Compress PDF, Convert to Word, Extract text and Export images in the [walkthrough](../design/tools.png). After choosing a tool, pick a PDF or image from Files, one or more images from Photos, or a saved scan from the searchable Library. Let people finish a one-off task without adding the original to Library. Keep **Import** in Library for people who want to save the source. Hide unavailable tools in production.
 
@@ -29,7 +29,9 @@ Compare [the two visibility options](../design/scan-options.png). Option A keeps
 
 **Compress PDF** compares the original and estimated output size as the quality slider moves. In the native app, render a copy, show its measured size and let the user share or save it. The walkthrough uses illustrative estimates. Its local picker only uses file metadata for the current session and never sends the file anywhere.
 
-**Settings** opens with Appearance, followed by capture, recognition, export, privacy, storage, help and credits. Keep one navigation stack per tab.
+**Settings** opens with Appearance. Finish with a single [About Pagefin row](../design/about.png) showing the current build and a disclosure chevron. Keep the Crease icon and studio credit inside the details screen. Keep one navigation stack per tab.
+
+**Copy diagnostics** copies only the fields shown in About. The walkthrough labels its own revision as Preview 7. It shows the frame dimensions, runtime and active display preferences. For the iPhone build, use the actual app version and build number, distribution channel, iOS version, device model and display preferences. Omit document names, paths, images, recognized text, identifiers and raw logs. Show confirmation after the copy succeeds. If the clipboard is unavailable in the walkthrough, select the same text for manual copying. Nothing is sent automatically.
 
 Use a SwiftUI `TabView` and let the system move the selected pill. Give the camera and focused review a full-screen presentation. A sheet presents export choices, with the filename and current selection kept visible. Use system share and file pickers for the final handoff. [Apple’s SwiftUI navigation guidance](https://developer.apple.com/videos/play/wwdc2025/323/)
 
@@ -86,6 +88,8 @@ Use SwiftUI `.alert` and [`.confirmationDialog`](https://developer.apple.com/doc
 
 ## Device checks
 
+- On each main tab, start Scan, cancel before capturing and verify the same tab returns. Verify that deeper screens keep Scan hidden.
+- Change the theme and size. Open About Pagefin and check the displayed and copied settings match. Use a distinctive sample file name and edited transcript to confirm neither enters the report.
 - Slide or tap between tabs, come back and verify navigation state. Changing tabs must never initiate a camera permission request.
 - Try all seven size stops, endpoint buttons, reset, relaunch and corrupt preferences. Confirm the nine palettes work in light and dark with both surfaces.
 - Repeat with VoiceOver, accessibility text, increased contrast, Reduce Motion and [Reduce Transparency](https://developer.apple.com/documentation/swiftui/environmentvalues/accessibilityreducetransparency). No clipped values, unreachable buttons or color-only warnings.

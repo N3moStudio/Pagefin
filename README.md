@@ -12,7 +12,8 @@
 
 [Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, compression, conversion and sharing. The file picker uses the names, types and sizes of selected files locally. Nothing is uploaded.
 
-- [Compare Scan placement](design/scan-options.png). The circular scan icon floats above the right end of the tab bar. Switch between **Library only** and **All three tabs** in the desktop sidebar or under **Settings → Show Scan button** on a phone. The study opens with all three for comparison.
+- [Scan from any main tab](design/scan-options.png). A circular icon sits above the right end of the bottom bar in Library, Tools and Settings. Close the camera before capturing a page to return to that tab.
+- Open [Settings → About Pagefin](design/about.png) and tap **Copy diagnostics** to include the preview build and display settings in a bug report. The report excludes documents and file names.
 - Tap the scan icon at bottom right. Capture three sheets in a row and tap **Review**. Tap **View** on the blur warning, retake page two, then add or arrange pages before exporting.
 - In the camera or Review, hold a thumbnail until it lifts, slide it into the highlighted gap and release. A quick swipe scrolls the strip. For a long document, pause near either edge while dragging.
 - [Watch the three-page scan and reordering in both screens](design/quick-scan.mp4). In the desktop walkthrough, **3 pages** jumps straight into a scan in progress.
@@ -54,3 +55,9 @@ This repository holds product and design work. There is no installable build yet
 The [145-item checklist](FEATURES.md) covers 13 areas. **First** is the first working build, **Launch** adds release requirements, **Next** adds specialist tools and **Explore** needs validation. These are proposed priorities. Start with the two-page OCR and export test in the [plan](docs/PLAN.md).
 
 The interactive roadmap filters by area, stage and progress. Checkmarks stay in the browser. Export the visible items to CSV to keep a snapshot. To update the shared plan, edit `FEATURES.md`, run `python3 scripts/build_tracker.py` and commit the refreshed `roadmap.html`.
+
+## Test the walkthrough
+
+With Node, Playwright and its Chromium and WebKit browsers installed, run `node scripts/test_preview.cjs`. The test loads the standalone HTML locally. It checks Scan on all three tabs, a three-page retake, text edits, compression estimates and the exact fields in a diagnostic report. The clipboard is simulated during this test.
+
+Native testing starts when Pagefin has an Xcode project. Use an iPhone Simulator for navigation and imported sample pages, then check camera focus, glare and capture timing on a real iPhone.

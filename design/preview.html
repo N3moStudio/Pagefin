@@ -48,12 +48,9 @@ textarea{width:100%;resize:vertical;background:var(--paper);color:var(--ink);bor
 @media(max-width:790px){#phone{--bottom:max(12px,env(safe-area-inset-bottom))}}
 @media(max-width:365px){#phone{--edge:10px;--dock:62px}}
 nav{bottom:var(--bottom);height:var(--dock);inset-inline:var(--edge)}
-/* Keep navigation geometry identical for both visibility options. */
+/* Keep Scan in the same position on each main tab. */
 #phone .quick{position:absolute;bottom:calc(var(--bottom) + var(--dock) + 14px);right:calc(var(--edge) + 2px);width:60px;height:60px;padding:0;border-radius:50%;border:1px solid #ffffff36;box-shadow:0 6px 17px #12213330,inset 0 1px 2px #ffffff78}
 main.hasQuick{padding-bottom:calc(var(--bottom) + var(--dock) + 88px)}
-aside .switcher{margin:12px 0 24px}
-aside .switcher button{font-size:13px}
-aside .switcher small{display:block;margin:0 0 7px}
 .rail.sortable{position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior-x:contain}
 .rail.sortable [data-index]{touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
 .rail.sorting [data-index]{cursor:grabbing}
@@ -62,8 +59,14 @@ aside .switcher small{display:block;margin:0 0 7px}
 .thumb.floatingPage{z-index:6;width:49px;position:absolute;inset:0 auto auto 0;pointer-events:none;box-shadow:0 7px 15px #1620305c,0 0 0 2px white;text-align:left}
 .moveLabel{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:5px 8px;color:white;background:#1a2229ef;font-weight:600;border-radius:16px;font-size:11px;white-space:nowrap}
 #moveStatus{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-#phone .previewOptions{margin-top:22px}
-@media(min-width:791px){.previewOptions{display:none}}
+.aboutRow{margin-top:22px}
+.identity{display:grid;justify-items:center;margin:24px 0;gap:4px}
+.identity img{border-radius:23%;margin-bottom:8px;box-shadow:0 3px 12px #14223817}
+.identity b{font-size:1.55em;letter-spacing:-.04em}
+#diagnostics .cell{min-height:44px;flex-wrap:wrap;gap:5px 12px}
+#diagnostics small{margin-left:auto;text-align:right}
+#copyStatus{text-align:center;color:var(--accent)}
+#manualReport{min-height:240px;font-size:1em}
 @media(prefers-reduced-motion:no-preference){.rail.sorting .thumb{transition:transform .16s ease-out}}
 
 .import{min-height:44px;border-radius:26px;padding:0 15px;gap:6px;font-weight:600}
@@ -179,7 +182,7 @@ main.captureScreen,main.reviewScreen{overflow:hidden;padding:0}
 #extracted{min-height:230px;margin-bottom:8px}#pickerError:empty{display:none}
 @media(max-width:365px){.sources.grid{grid-template-columns:1fr 1fr}.sources .tools{padding:12px;gap:8px}}
 </style>
-<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div class="switcher"><small>Show Scan above the tab bar</small><section id="options"></section></div><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, conversion and sharing are simulated. Selected files stay local. Apple’s native controls will render on iPhone.</small></aside><span id="moveStatus" role="status"></span>
+<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, conversion and sharing are simulated. Selected files stay local. Apple’s native controls will render on iPhone.</small></aside><span id="moveStatus" role="status"></span>
 <div id="phone" aria-label="iPhone prototype"></div>
 <script>
 const palettes={"Glacier":[["#255BA4","#FFFFFF","#3D6594","#F2F6FB","#FFFFFF","#17283B","#53667D"],["#B5D9FF","#10243D","#ACCCF0","#111923","#1B2633","#EFF5FC","#A7BACF"]],"Afterhours":[["#7142A9","#FFFFFF","#67528F","#F4F1FA","#FFFFFF","#252037","#665879"],["#D1B4FF","#271440","#BFB0E4","#12101B","#211D2F","#F4EFFF","#B8ACCB"]],"Porcelain":[["#323B3F","#FFFFFF","#526777","#F6F5F2","#FFFFFF","#202221","#60635D"],["#DBE4E9","#20272A","#B7C7D1","#171715","#242421","#F3F3EB","#B9BCB0"]],"Ion":[["#516700","#FFFFFF","#53603B","#F4F7EC","#FFFFFF","#202719","#58634C"],["#D7FF4F","#182000","#BECD98","#10170D","#20291C","#F4F8E9","#B8C4A6"]],"Ember":[["#A74416","#FFFFFF","#79523E","#FCF4EE","#FFFFFF","#302019","#735A4D"],["#FF9C68","#321B0E","#DDB49D","#21150F","#33231B","#FFF2E9","#D1B8AA"]],"Bloom":[["#902755","#FFF9FB","#75475E","#F6EEEB","#FFFAF7","#30212B","#6C5261"],["#ECA8CC","#35152A","#D7AFC4","#21191E","#31252C","#FFF2F8","#CDB1BF"]],"Blueprint":[["#2151C7","#FFFFFF","#415C8C","#EDF2FF","#FFFFFF","#132747","#526582"],["#A8C4FF","#10275C","#B2C4E6","#111B30","#202F4A","#F0F5FF","#B6C5DF"]],"Titanium":[["#475465","#FFFFFF","#536174","#F1F3F6","#FFFFFF","#222830","#5D6877"],["#D4DCE8","#202731","#BBC8DA","#15171B","#242830","#F2F5FA","#B6C0CE"]],"Sand":[["#804A29","#FFFFFF","#775334","#F3EDE1","#FFFCF6","#362B22","#705E4C"],["#EBC3A0","#382110","#D6C1A7","#1D1914","#302820","#FCF4E6","#CBBBA7"]]};
@@ -187,6 +190,7 @@ const icon='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMj
 document.querySelector('.mark').src=icon
 const sizes=['Ultra compact','Extra compact','Compact','Small','Medium','Large','Largest']
 const glyphs={
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM11 11h1v5m-1 0h3M12 7v.25',
  compress:'M4 4l6 6M4 10h6V4m10 16-6-6m6 0h-6v6M20 4l-6 6m6 0h-6V4M4 20l6-6m-6 0h6v6',
  photos:'M3 4h18v16H3zM3 17l5-6 4 4 3-3 6 6M15 8h.2',
  folder:'M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20',
@@ -216,12 +220,6 @@ const samples=[
  ['Record the condition of each room before collecting the keys.','Entry|Checked','Kitchen|Checked','Bedroom|Checked','Send a copy to the property manager before moving in.']
 ]
 const formats=['Searchable PDF','Word (.docx)','Plain text (.txt)','Images (.jpg)']
-let showEverywhere=new URLSearchParams(location.search).get('scan')!=='library'
-const scanChoices=['Library only','All three tabs']
-function scanButtons(mobile){
- const action=i=>'showEverywhere='+!!i+';render(true)'
- return mobile?segment(scanChoices,+showEverywhere,action):scanChoices.map((v,i)=>btn(v,action(i),+showEverywhere===i?'active':'')).join('')
-}
 const tabs=['Library','Tools','Settings']
 function chooseTab(i){goto(i===tab?tabs[i]:lastTab[i])}
 const goto=s=>{screen=s;modal='';if(tabs.includes(s))tab=tabs.indexOf(s);render()}
@@ -411,13 +409,59 @@ function toolDestinations(){
 function toolDone(){
  return header('Preview complete','ToolPreview')+inputCard()+'<p class="sourceNote">Your original is unchanged. No file was created or sent.</p>'+btn('Done','goto(toolOrigin)','call wide')
 }
+const previewBuild='Preview 7'
 function settings(){
  return `<h2>Settings</h2>${btn('Appearance',go('Appearance'),'card appearance','<span class="swatches"><img src="'+icon+'" alt=""></span><span class="v grow"><b style="font-size:1.36em">Appearance</b><small>'+pref.theme+' · Crease</small></span>'+g('next',17))}
  <h4>Display</h4><div class="table">${listrow('moon','Dark mode',pref.dark?'On':'Off',"setting('dark',!pref.dark)")}${listrow('theme','Interface size',sizes[pref.size],go('Appearance'))}</div>
  <h4>Documents</h4><div class="table">${listrow('text','Text recognition','On device',"demo('Text')")}${listrow('share','Export preview',formats[format], "demo('Export')")}</div>
- <div class="previewOptions"><h4>Show Scan button</h4>${scanButtons(true)}</div>
- <h4>About</h4>${card('<div class="flex"><img alt="" width="44" style="border-radius:11px" src="'+icon+'"><div class="v"><b>Pagefin</b><small>N3moStudio · iPhone concept</small></div></div>','padded')}`
+ <div class="table aboutRow">${listrow('info','About Pagefin',previewBuild,go('About'))}</div>`
 }
+// The displayed fields are the complete report. Never serialize the app state.
+function diagnosticFields(){
+ return [
+  ['Build',previewBuild],
+  ['Runtime','Web preview'],
+  ['Frame',phone.clientWidth+' × '+phone.clientHeight+' px'],
+  ['Theme',pref.theme+' · '+(pref.dark?'Dark':'Light')],
+  ['Surface',pref.solid?'Solid':'Liquid Glass'],
+  ['Interface size',sizes[pref.size]],
+  ['Reduce motion',matchMedia('(prefers-reduced-motion: reduce)').matches?'On':'Off']
+ ]
+}
+function about(){
+ return header('About Pagefin','Settings')+
+  '<div class="identity"><img width="70" height="70" alt="" src="'+icon+'"><b>Pagefin</b><small>by N3moStudio</small></div>'+
+  '<div class="table" id="diagnostics"></div>'+
+  '<p class="sourceNote">Only the details above are copied. Your scans, file names and recognized text stay private.</p>'+
+  btn('Copy diagnostics','copyDiagnostics()','call wide',g('copy',19)+' Copy diagnostics')+
+  '<p class="sourceNote" role="status" id="copyStatus"></p><textarea hidden readonly id="manualReport" aria-label="Diagnostics to copy"></textarea>'
+}
+function refreshReport(){
+ const table=$('#diagnostics')
+ if(!table)return
+ table.innerHTML=diagnosticFields().map(([name,value])=>
+  '<div class="row cell"><span>'+name+'</span><small>'+escaped(value)+'</small></div>').join('')
+ $('#copyStatus').textContent=''
+ $('#manualReport').hidden=true
+}
+async function copyDiagnostics(){
+ const table=$('#diagnostics'), status=$('#copyStatus'), manual=$('#manualReport')
+ const text=['Pagefin',...diagnosticFields().map(([name,value])=>name+' — '+value)].join('\n')
+ manual.hidden=true
+ try{
+  await navigator.clipboard.writeText(text)
+  status.textContent='Diagnostics copied'
+ }catch{
+  if(!table.isConnected)return
+  status.textContent='Copy the selected details below.'
+  manual.value=text
+  manual.hidden=false
+  manual.focus()
+  manual.select()
+ }
+}
+addEventListener('resize',refreshReport)
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',refreshReport)
 function range(label,lo,hi,val,code){return '<input aria-label="'+label+'" type="range" min="'+lo+'" max="'+hi+'" step="1" value="'+val+'" style="--pos:'+100*(val-lo)/(hi-lo)+'%" oninput="this.style.setProperty(\'--pos\',100*(this.value-this.min)/(this.max-this.min)+\'%\');'+code+'">'}
 function sizeTo(v){
  pref.size=Math.min(6,Math.max(0,v));apply()
@@ -717,7 +761,7 @@ function demo(s){
   if(s==='Batch'){captureBase=0;goto('Capture');return}
   if(s==='Dialog'){goto('Review');return ask('discard')}
  }
- if(['Appearance','Theme'].includes(s))tab=2
+ if(['Appearance','Theme','About'].includes(s))tab=2
  goto(s)
 }
 function fitPage(){
@@ -730,9 +774,8 @@ function fitPage(){
 addEventListener('resize',fitPage)
 function render(keep=false){
  endPageDrag(false)
- $('#options').innerHTML=scanButtons(false)
  let scroll=keep?$('main')?.scrollTop:0;apply()
- let draw={Library:library,Tools:tools,Sources:sources,ImportCheck:importCheck,DocumentTools:documentTools,ToolPreview:toolPreview,ToolDestinations:toolDestinations,ToolDone:toolDone,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
+ let draw={Library:library,Tools:tools,Sources:sources,ImportCheck:importCheck,DocumentTools:documentTools,ToolPreview:toolPreview,ToolDestinations:toolDestinations,ToolDone:toolDone,Settings:settings,About:about,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
  phone.innerHTML='<div class="bar">9:41<svg viewBox="0 0 74 20" fill="currentColor"><path d="M1 16v-4h3v4h-3m5 0V9h3v7h-3m5 0V6h3v10h-3m5 0V3h3v13h-3M24 7q9-9 18 0l-2 2q-7-7-14 0zM28 11q5-6 10 0l-2 2q-3-3-6 0zM31 15q2-3 4 0l-2 2z"/><rect x="47" y="4" width="24" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="6" width="20" height="8" rx="2"/></svg></div><main>'+draw[screen]()+'</main>'
  if(screen==='Capture'){phone.classList.add('capturing');$('main').className='captureScreen'}
  if(screen==='Review')$('main').className='reviewScreen'
@@ -741,9 +784,9 @@ function render(keep=false){
  const thumb=$('.rail .live')||$('.rail .active')
  if(thumb){const strip=thumb.parentNode;strip.scrollLeft=thumb.offsetLeft-strip.offsetLeft-strip.clientWidth/2+thumb.offsetWidth/2}
  if(pages.length>1&&(screen==='Capture'||screen==='Review'))enablePageDrag($('.rail'))
- if(tabs.includes(screen)||screen==='Appearance'||screen==='Theme'){
+ if(tabs.includes(screen)||['Appearance','Theme','About'].includes(screen)){
  lastTab[tab]=screen;let n=document.createElement('nav');n.setAttribute('aria-label','Main navigation');n.innerHTML='<div class="pill" style="transform:translateX('+tab*100+'%)"></div>'+tabs.map((t,i)=>btn(t,'chooseTab('+i+')',tab===i?'active':'',g(['home','tools','settings'][i],23)+t)).join('');phone.append(n)
- if(tabs.includes(screen)&&(showEverywhere||screen==='Library')){
+ if(tabs.includes(screen)){
   $('main').classList.add('hasQuick')
   phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',28)))
  }
@@ -753,13 +796,14 @@ function render(keep=false){
  n.onpointerup=e=>{if(n.hasPointerCapture(e.pointerId))chooseTab(slide(e))}
  n.onpointercancel=()=>render(true)
  }
+ if(screen==='About')refreshReport()
  if(screen==='Appearance')sizeTo(pref.size)
  if(screen==='Text')$('#ocr').value=pages[page].text
  if(screen==='Export')bytes()
  if(screen==='ToolPreview'&&job===0)updateEstimate(toolQuality)
  $('main').scrollTop=scroll||0
  $('#links').innerHTML=['Library','Capture','Batch','Review','Text','Export','Tools','Settings','Appearance','Dialog'].map(t=>btn(t==='Batch'?'3 pages':t,"demo('"+t+"')",(screen==='Capture'&&pages.length?t==='Batch':t===screen)?'active':'')).join('')
- $('#guide').textContent=({Tools:'Try Compress PDF, then choose a document from Library or pick a file.',Sources:'Select a saved scan or choose Files or Photos. Imported content stays on this device.',ToolPreview:'Try different options before previewing how to share a copy.',Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Tap a thumbnail to inspect it. Hold and drag it to change the order while scanning.',Review:'Hold and drag a thumbnail to reorder pages. Arrange also lets you move or remove a page.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
+ $('#guide').textContent=({Tools:'Try Compress PDF, then choose a document from Library or pick a file.',Sources:'Select a saved scan or choose Files or Photos. Imported content stays on this device.',ToolPreview:'Try different options before previewing how to share a copy.',Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Tap a thumbnail to inspect it. Hold and drag it to change the order while scanning.',Review:'Hold and drag a thumbnail to reorder pages. Arrange also lets you move or remove a page.',Settings:'Try Appearance or open About Pagefin to copy the build details.',About:'Copy the visible details to include in a bug report. No documents are included.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
 }
 let pan=null
 phone.addEventListener('pointerdown',e=>{
@@ -772,5 +816,5 @@ phone.addEventListener('pointerup',e=>{
  if(Math.abs(dx)>35)selectPage(Math.max(0,Math.min(pages.length-1,page-Math.sign(dx))))
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal)closeSheet()})
-demo(location.hash.slice(1) && ['Library','Tools','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog','Theme'].includes(location.hash.slice(1))?location.hash.slice(1):'Library')
+demo(location.hash.slice(1) && ['Library','Tools','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog','Theme','About'].includes(location.hash.slice(1))?location.hash.slice(1):'Library')
 </script></html>
