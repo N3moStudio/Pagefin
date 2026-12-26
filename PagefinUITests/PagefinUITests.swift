@@ -44,6 +44,15 @@ final class PagefinUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["document"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons.matching(identifier: "document").count, 1)
+        app.tabBars.buttons["Tools"].tap()
+        app.buttons["tool-Convert to Word"].tap()
+        app.buttons["document"].firstMatch.tap()
+        let prepare = app.buttons["prepare"]
+        XCTAssertTrue(prepare.waitForExistence(timeout: 10))
+        XCTAssertEqual(prepare.label, "Prepare Word")
+        prepare.tap()
+        XCTAssertTrue(app.buttons["Share or save to Files"].waitForExistence(timeout: 15))
+        attach("Word export")
     }
 
     @MainActor
@@ -81,6 +90,32 @@ final class PagefinUITests: XCTestCase {
         prepare.tap()
         XCTAssertTrue(app.buttons["Inspect PDF"].waitForExistence(timeout: 40))
         attach("Measured export")
+    }
+
+    @MainActor
+    func testAppearanceAndAbout() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["appearance"].tap()
+        let increase = app.buttons["Increase interface size"]
+        XCTAssertTrue(increase.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["quickScan"].exists)
+        XCTAssertFalse(app.buttons["Decrease interface size"].isEnabled)
+        attach("Appearance")
+        increase.tap()
+        XCTAssertTrue(app.staticTexts["Extra compact"].waitForExistence(timeout: 5))
+        app.buttons["Reset to Ultra compact"].tap()
+        XCTAssertTrue(app.staticTexts["Ultra compact"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["about"].tap()
+        let copy = app.buttons["Copy diagnostics"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10))
+        copy.tap()
+        XCTAssertTrue(app.buttons["Diagnostics copied"].waitForExistence(timeout: 5))
+        attach("About")
     }
 
     @MainActor

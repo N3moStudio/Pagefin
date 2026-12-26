@@ -94,7 +94,7 @@ struct Appearance: View {
                             }
                             Label("Theme · \(look.name)", systemImage: "paintpalette").font(.subheadline.bold())
                                 .padding(.horizontal, 16).padding(.vertical, 12)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .modifier(ControlSurface(interactive: true))
                         }.frame(height: 136).clipped()
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {

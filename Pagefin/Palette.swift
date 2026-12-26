@@ -80,11 +80,39 @@ struct Look {
     var ink: Color { palette.color(5, scheme) }
     var muted: Color { palette.color(6, scheme) }
     var spacing: CGFloat { CGFloat(8 + step * 2) }
-    var font: Font { .system(.subheadline, design: .default).weight(.regular) }
+
     static let labels = ["Ultra compact", "Extra compact", "Compact", "Small", "Medium", "Large", "Largest"]
     var label: String { Self.labels[step] }
 }
 
 extension EnvironmentValues {
     @Entry var look = Look()
+}
+
+// Keep system accessibility sizes intact. Pagefin adjusts ordinary text and spacing together.
+struct InterfaceSize: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var systemSize
+    let step: Int
+    private var size: DynamicTypeSize {
+        let sizes: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge]
+        guard let base = sizes.firstIndex(of: systemSize) else { return systemSize }
+        return sizes[min(sizes.count - 1, max(0, base + step - 3))]
+    }
+    func body(content: Content) -> some View {
+        content.dynamicTypeSize(size).environment(\.defaultMinListRowHeight, 44 + CGFloat(step * 2))
+    }
+}
+
+struct ControlSurface: ViewModifier {
+    @Environment(\.look) private var look
+    var interactive = false
+    @ViewBuilder func body(content: Content) -> some View {
+        if look.solid {
+            content.background(look.paper, in: .capsule)
+        } else if interactive {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content.glassEffect(.regular, in: .capsule)
+        }
+    }
 }

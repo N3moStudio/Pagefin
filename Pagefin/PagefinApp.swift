@@ -17,6 +17,7 @@ struct PagefinApp: App {
                 name: theme, scheme: scheme ?? system, solid: solid || reduceTransparency,
                 step: Look.labels.indices.contains(step) ? step : 0)
             Home()
+                .modifier(InterfaceSize(step: look.step))
                 .environment(library)
                 .environment(\.look, look)
                 .tint(look.accent)
@@ -134,7 +135,7 @@ struct Home: View {
                                         Text(tool.detail).font(.subheadline).foregroundStyle(look.muted)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                                         .background(look.paper, in: .rect(cornerRadius: 18))
-                                }
+                                }.accessibilityIdentifier("tool-" + tool.id)
                             }
                         }.padding()
                     }.background(look.background).navigationTitle("Tools")

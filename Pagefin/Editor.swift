@@ -260,6 +260,14 @@ struct Editor: View {
                 }
                 Spacer()
                 Menu {
+                    Menu("Document tools", systemImage: "square.grid.2x2") {
+                        ForEach(Tool.allCases) { tool in
+                            Button(tool.rawValue, systemImage: tool.symbol) {
+                                session.initialTool = tool
+                                session.showToolIfNeeded()
+                            }
+                        }
+                    }
                     Button("Rename", systemImage: "pencil") {
                         title = document.title
                         rename = true
@@ -280,7 +288,7 @@ struct Editor: View {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
             }.font(.subheadline.bold()).padding(.horizontal, 20).frame(height: 56)
-                .glassEffect(.regular, in: .capsule)
+                .modifier(ControlSurface())
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
 
