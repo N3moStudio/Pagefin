@@ -1,0 +1,43 @@
+name: Pagefin iPhone tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Pagefin*/**'
+      - 'scripts/test-ios.sh'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'Pagefin*/**'
+      - 'scripts/test-ios.sh'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test Pagefin on an iPhone simulator
+        run: bash scripts/test-ios.sh
+      - name: Save test results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pagefin-simulator
+          path: |
+            build/*.xcresult
+            build/*.log
+            build/screenshots
+          retention-days: 5
+          if-no-files-found: warn
