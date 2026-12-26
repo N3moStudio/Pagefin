@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 struct Editor: View {
     @Environment(\.dismiss) private var dismiss
@@ -11,34 +10,41 @@ struct Editor: View {
     @State private var photos = [PhotosPickerItem]()
     @State private var quick = QuickShare()
     @State private var files = false
-    @State private var camera = false
-    @State private var guided = false
-    @AppStorage("systemScanner") private var systemScanner = false
     @State private var confirmDelete = false
     @State private var rename = false
     @State private var title = ""
-
-    private var canScan: Bool {
-        #if targetEnvironment(simulator)
-        false
-        #else
-        VNDocumentCameraViewController.isSupported
-        #endif
-    }
 
     private var document: Scan { session.document }
     private var reviewing: Bool { session.route == .review && !document.pages.isEmpty }
 
     var body: some View {
+        if session.route == .camera {
+            ScannerScreen(session: session) {
+                if document.pages.isEmpty { dismiss() } else { session.review() }
+            }
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ZStack {
                 look.background.ignoresSafeArea()
-                if reviewing { review } else { sources }
+                if session.route == .processing {
+                    Color.clear.task { session.resumeIfNeeded() }
+                } else if reviewing {
+                    review
+                } else {
+                    sources
+                }
             }
             .navigationTitle(
                 reviewing
                     ? document.title
-                    : (session.retaking ? "Retake page" : document.pages.isEmpty ? "New scan" : "Add pages")
+                    : session.route == .processing
+                        ? "Processing pages"
+                        : (session.retaking ? "Retake page" : document.pages.isEmpty ? "Import" : "Add pages")
             )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -70,24 +76,22 @@ struct Editor: View {
                 }
             }
         }
-        .accessibilityHidden(guided || camera || session.panel != nil)
+        .accessibilityHidden(session.panel != nil)
         .modifier(QuickSharePresenter(share: quick))
         .disabled(session.progress != nil)
         .overlay {
             if let progress = session.progress {
                 VStack(spacing: 12) {
+                    if session.route == .processing, let page = session.current {
+                        PageImage(url: session.archive.image(page.image, thumbnail: true)).frame(width: 90, height: 116)
+                    }
                     ProgressView()
-                    Text(progress)
+                    Text(progress).font(.headline)
                 }.padding(22)
                     .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
         }
         .interactiveDismissDisabled()
-        .task {
-            if session.route == .camera && canScan {
-                if systemScanner { camera = true } else { guided = true }
-            }
-        }
         .onChange(of: session.route, initial: true) { _, _ in session.showToolIfNeeded() }
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
@@ -98,34 +102,6 @@ struct Editor: View {
             isPresented: $files, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: !session.retaking
         ) { result in
             do { session.importFiles(try result.get()) } catch { session.message = error.localizedDescription }
-        }
-        .fullScreenCover(
-            isPresented: $guided,
-            onDismiss: {
-                if session.pending != nil { session.panel = .compare }
-            }
-        ) { GuidedCamera(session: session) }
-        .fullScreenCover(isPresented: $camera) {
-            DocumentCamera { scan in
-                camera = false
-                session.work {
-                    let count = session.retaking ? min(1, scan.pageCount) : scan.pageCount
-                    for i in 0..<count {
-                        session.progress = "Reading page \(i+1) of \(count)…"
-                        guard let data = scan.imageOfPage(at: i).jpegData(compressionQuality: 0.98) else {
-                            throw ScannerError.unreadable
-                        }
-                        session.accept(try await session.processor.process(data))
-                    }
-                    session.review()
-                }
-            } cancel: {
-                camera = false
-                if !document.pages.isEmpty { session.review() } else if session.route == .camera { dismiss() }
-            } failure: { error in
-                camera = false
-                session.message = error.localizedDescription
-            }.ignoresSafeArea()
         }
         .sheet(item: $session.panel, onDismiss: { session.pending = nil }) { panel in
             switch panel {
@@ -165,8 +141,6 @@ struct Editor: View {
     private var sources: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image(systemName: "doc.viewfinder").font(.system(size: 58)).foregroundStyle(look.accent).padding(
-                    .top, 36)
                 if !document.pages.isEmpty {
                     Text(document.title).font(.headline)
                     if session.retaking {
@@ -182,18 +156,12 @@ struct Editor: View {
                     Text("This is a temporary copy. Tap Save in Review to keep it in Library.").font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if canScan {
+                if !document.pages.isEmpty {
                     Button {
-                        guided = true
+                        session.route = .camera
                     } label: {
-                        Label("Guided scan", systemImage: "viewfinder").frame(maxWidth: .infinity)
+                        Label("Scan pages", systemImage: "viewfinder").frame(maxWidth: .infinity)
                     }.buttonStyle(.glassProminent)
-                    Button {
-                        camera = true
-                    } label: {
-                        Label("Apple scanner", systemImage: "camera").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
                 }
                 Button {
                     files = true
@@ -227,7 +195,6 @@ struct Editor: View {
                         }
                     }.buttonStyle(.glass)
                 }
-                Button("Camera sample") { guided = true }.buttonStyle(.glass)
                 Text("Simulator samples · Marina Studio").font(.caption).foregroundStyle(.secondary)
                 #endif
                 if !document.pages.isEmpty && !session.retaking {

@@ -58,34 +58,3 @@ enum QualityCheck {
         return issues
     }
 }
-
-struct StabilityGate {
-    private var anchor: [CGPoint] = []
-    private var since: TimeInterval = 0
-    private var lastCapture: [CGPoint] = []
-    private var leftAt: TimeInterval?
-
-    mutating func update(points: [CGPoint], at time: TimeInterval) -> Bool {
-        guard points.count == 4 else {
-            anchor = []
-            if leftAt == nil { leftAt = time }
-            if time - (leftAt ?? time) > 0.4 { lastCapture = [] }
-            return false
-        }
-        leftAt = nil
-        func distance(_ other: [CGPoint]) -> CGFloat {
-            guard other.count == 4 else { return 1 }
-            return zip(points, other).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 1
-        }
-        if distance(lastCapture) < 0.075 { return false }
-        if distance(anchor) > 0.016 {
-            anchor = points
-            since = time
-            return false
-        }
-        guard time - since >= 0.85 else { return false }
-        lastCapture = points
-        anchor = []
-        return true
-    }
-}

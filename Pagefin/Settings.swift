@@ -2,30 +2,13 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.look) private var look
-    @AppStorage("mode") private var mode = 0
     @AppStorage("detectGaps") private var detectGaps = true
-    @AppStorage("steadyCapture") private var auto = true
-    @AppStorage("systemScanner") private var systemScanner = false
     @AppStorage("suggestName") private var suggestName = true
-
-    private enum CameraMode: String, CaseIterable {
-        case automatic = "Auto capture"
-        case manual = "Manual"
-        case apple = "Apple scanner"
-    }
-
-    private var cameraMode: Binding<CameraMode> {
-        Binding(
-            get: { systemScanner ? .apple : auto ? .automatic : .manual },
-            set: { mode in
-                systemScanner = mode == .apple
-                if !systemScanner { auto = mode == .automatic }
-            })
-    }
+    @AppStorage("diagnosticsEnabled") private var logging = false
 
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
                 NavigationLink {
                     Appearance()
                 } label: {
@@ -40,47 +23,78 @@ struct SettingsView: View {
                         }
                         .frame(width: 54, height: 54).padding(.leading, 10).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Appearance").font(.headline).foregroundStyle(look.ink)
+                            Text("Appearance").font(.headline)
                             Text("\(look.name) · Crease").font(.subheadline).foregroundStyle(look.muted)
                         }
-                    }.padding(.vertical, 8)
+                        Spacer()
+                        arrow
+                    }.padding(16).background(look.paper, in: .rect(cornerRadius: 23))
                 }.accessibilityIdentifier("appearance")
-            }.listRowBackground(look.paper)
-            Section("Display") {
-                Picker(selection: $mode) {
-                    Text("System").tag(0)
-                    Text("Light").tag(1)
-                    Text("Dark").tag(2)
-                } label: {
-                    Label("Display mode", systemImage: "circle.lefthalf.filled")
-                }
-                NavigationLink {
-                    Appearance()
-                } label: {
-                    LabeledContent("Interface size", value: look.label)
-                }
-            }.listRowBackground(look.paper)
-            Section("Documents") {
-                Toggle("Suggest file names", isOn: $suggestName)
-                Toggle("Check page order and duplicates", isOn: $detectGaps)
-                Picker("Camera", selection: cameraMode) {
-                    ForEach(CameraMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-                }
-            }.listRowBackground(look.paper)
-            Section {
-                NavigationLink {
-                    About()
-                } label: {
-                    LabeledContent {
-                        Text(About.version).font(.subheadline)
-                    } label: {
-                        Label("About Pagefin", systemImage: "info.circle")
+
+                group("Library") {
+                    Toggle(isOn: $suggestName) {
+                        row("textformat", "Suggest file names", detail: "Use the text on the first page.")
                     }
-                }.accessibilityIdentifier("about")
-            }.listRowBackground(look.paper)
+                }
+                group("Page review") {
+                    Toggle(isOn: $detectGaps) {
+                        row(
+                            "rectangle.stack.badge.checkmark", "Check pages",
+                            detail: "Flag gaps, duplicates and order issues.")
+                    }
+                }
+                group("Support & information") {
+                    NavigationLink {
+                        DiagnosticsView()
+                    } label: {
+                        row("waveform.path.ecg", "Diagnostics", value: logging ? "On" : "Off")
+                    }.accessibilityIdentifier("diagnostics")
+                    divider
+                    NavigationLink {
+                        About()
+                    } label: {
+                        row("info.circle", "About Pagefin", value: About.version)
+                    }.accessibilityIdentifier("about")
+                }
+            }.buttonStyle(.plain).foregroundStyle(look.ink).padding(.horizontal, 18).padding(.vertical, 8)
         }
-        .scrollContentBackground(.hidden).background(look.background)
+        .background(look.background)
         .navigationTitle("Settings")
+        .onChange(of: detectGaps) { _, value in Trace.log("settings.checks", ["enabled": value ? 1 : 0]) }
+        .onChange(of: suggestName) { _, value in Trace.log("settings.naming", ["enabled": value ? 1 : 0]) }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(look.muted).accessibilityHidden(true)
+    }
+    private var divider: some View { Divider().padding(.leading, 44) }
+
+    private func group<Content: View>(_ heading: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(heading).font(.subheadline.bold()).foregroundStyle(look.muted).padding(.leading, 12)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0, content: content).padding(.horizontal, 14)
+                .background(look.paper, in: .rect(cornerRadius: 19))
+        }
+    }
+    private func row(_ icon: String, _ name: String, detail: String? = nil, value: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(look.accent)
+                .frame(width: 32, height: 32).background(look.accent.opacity(0.11), in: .rect(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.body.weight(.medium))
+                if let detail {
+                    Text(detail).font(.footnote).foregroundStyle(look.muted).fixedSize(
+                        horizontal: false, vertical: true)
+                }
+            }
+            if let value {
+                Spacer()
+                Text(value).font(.subheadline).foregroundStyle(look.muted)
+                arrow
+            }
+        }.padding(.vertical, 8).frame(minHeight: detail == nil ? 50 : 58).contentShape(.rect)
     }
 }
 
@@ -112,9 +126,6 @@ struct Appearance: View {
                                 .background(look.paper, in: .rect(cornerRadius: 12))
                                 .rotationEffect(.degrees(Double(i) * 16)).offset(x: CGFloat(i) * 54, y: 32)
                             }
-                            Label("Theme · \(look.name)", systemImage: "paintpalette").font(.subheadline.bold())
-                                .padding(.horizontal, 16).padding(.vertical, 12)
-                                .modifier(ControlSurface(interactive: true))
                         }.frame(height: 136).clipped()
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
@@ -122,10 +133,17 @@ struct Appearance: View {
                                 Text("Searchable PDF · 2 pages").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "doc.text")
-                        }.padding()
+                            HStack(spacing: 6) {
+                                Image(systemName: "paintpalette")
+                                Text(look.name)
+                                Image(systemName: "chevron.down").font(.caption2.bold())
+                            }.font(.subheadline.weight(.semibold)).foregroundStyle(look.accent)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .background(look.accent.opacity(0.10), in: .capsule)
+                                .modifier(ControlSurface(interactive: true)).layoutPriority(1)
+                        }.padding(.horizontal, 14).padding(.vertical, 10)
                     }.background(look.paper).clipShape(.rect(cornerRadius: 20))
-                }.buttonStyle(.plain).accessibilityLabel("Choose theme")
+                }.buttonStyle(.plain).accessibilityLabel("Choose theme").accessibilityValue(look.name)
                 LabeledContent("App icon") {
                     Text("Crease")
                     Image("Crease").resizable().frame(width: 34, height: 34).clipShape(.rect(cornerRadius: 8))
@@ -177,30 +195,41 @@ struct Appearance: View {
         .sheet(isPresented: $choosing) {
             NavigationStack {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                         ForEach(Palette.all) { palette in
+                            let selected = palette.name == theme
+                            let accent = palette.color(0, look.scheme)
                             Button {
                                 theme = palette.name
                                 choosing = false
                             } label: {
-                                VStack(alignment: .leading, spacing: 18) {
-                                    HStack {
-                                        ForEach([0, 2], id: \.self) { i in
-                                            Circle().fill(palette.color(i, look.scheme)).frame(width: 22, height: 22)
+                                VStack(alignment: .leading, spacing: 7) {
+                                    HStack(spacing: -4) {
+                                        ForEach([0, 2, 4], id: \.self) { i in
+                                            Circle().fill(palette.color(i, look.scheme))
+                                                .overlay(Circle().strokeBorder(accent.opacity(0.18), lineWidth: 1))
+                                                .frame(width: 17, height: 17)
                                         }
                                         Spacer()
-                                        if palette.name == theme { Image(systemName: "checkmark") }
+                                        if selected {
+                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
+                                        }
                                     }
-                                    Text(palette.name).bold()
+                                    Text(palette.name).font(.subheadline.weight(.semibold))
                                 }
                                 .foregroundStyle(palette.color(5, look.scheme))
-                                .padding().background(palette.color(3, look.scheme), in: .rect(cornerRadius: 18))
-                            }
+                                .padding(11).frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+                                .background(palette.color(3, look.scheme), in: .rect(cornerRadius: 14))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14).strokeBorder(
+                                        accent.opacity(selected ? 1 : 0.16), lineWidth: selected ? 2 : 1))
+                            }.buttonStyle(.plain).accessibilityLabel(palette.name)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                         }
-                    }.padding()
-                }.navigationTitle("Theme")
+                    }.padding(.horizontal, 16).padding(.vertical, 10)
+                }.navigationTitle("Theme").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Done") { choosing = false } }
-            }.presentationDetents([.medium, .large])
+            }.presentationDetents([.height(338), .large])
         }
     }
 }
@@ -208,7 +237,6 @@ struct Appearance: View {
 struct About: View {
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var copied = false
     static var version: String {
         let info = Bundle.main.infoDictionary
         return
@@ -247,19 +275,6 @@ struct About: View {
                         if i < rows.count - 1 { Divider() }
                     }
                 }.padding().background(look.paper, in: .rect(cornerRadius: 18))
-                Text("Only these details are copied. Scans, file names and recognized text stay private.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 6)
-                Button {
-                    let report = (["Pagefin"] + rows.map { $0.0 + " — " + $0.1 }).joined(separator: "\n")
-                    UIPasteboard.general.setItems([["public.utf8-plain-text": report]], options: [.localOnly: true])
-                    copied = true
-                } label: {
-                    Label(
-                        copied ? "Diagnostics copied" : "Copy diagnostics",
-                        systemImage: copied ? "checkmark" : "doc.on.doc"
-                    )
-                    .frame(maxWidth: .infinity)
-                }.buttonStyle(.glassProminent).controlSize(.large)
             }.padding()
         }.background(look.background).navigationTitle("About Pagefin").navigationBarTitleDisplayMode(.inline)
     }

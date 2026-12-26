@@ -21,7 +21,10 @@ struct PageEdits: Equatable, Sendable {
 
     static func detect(_ image: CGImage) -> [CGPoint]? {
         let (pixels, w, h) = Processor.grayscale(image)
-        if let boundary = PaperEdges.detect(pixels, width: w, height: h), plausible(boundary) {
+        func supported(_ points: [CGPoint]) -> Bool {
+            PaperEdges.supportedSides(points, pixels: pixels, width: w, height: h) >= 3
+        }
+        if let boundary = PaperEdges.detect(pixels, width: w, height: h), plausible(boundary), supported(boundary) {
             return boundary
         }
         let request = VNDetectDocumentSegmentationRequest()
@@ -35,7 +38,7 @@ struct PageEdits: Equatable, Sendable {
         fallback.maximumObservations = 4
         fallback.quadratureTolerance = 28
         try? handler.perform([fallback])
-        return fallback.results?.compactMap(quad).max { area($0) < area($1) }
+        return fallback.results?.compactMap(quad).filter(supported).max { area($0) < area($1) }
     }
 
     static func area(_ p: [CGPoint]) -> CGFloat {
@@ -171,7 +174,11 @@ extension Processor {
             guard autoCrop, let small = try Self.decoded(data, maxEdge: 950).cgImage,
                 let points = PageEdits.detect(small), PageEdits.area(points) < 0.975,
                 let cropped = try? PageEdits(corners: points).render(image)
-            else { return try save(image) }
+            else {
+                Trace.log("import.fullImage", ["requestedCrop": autoCrop ? 1 : 0])
+                return try save(image)
+            }
+            Trace.log("import.cropped", ["coverage": Int(PageEdits.area(points) * 100)])
             var result = try save(cropped)
             let original = UUID()
             guard let bytes = image.jpegData(compressionQuality: 0.97) else { throw ScannerError.unreadable }

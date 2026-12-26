@@ -72,17 +72,7 @@ final class PagefinTests: XCTestCase {
         XCTAssertEqual(p[2].y, 0.906, accuracy: 0.012)
     }
 
-    func testWarningsAndSteadyCapture() {
-        let unit = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
-        var gate = StabilityGate()
-        XCTAssertFalse(gate.update(points: unit, at: 0))
-        XCTAssertFalse(gate.update(points: unit, at: 0.6))
-        XCTAssertTrue(gate.update(points: unit, at: 1))
-        XCTAssertFalse(gate.update(points: unit, at: 3))
-        XCTAssertFalse(gate.update(points: [], at: 3.2))
-        XCTAssertFalse(gate.update(points: [], at: 3.8))
-        XCTAssertFalse(gate.update(points: unit, at: 4))
-        XCTAssertTrue(gate.update(points: unit, at: 5))
+    func testQualityWarnings() {
         let white = [UInt8](repeating: 255, count: 64 * 64)
         XCTAssertEqual(QualityCheck.assess(white, width: 64, height: 64, lines: []), [.blank])
         var faded = white
@@ -165,5 +155,50 @@ final class PagefinTests: XCTestCase {
             "pages":[{"id":"38C55822-AC47-491F-AC2A-75A72E2DC544","image":"E52458FB-E3D5-4C2F-B540-4713954B6B80","lines":[]}],"ignoredGaps":[]}
             """
         XCTAssertEqual(try JSONDecoder().decode(Scan.self, from: Data(previous.utf8)).pages.count, 1)
+    }
+}
+
+extension PagefinTests {
+    func testImportedPhotoEdgeSupport() {
+        let corners = [
+            CGPoint(x: 0.2, y: 0.15), CGPoint(x: 0.8, y: 0.15), CGPoint(x: 0.8, y: 0.85), CGPoint(x: 0.2, y: 0.85),
+        ]
+        var pixels = [UInt8](repeating: 218, count: 10000)
+        func sides() -> Int { PaperEdges.supportedSides(corners, pixels: pixels, width: 100, height: 100) }
+        XCTAssertEqual(sides(), 0)
+        for y in 15..<85 {
+            for x in 20..<80 { pixels[y * 100 + x] = 235 }
+        }
+        XCTAssertEqual(sides(), 4)
+        for i in pixels.indices { pixels[i] = UInt8(130 + (i / 100) / 2 + (i % 100) / 3) }
+        XCTAssertEqual(sides(), 0)
+        XCTAssertNil(PaperEdges.detect(pixels, width: 100, height: 100))
+    }
+
+    func testDiagnosticsOptInRotationAndErasure() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = Trace(folder: folder, limit: 180)
+        log.record("private.off")
+        var snapshot = await log.snapshot()
+        XCTAssertTrue(snapshot.text.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        log.setEnabled(true)
+        for i in 1...25 { log.record("test.metrics", ["sample": i]) }
+        log.setEnabled(false)
+        log.record("ignored")
+        snapshot = await log.snapshot()
+        XCTAssertFalse(snapshot.failed)
+        XCTAssertLessThanOrEqual(snapshot.text.utf8.count, 360)
+        XCTAssertTrue(snapshot.text.contains("sample=25"))
+        XCTAssertFalse(snapshot.text.contains("sample=1\n"))
+        XCTAssertFalse(snapshot.text.contains("ignored"))
+        let next = Trace(folder: folder)
+        let restored = await next.snapshot()
+        XCTAssertEqual(restored.text, snapshot.text)
+        let cleared = await next.snapshot(clear: true)
+        XCTAssertFalse(cleared.failed)
+        XCTAssertTrue(cleared.text.isEmpty)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 }

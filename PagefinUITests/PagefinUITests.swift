@@ -2,29 +2,18 @@ import XCTest
 
 final class PagefinUITests: XCTestCase {
     @MainActor
-    func testGuidedCaptureAndCleanup() {
+    func testScannerHandoffAndCleanup() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-ResetUITests"]
         app.launch()
         app.buttons["quickScan"].tap()
-        app.buttons["Camera sample"].tap()
-        let shutter = app.buttons["Capture page"]
-        XCTAssertTrue(shutter.waitForExistence(timeout: 10))
-        XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 20))
-        for number in 1...2 {
-            shutter.tap()
-            let keep = app.buttons["Keep page"]
-            let total = app.staticTexts["\(number) captured"]
-            let end = Date().addingTimeInterval(45)
-            while !total.exists && !keep.exists && Date() < end { Thread.sleep(forTimeInterval: 0.25) }
-            if keep.exists { keep.tap() }
-            XCTAssertTrue(total.waitForExistence(timeout: 10))
-            XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 20))
-        }
-        attach("Guided capture")
-        app.buttons["cameraReview"].tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 10))
+        let finish = app.buttons["Return two pages"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Files"].exists)
+        finish.tap()
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        attach("Batch review")
         app.buttons["Edit"].tap()
         app.buttons["Clean up page"].tap()
         let book = app.buttons["Book"]
@@ -76,10 +65,10 @@ final class PagefinUITests: XCTestCase {
         XCTAssertFalse(about.frame.intersects(app.buttons["quickScan"].frame), "Scan covers About Pagefin")
         attach("Settings")
         app.buttons["quickScan"].tap()
-        let first = app.buttons["sample1"]
+        let first = app.buttons["Return one page"]
         XCTAssertTrue(first.waitForExistence(timeout: 8))
         first.tap()
-        XCTAssertTrue(app.buttons["Review"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
         app.terminate()
         app.launchArguments = ["-UITesting"]
         app.launch()
@@ -95,12 +84,10 @@ final class PagefinUITests: XCTestCase {
         let append = app.buttons["Add to last scan"]
         XCTAssertTrue(append.waitForExistence(timeout: 8))
         append.tap()
-        let second = app.buttons["sample2"]
+        let second = app.buttons["Return one page"]
         XCTAssertTrue(second.waitForExistence(timeout: 10))
         second.tap()
-        XCTAssertTrue(app.staticTexts["2 pages captured"].waitForExistence(timeout: 60))
-        app.buttons["Review"].tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["document"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons.matching(identifier: "document").count, 1)
@@ -119,11 +106,12 @@ final class PagefinUITests: XCTestCase {
     func testInsertCompareAndExport() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-ImportFixtures"]
         app.launch()
-        let quick = app.buttons["quickScan"]
+        let quick = app.buttons["import"]
         XCTAssertTrue(quick.waitForExistence(timeout: 10))
         quick.tap()
+        app.buttons["Test fixtures"].tap()
         let sample = app.buttons["sample1"]
         XCTAssertTrue(sample.waitForExistence(timeout: 10))
         sample.tap()
@@ -165,28 +153,95 @@ final class PagefinUITests: XCTestCase {
         XCTAssertFalse(app.buttons["quickScan"].exists)
         XCTAssertFalse(app.buttons["Decrease interface size"].isEnabled)
         attach("Appearance")
+        app.buttons["Choose theme"].tap()
+        let theme = app.buttons["Afterhours"]
+        XCTAssertTrue(theme.waitForExistence(timeout: 8))
+        attach("Themes")
+        theme.tap()
+        XCTAssertTrue(theme.waitForNonExistence(timeout: 8))
         increase.tap()
         XCTAssertTrue(app.staticTexts["Extra compact"].waitForExistence(timeout: 5))
         app.buttons["Reset to Ultra compact"].tap()
         XCTAssertTrue(app.staticTexts["Ultra compact"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["about"].tap()
+        XCTAssertTrue(app.navigationBars["About Pagefin"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Copy diagnostics"].exists)
+        attach("About")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["diagnostics"].tap()
+        let toggle = app.switches["logging"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        let control = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        if (toggle.value as? String) == "0" { control.tap() }
         let copy = app.buttons["Copy diagnostics"]
         XCTAssertTrue(copy.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Library"].tap()
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["diagnostics"].tap()
+        XCTAssertTrue(copy.waitForExistence(timeout: 8))
+        attach("Diagnostics")
         copy.tap()
         XCTAssertTrue(app.buttons["Diagnostics copied"].waitForExistence(timeout: 5))
-        attach("About")
+        control.tap()
+        app.buttons["Clear log"].tap()
+        app.buttons["Erase events"].tap()
+        XCTAssertTrue(app.buttons["Share diagnostics"].waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["appearance"].tap()
+        app.buttons["Choose theme"].tap()
+        app.buttons["Porcelain"].tap()
+    }
+
+    @MainActor
+    func testImportAndToolSources() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        app.buttons["Cancel scan"].tap()
+        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 8))
+        app.buttons["import"].tap()
+        XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Photos"].exists)
+        for button in ["Apple scanner", "Guided scan", "Scan pages", "Return two pages"] {
+            XCTAssertFalse(app.buttons[button].exists)
+        }
+        attach("Import")
+        app.buttons["Cancel"].tap()
+        app.tabBars.buttons["Tools"].tap()
+        for name in [
+            "Extract text", "Convert to Word", "Export images", "Handwriting", "Tables to Excel", "Compress PDF",
+        ] {
+            app.buttons["tool-" + name].tap()
+            let source = app.buttons["Choose from Files or Photos"]
+            XCTAssertTrue(source.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts["No saved scans"].waitForExistence(timeout: 8))
+            XCTAssertGreaterThan(source.frame.height, 44)
+            if name == "Extract text" {
+                attach("Tool source")
+                source.tap()
+                XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 8))
+                XCTAssertTrue(app.buttons["Photos"].exists)
+                XCTAssertFalse(app.buttons["Scan pages"].exists)
+                app.buttons["Cancel"].tap()
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+        }
     }
 
     @MainActor
     func testExcel() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-ImportFixtures"]
         app.launch()
         app.tabBars.buttons["Tools"].tap()
         app.buttons["tool-Tables to Excel"].tap()
         app.buttons["Choose from Files or Photos"].tap()
+        app.buttons["Test fixtures"].tap()
         app.buttons["Sample invoice"].tap()
         let prepare = app.buttons["Prepare Excel file"]
         XCTAssertTrue(prepare.waitForExistence(timeout: 60))
@@ -199,9 +254,10 @@ final class PagefinUITests: XCTestCase {
     func testSharePDF() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-ImportFixtures"]
         app.launch()
-        app.buttons["quickScan"].tap()
+        app.buttons["import"].tap()
+        app.buttons["Test fixtures"].tap()
         app.buttons["sample1"].tap()
         XCTAssertTrue(app.buttons["Review"].waitForExistence(timeout: 60))
         app.buttons["Review"].tap()

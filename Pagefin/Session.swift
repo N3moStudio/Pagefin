@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class Session: Identifiable {
-    enum Route { case camera, choose, review }
-    enum Panel: String, Identifiable {
+    enum Route { case camera, choose, processing, review }
+    enum Panel: String, Identifiable, CaseIterable {
         case text, export, compare, tables, handwriting, cleanup
         var id: String { rawValue }
     }
@@ -14,8 +14,12 @@ final class Session: Identifiable {
     let archive: Archive
     let processor: Processor
     var document: Scan
-    var route: Route
-    var panel: Panel?
+    var route: Route {
+        didSet { Trace.log("session.route", ["camera": route == .camera ? 1 : 0, "review": route == .review ? 1 : 0]) }
+    }
+    var panel: Panel? {
+        didSet { Trace.log("session.panel", ["index": panel.flatMap { Panel.allCases.firstIndex(of: $0) } ?? -1]) }
+    }
     var selected = 0
     var message: String?
     var progress: String?
@@ -33,7 +37,7 @@ final class Session: Identifiable {
         self.archive = archive
         self.processor = Processor(archive: archive)
         self.document = scan
-        self.route = route
+        self.route = route == .review && scan.hasUnprocessedPages ? .processing : route
         initialTool = tool
         transient = tool != nil && scan.pages.isEmpty
         selected = max(0, scan.pages.count - 1)
@@ -51,6 +55,7 @@ final class Session: Identifiable {
                 try store.save(document)
                 unsaved = false
             } catch {
+                Trace.log("draft.failed", ["code": (error as NSError).code])
                 unsaved = true
                 message = "Changes are in memory only. \(error.localizedDescription)"
             }
@@ -66,6 +71,8 @@ final class Session: Identifiable {
     }
 
     func accept(_ page: Sheet) {
+        Trace.log(
+            "page.add", ["retake": retaking ? 1 : 0, "insert": insertion ?? -1, "warnings": page.quality?.count ?? 0])
         if retaking, current != nil {
             pending = page
             route = .review
@@ -78,6 +85,7 @@ final class Session: Identifiable {
             if scan.pages.isEmpty && UserDefaults.standard.object(forKey: "suggestName") as? Bool == false {
                 scan.title = "Scan · " + Date().formatted(date: .abbreviated, time: .shortened)
             }
+            if scan.pages.isEmpty && scan.title.isEmpty && page.awaitingOCR == true { scan.awaitingTitle = true }
             scan.insert(page, at: at)
         }
         selected = at
@@ -87,6 +95,7 @@ final class Session: Identifiable {
     func useRetake() {
         guard let pending, current != nil else { return }
         let index = selected
+        Trace.log("page.retake")
         let previous = current
         commit { _ = $0.replace(at: index, with: pending) }
         undo = previous
@@ -95,12 +104,14 @@ final class Session: Identifiable {
 
     func undoRetake() {
         guard let undo, let index = document.pages.firstIndex(where: { $0.id == undo.id }) else { return }
+        Trace.log("page.undoRetake")
         commit { _ = $0.replace(at: index, with: undo) }
         selected = index
         self.undo = nil
     }
 
     func move(from id: UUID, to target: UUID) {
+        Trace.log("page.reorder", ["pages": document.pages.count])
         let selection = current?.id
         commit { $0.move(id, to: target) }
         selected = document.pages.firstIndex { $0.id == selection } ?? 0
@@ -128,6 +139,7 @@ final class Session: Identifiable {
     }
 
     func review() {
+        Trace.log("session.review", ["pages": document.pages.count])
         insertion = nil
         retaking = false
         route = .review
@@ -139,19 +151,77 @@ final class Session: Identifiable {
         Task {
             defer { progress = nil }
             do { try await action() } catch {
-                if !document.pages.isEmpty { review() }
+                Trace.log("session.failed", ["code": (error as NSError).code])
+                if !document.pages.isEmpty { review() } else { route = .choose }
                 message = error.localizedDescription
             }
         }
     }
 
+    func receiveScan(count: Int, page: @escaping @MainActor (Int) -> UIImage) {
+        guard route == .camera, progress == nil else { return }
+        let total = retaking ? min(1, count) : count
+        Trace.log("scanner.finished", ["returned": count, "staging": total])
+        route = .processing
+        work { [self] in
+            guard total > 0 else { throw ScannerError.unreadable }
+            do {
+                for index in 0..<total {
+                    progress = "Saving page \(index + 1) of \(total)…"
+                    let staged = try await processor.stage(page(index))
+                    if retaking {
+                        progress = "Reading replacement page…"
+                        accept(try await processor.read(staged))
+                        return
+                    }
+                    accept(staged)
+                }
+            } catch {
+                if document.hasUnprocessedPages { await recognizePending() }
+                throw error
+            }
+            await recognizePending()
+            review()
+        }
+    }
+
+    func resumeIfNeeded() {
+        guard route == .processing, progress == nil, document.hasUnprocessedPages else { return }
+        Trace.log("ocr.resume")
+        work { [self] in
+            await recognizePending()
+            review()
+        }
+    }
+
+    private func recognizePending() async {
+        let indices = document.pages.indices.filter { document.pages[$0].awaitingOCR == true }
+        let started = Trace.now
+        Trace.log("ocr.batch.start", ["pages": indices.count])
+        for (offset, index) in indices.enumerated() {
+            progress = "Reading text · Page \(offset + 1) of \(indices.count)"
+            var result = document.pages[index]
+            do {
+                result = try await processor.read(result)
+            } catch {
+                Trace.log("ocr.read.failed", ["page": index, "code": (error as NSError).code])
+                result.recognition = .failed
+                result.awaitingOCR = nil
+            }
+            commit { $0.finishReading(result, at: index) }
+        }
+        Trace.log("ocr.batch.end", ["ms": Trace.ms(started), "pages": indices.count])
+    }
+
     func importFiles(_ urls: [URL]) {
         work { [self] in
+            Trace.log("import.files", ["count": urls.count])
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 if url.pathExtension.lowercased() == "pdf" {
                     let count = try await processor.pdfCount(url)
+                    Trace.log("import.pdf", ["pages": count])
                     for i in 0..<(retaking ? 1 : count) {
                         progress = "Reading page \(i+1) of \(count)…"
                         accept(try await processor.pdfPage(url, index: i))
@@ -167,6 +237,7 @@ final class Session: Identifiable {
 
     func importPhotos(_ items: [PhotosPickerItem]) {
         work { [self] in
+            Trace.log("import.photos", ["count": items.count])
             for (i, item) in items.enumerated() {
                 progress = "Reading image \(i+1) of \(items.count)…"
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }

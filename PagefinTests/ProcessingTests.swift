@@ -93,6 +93,34 @@ final class ProcessingTests: XCTestCase {
         XCTAssertTrue(ink.text.contains("2604"))
     }
 
+    func testScannerBatchRecoveryKeepsOrderAndOriginalPages() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let processor = Processor(archive: archive)
+        var draft = Scan()
+        draft.awaitingTitle = true
+        for number in 1...2 {
+            let page = try await processor.stage(Processor.fixtureImage(number))
+            XCTAssertTrue(page.lines.isEmpty)
+            XCTAssertNil(page.recognition)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: archive.image(page.image, thumbnail: true).path))
+            draft.insert(page, at: draft.pages.count)
+        }
+        let ids = draft.pages.map(\.image)
+        XCTAssertTrue(draft.hasUnprocessedPages)
+        draft.finishReading(try await processor.read(draft.pages[0]), at: 0)
+        XCTAssertTrue(draft.title.contains("Marina"))
+        try archive.save([draft])
+        var resumed = try XCTUnwrap(archive.load().first)
+        XCTAssertEqual(resumed.pages.map { $0.awaitingOCR == true }, [false, true])
+        resumed.finishReading(try await processor.read(resumed.pages[1]), at: 1)
+        XCTAssertFalse(resumed.hasUnprocessedPages)
+        XCTAssertEqual(resumed.pages.map(\.image), ids)
+        XCTAssertEqual(resumed.pages.compactMap { $0.printedPage?.number }, [1, 2])
+        XCTAssertTrue(resumed.pages.allSatisfy { $0.text.contains("2604") })
+    }
+
     func testConvertedCopies() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

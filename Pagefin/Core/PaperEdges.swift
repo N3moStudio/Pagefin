@@ -82,3 +82,42 @@ enum PaperEdges {
         return Line(slope: slope, intercept: intercept)
     }
 }
+
+extension PaperEdges {
+    /// Count sides with a consistent brightness step across most of their length.
+    /// A rectangle alone can be a shadow or an internal table on a document.
+    static func supportedSides(_ points: [CGPoint], pixels: [UInt8], width: Int, height: Int) -> Int {
+        guard points.count == 4, width >= 32, height >= 32, width * height == pixels.count else { return 0 }
+        let w = CGFloat(width)
+        let h = CGFloat(height)
+        let corners = points.map { CGPoint(x: $0.x * w, y: $0.y * h) }
+        var supported = 0
+        for i in 0..<4 {
+            let a = corners[i]
+            let b = corners[(i + 1) % 4]
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let length = hypot(dx, dy)
+            guard length > 1 else { continue }
+            let offset = max(2, min(w, h) * 0.013) / length
+            var brighter = 0
+            var darker = 0
+            for step in 2...18 {
+                let t = CGFloat(step) / 20
+                let x = a.x + t * dx
+                let y = a.y + t * dy
+                func light(_ distance: CGFloat) -> Int? {
+                    let u = x - distance * offset * dy
+                    let v = y + distance * offset * dx
+                    guard u >= 0, v >= 0, u < w, v < h else { return nil }
+                    return Int(pixels[Int(v) * width + Int(u)])
+                }
+                guard let inside = light(1), let outside = light(-1) else { continue }
+                if inside - outside >= 9 { brighter += 1 }
+                if outside - inside >= 9 { darker += 1 }
+            }
+            if max(brighter, darker) >= 10 { supported += 1 }
+        }
+        return supported
+    }
+}

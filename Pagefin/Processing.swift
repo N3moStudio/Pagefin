@@ -47,38 +47,81 @@ actor Processor {
         }
     }
 
+    // VisionKit already cropped and corrected these pages. Save its results
+    // first, then recognize one page at a time without re-encoding or re-cropping.
+    func stage(_ image: UIImage) throws -> Sheet {
+        try autoreleasepool {
+            guard let bytes = image.jpegData(compressionQuality: 0.97) else { throw ScannerError.unreadable }
+            var page = Sheet(lines: [])
+            page.awaitingOCR = true
+            try write(bytes, for: page)
+            Trace.log("scanner.staged", ["bytes": bytes.count])
+            return page
+        }
+    }
+
+    func read(_ staged: Sheet) throws -> Sheet {
+        try autoreleasepool {
+            let bytes = try Data(contentsOf: archive.image(staged.image), options: .mappedIfSafe)
+            guard let cg = try Self.decoded(bytes).cgImage else { throw ScannerError.unreadable }
+            return analyze(staged, cg: cg, bytes: bytes)
+        }
+    }
+
+    private func write(_ bytes: Data, for page: Sheet) throws {
+        try bytes.write(to: archive.image(page.image), options: [.atomic, .completeFileProtection])
+        let thumbnail = try Self.decoded(bytes, maxEdge: 220)
+        try thumbnail.jpegData(compressionQuality: 0.8)?.write(
+            to: archive.image(page.image, thumbnail: true), options: .atomic)
+    }
+
     func save(_ image: UIImage, embedded: [TextLine] = []) throws -> Sheet {
         guard let cg = image.cgImage, let bytes = image.jpegData(compressionQuality: 0.96) else {
             throw ScannerError.unreadable
         }
-        var page = Sheet(lines: embedded)
+        let page = analyze(Sheet(lines: embedded), cg: cg, bytes: bytes)
+        try write(bytes, for: page)
+        return page
+    }
+
+    private func analyze(_ source: Sheet, cg: CGImage, bytes: Data) -> Sheet {
+        let start = Trace.now
+        var page = source
+        let embedded = source.lines
+        page.awaitingOCR = nil
         page.signature = SHA256.hash(data: bytes).description
         if embedded.isEmpty {
             do {
                 page.lines = try Self.recognize(cg, handwriting: false)
                 page.recognition = page.lines.isEmpty ? .empty : .automatic
             } catch {
+                Trace.log("ocr.failed", ["code": (error as NSError).code])
                 page.recognition = .failed
             }
         } else {
             page.recognition = .embedded
         }
         if embedded.isEmpty { page.quality = Self.inspect(cg, lines: page.lines) }
-        try bytes.write(to: archive.image(page.image), options: [.atomic, .completeFileProtection])
-        let thumbnail = try Self.decoded(bytes, maxEdge: 220)
-        try thumbnail.jpegData(compressionQuality: 0.8)?.write(
-            to: archive.image(page.image, thumbnail: true), options: .atomic)
+        Trace.log(
+            "page.processed",
+            [
+                "ms": Trace.ms(start), "width": cg.width, "height": cg.height, "bytes": bytes.count,
+                "embedded": embedded.count, "lines": page.lines.count, "warnings": page.quality?.count ?? 0,
+                "blur": page.quality?.contains(.blur) == true ? 1 : 0,
+                "glare": page.quality?.contains(.glare) == true ? 1 : 0,
+                "shadow": page.quality?.contains(.shadow) == true ? 1 : 0,
+            ])
         return page
     }
 
     #if targetEnvironment(simulator) && DEBUG
-    func fixture(_ number: Int) throws -> Sheet { try save(fixtureImage(number)) }
+    func fixture(_ number: Int) throws -> Sheet { try save(Self.fixtureImage(number)) }
 
     func cameraSample(_ number: Int) throws -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let paper = fixtureImage(number)
+        let paper = Self.fixtureImage(number)
         return UIGraphicsImageRenderer(size: CGSize(width: 1440, height: 1920), format: format).image { context in
             UIColor(white: 0.24, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1440, height: 1920))
@@ -88,7 +131,7 @@ actor Processor {
         }
     }
 
-    private func fixtureImage(_ number: Int) -> UIImage {
+    nonisolated static func fixtureImage(_ number: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true

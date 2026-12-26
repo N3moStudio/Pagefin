@@ -64,6 +64,7 @@ struct PDFWriter: Sendable {
             }
             if let failure { throw failure }
             let count = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            Trace.log("pdf.candidate", ["bytes": count, "edge": edge, "quality": Int(quality * 100)])
             guard count > 0 else { throw ScannerError.unreadable }
             if let limit, count > limit { continue }
             return Output(files: [url], bytes: count)
@@ -82,6 +83,17 @@ enum Format: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 
     func export(pages: [Sheet], archive: Archive, name: String, quality: Double, limit: Int?) throws -> Output {
+        let started = Trace.now
+        var outputBytes = 0
+        defer {
+            Trace.log(
+                "export.end",
+                [
+                    "format": Format.allCases.firstIndex(of: self) ?? -1, "pages": pages.count,
+                    "ms": Trace.ms(started), "bytes": outputBytes, "limit": limit ?? -1,
+                    "success": outputBytes > 0 ? 1 : 0,
+                ])
+        }
         let root = URL.temporaryDirectory.appendingPathComponent("PagefinExports", isDirectory: true)
         let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -94,6 +106,7 @@ enum Format: String, CaseIterable, Identifiable, Sendable {
             let result = try PDFWriter(archive: archive).render(
                 pages: pages, into: base.appendingPathExtension("pdf"), quality: quality, limit: limit)
             success = true
+            outputBytes = result.bytes
             return result
         case .word, .txt:
             let text = pages.map(\.text)
@@ -126,6 +139,7 @@ enum Format: String, CaseIterable, Identifiable, Sendable {
             count + (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         }
         success = true
+        outputBytes = total
         return Output(files: files, bytes: total)
     }
 

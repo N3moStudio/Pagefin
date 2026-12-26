@@ -15,6 +15,8 @@ struct Sheet: Codable, Identifiable, Equatable, Sendable {
     var lines: [TextLine]
     var correction: String?
     // Optional additions keep catalogs from earlier builds readable.
+    // Nil for older catalogs and completed pages. Only scanner handoffs use this flag.
+    var awaitingOCR: Bool?
     var recognition: Recognition?
     var quality: [QualityIssue]?
     var original: UUID?
@@ -36,6 +38,17 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
     var draft = true
     var pages: [Sheet] = []
     var ignoredGaps: Set<String> = []
+
+    var awaitingTitle: Bool?
+    var hasUnprocessedPages: Bool { pages.contains { $0.awaitingOCR == true } }
+
+    mutating func finishReading(_ page: Sheet, at index: Int) {
+        _ = replace(at: index, with: page)
+        if index == 0 && awaitingTitle == true {
+            title = Self.suggestTitle(from: page.text, fallback: modified)
+            awaitingTitle = nil
+        }
+    }
 
     var categoryOverride: Category?
     var category: Category {

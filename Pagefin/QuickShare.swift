@@ -14,6 +14,7 @@ final class QuickShare {
 
     func start(_ scan: Scan, in archive: Archive, saveOnly: Bool = false) {
         guard !preparing && copy == nil else { return }
+        Trace.log("share.start", ["saveToFiles": saveOnly ? 1 : 0, "pages": scan.pages.count])
         preparing = true
         Task {
             defer { preparing = false }
@@ -23,8 +24,12 @@ final class QuickShare {
                         pages: scan.pages, archive: archive, name: scan.filename, quality: 0.9, limit: nil)
                 }.value
                 guard let url = output.files.first else { throw ScannerError.unreadable }
+                Trace.log("share.ready", ["bytes": output.bytes])
                 copy = PDFCopy(url: url, saveOnly: saveOnly)
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                Trace.log("share.failed", ["code": (error as NSError).code])
+                self.error = error.localizedDescription
+            }
         }
     }
 }

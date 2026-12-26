@@ -20,6 +20,7 @@ extension Processor {
     }
 
     static func recognize(_ cg: CGImage, handwriting: Bool) throws -> [TextLine] {
+        let start = Trace.now
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.automaticallyDetectsLanguage = true
@@ -35,7 +36,7 @@ extension Processor {
             ).applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.45])
         }
         try VNImageRequestHandler(ciImage: source, options: [:]).perform([request])
-        return (request.results ?? []).compactMap { observation in
+        let lines: [TextLine] = (request.results ?? []).compactMap { observation in
             let candidates = observation.topCandidates(3)
             guard let best = candidates.first, !best.string.isEmpty else { return nil }
             let alternatives = candidates.dropFirst().filter { best.confidence - $0.confidence < 0.14 }.map(\.string)
@@ -50,9 +51,19 @@ extension Processor {
                 alternatives: alternatives.isEmpty ? nil : alternatives,
                 uncertainWords: uncertain.isEmpty ? nil : uncertain)
         }
+        let scores = lines.compactMap(\.confidence)
+        let mean = scores.reduce(0, +) / Float(max(1, scores.count))
+        Trace.log(
+            "ocr.completed",
+            [
+                "ms": Trace.ms(start), "handwriting": handwriting ? 1 : 0,
+                "lines": lines.count, "confidence": Int(mean * 100), "low": scores.filter { $0 < 0.65 }.count,
+            ])
+        return lines
     }
 
     func retry(_ page: Sheet, handwriting: Bool) throws -> Sheet {
+        Trace.log("ocr.retry", ["handwriting": handwriting ? 1 : 0])
         let data = try Data(contentsOf: archive.image(page.image))
         guard let cg = try Self.decoded(data).cgImage else { throw ScannerError.unreadable }
         var result = page
