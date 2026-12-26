@@ -1,0 +1,123 @@
+import SwiftUI
+
+struct Transcript: View {
+    @Bindable var session: Session
+    var handwriting = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var selection: TextSelection?
+    @State private var proposed: Sheet?
+    @State private var busy = false
+    @State private var message: String?
+    @FocusState private var focused: Bool
+
+    private var page: Sheet? { proposed ?? session.current }
+    private var suspects: [String] {
+        var seen = Set<String>()
+        return (page?.lines ?? []).flatMap { $0.uncertainWords ?? [] }.filter {
+            seen.insert($0).inserted && text.contains($0)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Button("Retry OCR", systemImage: "arrow.clockwise") { read(false) }
+                    Spacer()
+                    Button("Read handwriting", systemImage: "pencil") { read(true) }
+                }.buttonStyle(.glass).font(.subheadline).disabled(busy)
+                Group {
+                    if busy {
+                        ProgressView("Reading this page…")
+                    } else if let message {
+                        Text(message).foregroundStyle(.orange)
+                    } else if proposed != nil {
+                        HStack {
+                            Text("Check this reading before saving.")
+                            Spacer()
+                            Button("Undo") { reset() }
+                        }
+                    } else if page?.recognition == .failed {
+                        Text("Recognition failed. Your scan is safe. Retry or type below.")
+                    } else if text.isEmpty {
+                        Text("No text recognized. Retry or type below.")
+                    } else if page?.recognition == .embedded {
+                        Label("Text from the original PDF", systemImage: "doc.text")
+                    } else {
+                        Label("Automatic language detection", systemImage: "globe")
+                    }
+                }.font(.footnote).foregroundStyle(.secondary)
+                if !suspects.isEmpty {
+                    Text("Check these words").font(.caption.bold())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(suspects, id: \.self) { word in
+                                Button(word) {
+                                    guard let range = text.range(of: word) else { return }
+                                    focused = true
+                                    selection = TextSelection(range: range)
+                                }
+                                .padding(.horizontal, 12).frame(minHeight: 36)
+                                .background(.yellow.opacity(0.22), in: .capsule)
+                            }
+                        }
+                    }
+                }
+                TextEditor(text: $text, selection: $selection).focused($focused).accessibilityLabel("Page text")
+                    .disabled(busy)
+                HStack {
+                    Button("Copy text") { UIPasteboard.general.string = text }.disabled(text.isEmpty)
+                    if session.document.pages.count > 1 {
+                        Button("Copy all pages") {
+                            let pages = session.document.pages.enumerated().map {
+                                $0.offset == session.selected ? text : $0.element.text
+                            }
+                            UIPasteboard.general.string = pages.joined(separator: "\n\n")
+                        }
+                    }
+                    Spacer()
+                    ShareLink(item: text).disabled(text.isEmpty)
+                }.font(.subheadline)
+            }.padding().navigationTitle("Text · Page \(session.selected+1)").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            let index = session.selected
+                            if var result = page, proposed != nil || text != result.text {
+                                if text != result.text { result.correction = text }
+                                session.commit { $0.pages[index] = result }
+                            }
+                            dismiss()
+                        }.disabled(busy)
+                    }
+                }
+        }.task {
+            reset()
+            if handwriting { read(true) }
+        }
+    }
+
+    private func reset() {
+        selection = nil
+        proposed = nil
+        text = session.current?.text ?? ""
+        message = nil
+    }
+
+    private func read(_ ink: Bool) {
+        guard !busy, let page = session.current else { return }
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                let candidate = try await session.processor.retry(page, handwriting: ink)
+                proposed = candidate
+                selection = nil
+                text = candidate.text
+            } catch { message = error.localizedDescription }
+        }
+    }
+}

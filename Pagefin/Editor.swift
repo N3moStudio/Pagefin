@@ -120,6 +120,8 @@ struct Editor: View {
             switch panel {
             case .compare: RetakeComparison(session: session)
             case .text: Transcript(session: session)
+            case .handwriting: Transcript(session: session, handwriting: true)
+            case .tables: TableReview(session: session)
             case .export: ExportView(session: session)
             }
         }
@@ -200,6 +202,14 @@ struct Editor: View {
                         }.accessibilityIdentifier("sample\(number)")
                     }
                 }.controlSize(.regular).buttonStyle(.bordered)
+                if session.initialTool == .tables {
+                    Button("Sample invoice") {
+                        session.work {
+                            session.accept(try await session.processor.fixture(0))
+                            session.review()
+                        }
+                    }.buttonStyle(.glass)
+                }
                 Text("Simulator samples · Marina Studio").font(.caption).foregroundStyle(.secondary)
                 #endif
                 if !document.pages.isEmpty && !session.retaking {
@@ -241,6 +251,19 @@ struct Editor: View {
                 }
             }.font(.subheadline).frame(minHeight: 44)
             PageStrip(session: session)
+            if let page = session.current, let quality = page.quality, !quality.isEmpty {
+                HStack {
+                    Label(quality.map(\.rawValue).joined(separator: " · "), systemImage: "exclamationmark.triangle")
+                    Spacer()
+                    Button("Keep") {
+                        let index = session.selected
+                        session.commit { $0.pages[index].quality = [] }
+                    }
+                }.font(.footnote.bold()).padding(12).background(.orange.opacity(0.17), in: .rect(cornerRadius: 16))
+            }
+            if session.current?.recognition == .failed {
+                Button("Text recognition failed · Retry") { session.panel = .text }.font(.footnote.bold())
+            }
             if detectGaps, let issue = document.pageIssue {
                 SequenceWarning(session: session, issue: issue)
             }
@@ -383,45 +406,5 @@ struct RetakeComparison: View {
                 }.buttonStyle(.glassProminent)
             }
         }.padding()
-    }
-}
-
-struct Transcript: View {
-    @Bindable var session: Session
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    var body: some View {
-        NavigationStack {
-            VStack {
-                if session.current?.text.isEmpty == true {
-                    Text("No text recognized on this page. You can type it below.").font(.footnote).foregroundStyle(
-                        .secondary)
-                }
-                TextEditor(text: $text).accessibilityLabel("Page text").padding()
-                HStack {
-                    Button("Copy text") { UIPasteboard.general.string = text }.disabled(text.isEmpty)
-                    if session.document.pages.count > 1 {
-                        Button("Copy all pages") {
-                            let pages = session.document.pages.enumerated().map {
-                                $0.offset == session.selected ? text : $0.element.text
-                            }
-                            UIPasteboard.general.string = pages.joined(separator: "\n\n")
-                        }
-                    }
-                    Spacer()
-                    ShareLink(item: text).disabled(text.isEmpty)
-                }.padding()
-            }.navigationTitle("Text · Page \(session.selected+1)").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
-                            let index = session.selected
-                            if text != session.current?.text { session.commit { $0.pages[index].correction = text } }
-                            dismiss()
-                        }
-                    }
-                }
-        }.onAppear { text = session.current?.text ?? "" }
     }
 }

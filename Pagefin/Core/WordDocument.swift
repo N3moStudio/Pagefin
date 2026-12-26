@@ -42,14 +42,16 @@ enum WordDocument {
         ])
     }
 
-    // Only these three fixed, ASCII-named entries are supported. ZIP method 0 stores UTF-8 XML verbatim.
-    private static func package(_ entries: [(String, String)]) throws -> Data {
+    // Use fixed ASCII entry names for DOCX and XLSX. ZIP method 0 stores UTF-8 XML verbatim.
+    static func package(_ entries: [(String, String)]) throws -> Data {
         var data = Data()
         var directory = Data()
         for (name, content) in entries {
             let file = Data(content.utf8)
             let path = Data(name.utf8)
-            guard file.count < 128 * 1024 * 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+            guard file.count < 128 * 1024 * 1024, data.count + file.count < 256 * 1024 * 1024 else {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
             var crc = UInt32.max
             for byte in file {
                 crc ^= UInt32(byte)

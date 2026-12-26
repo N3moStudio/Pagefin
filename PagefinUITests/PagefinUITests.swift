@@ -119,6 +119,23 @@ final class PagefinUITests: XCTestCase {
     }
 
     @MainActor
+    func testExcel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Tools"].tap()
+        app.buttons["tool-Tables to Excel"].tap()
+        app.buttons["Choose from Files or Photos"].tap()
+        app.buttons["Sample invoice"].tap()
+        let prepare = app.buttons["Prepare Excel file"]
+        XCTAssertTrue(prepare.waitForExistence(timeout: 60))
+        prepare.tap()
+        XCTAssertTrue(app.buttons["Share Excel file"].waitForExistence(timeout: 12))
+        attach("Excel")
+    }
+
+    @MainActor
     func testSharePDF() {
         continueAfterFailure = false
         let app = XCUIApplication()

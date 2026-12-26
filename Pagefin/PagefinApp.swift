@@ -31,6 +31,8 @@ enum Tool: String, Identifiable, CaseIterable {
     case word = "Convert to Word"
     case text = "Extract text"
     case images = "Export images"
+    case tables = "Tables to Excel"
+    case handwriting = "Handwriting"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -38,6 +40,8 @@ enum Tool: String, Identifiable, CaseIterable {
         case .word: "doc.richtext"
         case .text: "text.alignleft"
         case .images: "photo.on.rectangle"
+        case .tables: "tablecells"
+        case .handwriting: "pencil.and.scribble"
         }
     }
     var detail: String {
@@ -46,6 +50,8 @@ enum Tool: String, Identifiable, CaseIterable {
         case .word: "Editable DOCX"
         case .text: "Read and copy"
         case .images: "JPEG or PNG"
+        case .tables: "Review and save XLSX"
+        case .handwriting: "Read handwritten notes"
         }
     }
 }

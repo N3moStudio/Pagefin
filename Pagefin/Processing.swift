@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import PDFKit
 import UIKit
@@ -33,31 +34,36 @@ actor Processor {
 
     func pdfPage(_ url: URL, index: Int) throws -> Sheet {
         try autoreleasepool {
-            guard let page = PDFDocument(url: url)?.page(at: index) else { throw ScannerError.unreadable }
+            guard let pdf = PDFDocument(url: url), let page = pdf.page(at: index) else { throw ScannerError.unreadable }
+            defer { withExtendedLifetime(pdf) {} }
             let size = page.bounds(for: .cropBox).size
             let edge = max(size.width, size.height)
             guard edge > 0, size.width > 0, size.height > 0 else { throw ScannerError.unreadable }
             let scale = 2400 / edge
             let raster = page.thumbnail(
                 of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
-            return try save(Self.decoded(raster.jpegData(compressionQuality: 0.98) ?? Data()))
+            return try save(
+                Self.decoded(raster.jpegData(compressionQuality: 0.98) ?? Data()), embedded: Self.embeddedLines(page))
         }
     }
 
-    private func save(_ image: UIImage) throws -> Sheet {
+    func save(_ image: UIImage, embedded: [TextLine] = []) throws -> Sheet {
         guard let cg = image.cgImage, let bytes = image.jpegData(compressionQuality: 0.96) else {
             throw ScannerError.unreadable
         }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        // Failed recognition must never discard a photo.
-        try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
-        let lines = (request.results ?? []).compactMap { observation -> TextLine? in
-            guard let value = observation.topCandidates(1).first?.string else { return nil }
-            return TextLine(value: value, box: observation.boundingBox)
+        var page = Sheet(lines: embedded)
+        page.signature = SHA256.hash(data: bytes).description
+        if embedded.isEmpty {
+            do {
+                page.lines = try Self.recognize(cg, handwriting: false)
+                page.recognition = page.lines.isEmpty ? .empty : .automatic
+            } catch {
+                page.recognition = .failed
+            }
+        } else {
+            page.recognition = .embedded
         }
-        let page = Sheet(lines: lines)
+        if embedded.isEmpty { page.quality = Self.inspect(cg, lines: page.lines) }
         try bytes.write(to: archive.image(page.image), options: [.atomic, .completeFileProtection])
         let thumbnail = try Self.decoded(bytes, maxEdge: 220)
         try thumbnail.jpegData(compressionQuality: 0.8)?.write(
@@ -79,6 +85,30 @@ actor Processor {
                     at: CGPoint(x: 94, y: y), withAttributes: [.font: font, .foregroundColor: UIColor.black])
             }
             printLine("Marina Studio", 90, 74, true)
+            if number == 0 {
+                printLine("Invoice 2604", 225, 56, true)
+                let rows = [
+                    ["Item", "Qty", "Price"], ["Tripod", "12", "$240"], ["Camera", "5", "$300"],
+                    ["Backdrop", "3", "$75"],
+                ]
+                let canvas = ctx.cgContext
+                canvas.setStrokeColor(UIColor.darkGray.cgColor)
+                canvas.setLineWidth(3)
+                for (r, row) in rows.enumerated() {
+                    for (c, value) in row.enumerated() {
+                        let x = 90 + c * 340
+                        let y = 415 + r * 158
+                        canvas.stroke(CGRect(x: x, y: y, width: 340, height: 158))
+                        (value as NSString).draw(
+                            at: CGPoint(x: x + 26, y: y + 48),
+                            withAttributes: [
+                                .font: UIFont.systemFont(ofSize: 49, weight: r == 0 ? .bold : .regular),
+                                .foregroundColor: UIColor.black,
+                            ])
+                    }
+                }
+                return
+            }
             printLine("Studio agreement", 260, 60, true)
             printLine("Date 2026-06-18", 402, 42)
             printLine("Booking reference MS-2604", 510, 48)

@@ -34,11 +34,27 @@ final class ProcessingTests: XCTestCase {
         let importedCount = try await processor.pdfCount(url)
         XCTAssertEqual(importedCount, 3)
         let imported = try await processor.pdfPage(url, index: 1)
+        XCTAssertEqual(imported.recognition, .embedded)
+        XCTAssertTrue(imported.text.contains("2604"))
         XCTAssertEqual(imported.printedPage?.number, 2)
         let impossible = root.appendingPathComponent("too-small.pdf")
         XCTAssertThrowsError(try writer.render(pages: [first], into: impossible, quality: 0.8, limit: 16))
         XCTAssertFalse(FileManager.default.fileExists(atPath: impossible.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: storage.image(first.image).path))
+    }
+
+    func testTableAndInkPass() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let processor = Processor(archive: try Archive(folder: root))
+        let page = try await processor.fixture(0)
+        let tables = try await processor.detectTables(page)
+        let table = try XCTUnwrap(tables.first)
+        XCTAssertTrue(table.rows.flatMap { $0 }.joined().contains("Camera"))
+        XCTAssertGreaterThanOrEqual(table.rows.count, 3)
+        let ink = try await processor.retry(page, handwriting: true)
+        XCTAssertEqual(ink.recognition, .handwriting)
+        XCTAssertTrue(ink.text.contains("2604"))
     }
 
     func testConvertedCopies() async throws {

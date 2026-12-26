@@ -51,6 +51,48 @@ final class PagefinTests: XCTestCase {
         XCTAssertEqual(restored.pages.first?.text, "Fixed")
     }
 
+    func testWarningsAndSteadyCapture() {
+        let unit = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        var gate = StabilityGate()
+        XCTAssertFalse(gate.update(points: unit, at: 0))
+        XCTAssertFalse(gate.update(points: unit, at: 0.6))
+        XCTAssertTrue(gate.update(points: unit, at: 1))
+        XCTAssertFalse(gate.update(points: unit, at: 3))
+        XCTAssertFalse(gate.update(points: [], at: 3.2))
+        XCTAssertFalse(gate.update(points: [], at: 3.8))
+        XCTAssertFalse(gate.update(points: unit, at: 4))
+        XCTAssertTrue(gate.update(points: unit, at: 5))
+        let white = [UInt8](repeating: 255, count: 64 * 64)
+        XCTAssertTrue(QualityCheck.assess(white, width: 64, height: 64, lines: []).isEmpty)
+        var dark = white
+        for i in 0..<64 * 32 { dark[i] = 90 }
+        let clipped = TextLine(value: "Cut off", box: CGRect(x: 0.001, y: 0.1, width: 0.4, height: 0.08))
+        let issues = QualityCheck.assess(dark, width: 64, height: 64, lines: [clipped])
+        XCTAssertTrue(issues.contains(.shadow))
+        XCTAssertTrue(issues.contains(.clipped))
+        var glare = [UInt8](repeating: 182, count: 4096)
+        for y in 16..<24 { for x in 16..<24 { glare[64 * y + x] = 255 } }
+        XCTAssertTrue(QualityCheck.assess(glare, width: 64, height: 64, lines: []).contains(.glare))
+        let blur = (0..<4096).map { UInt8(abs($0 % 32 - 16) * 12) }
+        XCTAssertTrue(QualityCheck.assess(blur, width: 64, height: 64, lines: []).contains(.blur))
+    }
+
+    func testTablesAndXLSX() throws {
+        let lines = ["Item", "Cost", "Camera", "$50"].enumerated().map { i, value in
+            TextLine(
+                value: value, box: CGRect(x: i % 2 == 0 ? 0.1 : 0.6, y: i < 2 ? 0.7 : 0.5, width: 0.2, height: 0.05))
+        }
+        let table = try XCTUnwrap(TableData.aligned(lines.reversed()))
+        XCTAssertEqual(table.rows, [["Item", "Cost"], ["Camera", "$50"]])
+        XCTAssertEqual(Workbook.column(26), "AA")
+        XCTAssertEqual(Workbook.column(16383), "XFD")
+        let file = try Workbook.make(tables: [table, TableData(rows: [["=1+1", "x&y"]])])
+        for text in ["xl/worksheets/sheet2.xml", "=1+1", "x&amp;y", "inlineStr"] {
+            XCTAssertNotNil(file.range(of: Data(text.utf8)))
+        }
+        XCTAssertNil(file.range(of: Data("<f>".utf8)))
+    }
+
     func testTitleSafetyAndNoIncidentalGaps() throws {
         XCTAssertTrue(Scan.suggestTitle(from: "", fallback: Date()).hasPrefix("Scan · "))
         XCTAssertEqual(Scan(title: "../Memo:ABC").filename, "-Memo-ABC")

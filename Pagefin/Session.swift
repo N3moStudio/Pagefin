@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class Session: Identifiable {
     enum Route { case camera, choose, review }
     enum Panel: String, Identifiable {
-        case text, export, compare
+        case text, export, compare, tables, handwriting
         var id: String { rawValue }
     }
     let id = UUID()
@@ -110,6 +110,10 @@ final class Session: Identifiable {
     func showToolIfNeeded() {
         guard let initialTool, route == .review, panel == nil else { return }
         switch initialTool {
+        case .tables, .handwriting:
+            self.initialTool = nil
+            panel = initialTool == .tables ? .tables : .handwriting
+            return
         case .compress: format = .pdf
         case .word: format = .word
         case .text: format = .txt
