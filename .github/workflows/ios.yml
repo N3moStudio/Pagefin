@@ -14,11 +14,13 @@ on:
     paths:
       - 'Pagefin*/**'
       - 'scripts/test-ios.sh'
+      - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
   pull_request:
     paths:
       - 'Pagefin*/**'
       - 'scripts/test-ios.sh'
+      - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
 
 permissions:
@@ -51,9 +53,21 @@ jobs:
       - name: Compile the unsigned iPhone release
         run: |
           xcodebuild build -project Pagefin.xcodeproj -scheme Pagefin -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/PagefinDevice" \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
       - name: Test Pagefin on an iPhone simulator
         run: bash scripts/test-ios.sh
+      - name: Package and validate the unsigned iPhone IPA
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: bash scripts/package-ipa.sh "$RUNNER_TEMP/PagefinDevice/Build/Products/Release-iphoneos/Pagefin.app"
+      - name: Save verified iPhone package
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pagefin-unsigned-ipa
+          path: build/ipa/
+          if-no-files-found: error
+          retention-days: 14
       - name: Save test results and screenshots
         if: always()
         uses: actions/upload-artifact@v7
