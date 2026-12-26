@@ -4,6 +4,8 @@
 
 The walkthrough uses fictional documents and a simulated camera. Download and open the self-contained HTML file in a browser. Its glass, dialogs and device frame approximate the intent. In production, let iOS draw its controls and system prompts.
 
+The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. The native camera uses VisionKit. Pagefin’s own thumbnail strip is available after the system camera returns and during simulator sample capture.
+
 ## Follow the studio’s iPhone patterns
 
 | Existing work | Pagefin decision |
@@ -59,17 +61,17 @@ The illustrated camera is a proposed custom viewfinder. Check the system scanner
 3. **Themes.** Start with Porcelain. Offer Glacier, Afterhours, Porcelain, Ion, Ember, Bloom, Blueprint, Titanium and Sand. Adapt the grid to one column when needed. Keep the page image, text recognition, crop and Home Screen icon unchanged.
 4. **Surfaces.** Start with Liquid Glass and offer Solid. Prefer native tab bars, menus, sliders and sheets. Apply glass only to additional controls that need it. Group nearby custom glass controls in `GlassEffectContainer`. Use opaque app surfaces for Solid or Reduce Transparency. Respect system choices for OS-owned elements. [Apple materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Custom glass controls](https://developer.apple.com/documentation/SwiftUI/Applying-Liquid-Glass-to-custom-views)
 5. **Text & spacing.** Show a live value above a native [stepped slider](https://developer.apple.com/documentation/swiftui/slider/init%28value%3Ain%3Astep%3Aoneditingchanged%3A%29), with an A button on each side. Disable only the unavailable step. Preserve 44 pt tap targets and system accessibility text sizes. Place the size block last, below Display and just above the bottom bar. Keep the minimum at the left end. The Reset button returns to Ultra compact without shifting the track or the A buttons.
-6. **Persistence.** Store the theme, material, display and interface size separately under Pagefin keys. Check whether a size value exists before reading its integer. Zero is a valid saved choice. Default missing and invalid entries to −2. Changing display preferences must not recreate a draft, camera session or navigation stack.
+6. **Persistence.** Store the theme, material, display and interface size separately under Pagefin keys. Check whether a size value exists before reading its integer. Zero is a valid saved choice. Default missing and invalid entries to zero. Changing display preferences must not recreate a draft, camera session or navigation stack.
 
 | Stored size | Label | Behavior |
 | --- | --- | --- |
-| −2 | Ultra compact | First launch, reset and invalid preferences. Disable decrease and hide Reset. |
-| −1 | Extra compact | Step up from the default. |
-| 0 | Compact | Keep this choice after relaunch. |
-| 1 | Small | Use normal layout with smaller text. |
-| 2 | Medium | Intermediate density between Small and Large. |
-| 3 | Large | Increase type and spacing. |
-| 4 | Largest | Disable increase. Allow wrapping. |
+| 0 | Ultra compact | First launch, reset and invalid preferences. Disable decrease and hide Reset. |
+| 1 | Extra compact | Step up from the default. |
+| 2 | Compact | Keep this choice after relaunch. |
+| 3 | Small | Use normal layout with smaller text. |
+| 4 | Medium | Intermediate density between Small and Large. |
+| 5 | Large | Increase type and spacing. |
+| 6 | Largest | Disable increase. Allow wrapping. |
 
 The scanning controls use the same interaction language. A quality slider shows an estimate while dragging, cancels obsolete estimates and displays the finished byte count after rendering. Use brightness and contrast sliders in Edit. Keep app density independent of export quality.
 

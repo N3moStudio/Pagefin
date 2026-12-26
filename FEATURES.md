@@ -11,16 +11,16 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## Capture
 
-- [ ] **C01 · First · One-tap scan** — Open the camera from the scan icon above the right end of the bar on Library, Tools and Settings. Ask for permission on first use. Skip login, upsells and setup tours. Cancel an empty capture to return to the starting tab.
+- [ ] **C01 · First · One-tap scan** — Open the camera from the scan icon above the right end of the bar on Library, Tools and Settings. Ask for permission on first use. Hold Scan to append to the most recent document. Cancel an empty capture to return to the starting tab.
 - [ ] **C02 · First · Multipage capture** — Keep the camera open after each shot. Update the count and numbered strip, allow Undo and let the user choose when to review.
 - [ ] **C03 · First · Automatic and manual shutter** — Detect edges, wait for a stable page or let the user capture immediately. Confirm both paths on hardware.
 - [ ] **C04 · First · Correct perspective** — Straighten a tilted page and let the user move all four corners before accepting it.
-- [ ] **C05 · First · Replace one page** — Flag a potentially blurry page, offer Retake or Keep and preserve every other page and its edits.
+- [ ] **C05 · First · Replace one page** — Flag a potentially blurry page, compare a retake with the original at the same zoom and offer Undo. Preserve every other page and its edits.
 - [ ] **C06 · Launch · Camera fallback** — With access denied or camera unavailable, offer Settings, Photos and Files without losing a draft.
 - [ ] **C07 · Launch · Low light** — Provide flash control and a readable low-light hint. Avoid washing out thermal receipts.
 - [ ] **C08 · Launch · Quality check** — Flag likely glare, cut-off text, low contrast and blank pages. Allow every warning to be dismissed.
 - [ ] **C09 · Launch · Duplicate warning** — Compare adjacent captures. Ask before removing either copy.
-- [ ] **C10 · Next · Long batch** — Scan a 50-page packet with a running count, pause, resume and missing-page review.
+- [ ] **C10 · Next · Long batch** — Scan a 50-page packet with a running count, pause and resume. For a gap in printed page numbers offer Insert here or Ignore.
 - [ ] **C11 · Next · Hands-free capture** — Capture after a page turn, announce success with a haptic or sound and suppress repeated shots of the same sheet.
 - [ ] **C12 · Explore · Guided framing** — Give spoken left, right and distance hints with an optional level and overhead stand mode.
 

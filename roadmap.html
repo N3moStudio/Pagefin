@@ -34,7 +34,7 @@ label:has(:checked) b{text-decoration:line-through;color:var(--muted)}input[type
 <progress aria-label="All features completed" value="0" max="145"></progress></div>
 <div id="empty" hidden>No matches. Try a shorter search or clear the filters.</div>
 <section data-group="0"><h2>Capture</h2><div class="items"><label data-stage="First"><input type="checkbox" id="C01" >
-        <span><b>One-tap scan</b><span class="detail">Open the camera from the scan icon above the right end of the bar on Library, Tools and Settings. Ask for permission on first use. Skip login, upsells and setup tours. Cancel an empty capture to return to the starting tab.</span></span>
+        <span><b>One-tap scan</b><span class="detail">Open the camera from the scan icon above the right end of the bar on Library, Tools and Settings. Ask for permission on first use. Hold Scan to append to the most recent document. Cancel an empty capture to return to the starting tab.</span></span>
         <small><strong>First</strong> C01</small></label><label data-stage="First"><input type="checkbox" id="C02" >
         <span><b>Multipage capture</b><span class="detail">Keep the camera open after each shot. Update the count and numbered strip, allow Undo and let the user choose when to review.</span></span>
         <small><strong>First</strong> C02</small></label><label data-stage="First"><input type="checkbox" id="C03" >
@@ -42,7 +42,7 @@ label:has(:checked) b{text-decoration:line-through;color:var(--muted)}input[type
         <small><strong>First</strong> C03</small></label><label data-stage="First"><input type="checkbox" id="C04" >
         <span><b>Correct perspective</b><span class="detail">Straighten a tilted page and let the user move all four corners before accepting it.</span></span>
         <small><strong>First</strong> C04</small></label><label data-stage="First"><input type="checkbox" id="C05" >
-        <span><b>Replace one page</b><span class="detail">Flag a potentially blurry page, offer Retake or Keep and preserve every other page and its edits.</span></span>
+        <span><b>Replace one page</b><span class="detail">Flag a potentially blurry page, compare a retake with the original at the same zoom and offer Undo. Preserve every other page and its edits.</span></span>
         <small><strong>First</strong> C05</small></label><label data-stage="Launch"><input type="checkbox" id="C06" >
         <span><b>Camera fallback</b><span class="detail">With access denied or camera unavailable, offer Settings, Photos and Files without losing a draft.</span></span>
         <small><strong>Launch</strong> C06</small></label><label data-stage="Launch"><input type="checkbox" id="C07" >
@@ -52,7 +52,7 @@ label:has(:checked) b{text-decoration:line-through;color:var(--muted)}input[type
         <small><strong>Launch</strong> C08</small></label><label data-stage="Launch"><input type="checkbox" id="C09" >
         <span><b>Duplicate warning</b><span class="detail">Compare adjacent captures. Ask before removing either copy.</span></span>
         <small><strong>Launch</strong> C09</small></label><label data-stage="Next"><input type="checkbox" id="C10" >
-        <span><b>Long batch</b><span class="detail">Scan a 50-page packet with a running count, pause, resume and missing-page review.</span></span>
+        <span><b>Long batch</b><span class="detail">Scan a 50-page packet with a running count, pause and resume. For a gap in printed page numbers offer Insert here or Ignore.</span></span>
         <small><strong>Next</strong> C10</small></label><label data-stage="Next"><input type="checkbox" id="C11" >
         <span><b>Hands-free capture</b><span class="detail">Capture after a page turn, announce success with a haptic or sound and suppress repeated shots of the same sheet.</span></span>
         <small><strong>Next</strong> C11</small></label><label data-stage="Explore"><input type="checkbox" id="C12" >

@@ -8,7 +8,7 @@ Pagefin succeeds when the customer can do all three things offline, knows if pag
 
 | Confirmed | Proposed for the first build |
 | --- | --- |
-| Pagefin, private N3moStudio repository, iPhone only | SwiftUI, Swift 6, minimum iOS 26 for native Liquid Glass throughout |
+| Pagefin, private N3moStudio repository, iPhone only | Native SwiftUI, Xcode 26, Swift 5 language mode and iOS 26 for Liquid Glass |
 | Crease only, Elsepin’s Appearance card, sizes and themes | Porcelain as the starting theme, follow system light and dark by default |
 | Liquid Glass navigation, sliders and Apple confirmation prompts. The scan icon floats above the lower-right end of the bar on all three main tabs. | Import sits beside the Library title. Keep build details in the About Pagefin row in Settings. |
 | Text recognition, conversion and broad sharing | On-device recognition starting with printed English, editable DOCX, TXT, PDF, Files and the iOS share sheet |
@@ -16,7 +16,7 @@ Pagefin succeeds when the customer can do all three things offline, knows if pag
 
 The working name is chosen. App Store availability, commercial name clearance, pricing, distribution and final deployment target remain open. If earlier iOS support matters, measure the extra testing and add standard system controls where glass is unavailable.
 
-## What to build first
+## First build and acceptance checks
 
 | Order | Work | Demonstration required |
 | --- | --- | --- |
@@ -26,18 +26,18 @@ The working name is chosen. App Store availability, commercial name clearance, p
 | 4. Build the iPhone shell | Connect the library, text editor, search, settings and export sheet. Follow the [interaction specification](INTERFACE.md). | Change a theme, size and surface. Cancel a discard prompt. Return to the same document with changes intact. |
 | 5. Share a finished copy | Write a typed temporary file. Offer Files, compatible share destinations and Copy Text. | Open the received attachment. Verify name, pages, type, size, search and selection. Cancellation leaves the draft usable. |
 
-The first milestone is row 1. All five rows together cover the **First** checklist. **Launch** adds daily editing, real import and sharing edge cases, accessibility, organization and privacy tests. Specialist modes and ongoing service costs wait for evidence from actual use. See the [full backlog](../FEATURES.md).
+The [automated suite](TESTING.md) exercises parts of all five rows. The remaining on-device checks still count toward **First**. **Launch** adds daily editing, real import and sharing edge cases, accessibility, organization and privacy tests. Specialist modes and ongoing service costs wait for evidence from actual use. See the [full backlog](../FEATURES.md).
 
-## Everyday improvements to try
+## Everyday improvements
 
-These are suggestions for usability testing. The first build priorities above stay the same.
+The native build includes these workflows. Accepted pages autosave as drafts, and the first recognized heading and date provide an editable filename suggestion. Use these cases for testing.
 
 | When this happens | Try this behavior |
 | --- | --- |
-| A page was left on the desk after saving | Hold Scan and choose **Add to last scan**. Confirm the destination in the camera, then append the page without exporting a second document. Offer the same action from the document menu. |
+| A page was left on the desk after saving | Hold Scan and choose **Add to last scan**. Append a page to the existing library record and save it under the same title. Offer the same action from the document menu. |
 | A long packet jumps from printed page 3 to page 5 | Flag the possible gap in Review. Offer **Insert here** and **Ignore**. Only suggest a gap when numbering is consistent. Never reorder automatically. |
-| An upload form has a 2 MB limit | Choose **Under 2 MB** and check a magnified sample of the smallest text. Show the measured file size. Offer a split if the text would become illegible. |
-| A second shot might be worse than the first | Compare both versions at the same zoom and keep either. Undo restores the earlier page, crop and transcript. |
+| An upload form has a 2 MB limit | Choose **2 MB**, prepare the copy and pinch to zoom in **Inspect PDF**. Show the measured size and offer a smaller page range if the file cannot fit. |
+| A second shot might be worse than the first | Compare both versions at the same zoom and keep either. Undo restores the earlier page image and transcript during the same editing session. |
 
 ## What each export means
 
@@ -59,7 +59,7 @@ These are suggestions for usability testing. The first build priorities above st
 2. **Page processing.** Import images in order. Normalize orientation before [Core Image perspective correction](https://developer.apple.com/documentation/coreimage/ciperspectivecorrection). Store edits as parameters over a stable source. Inspect a lower-resolution version for blur and clipping. Keep a manual override. Avoid applying perspective correction twice.
 3. **Recognition.** Run [Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images) locally on the final oriented image. Store normalized bounds, confidence, page revision, recognized strings and user corrections. Reprocess changed pages only. A retake invalidates old OCR. Offer a comparison if a reprocess would erase a correction.
 4. **PDF.** Inspect existing text page by page. Keep born-digital originals intact and preserve existing text where possible. Test [PDFKit’s saved OCR option](https://developer.apple.com/documentation/pdfkit/pdfdocumentwriteoption/savetextfromocroption) and independently inspect output. A viewer may recognize a bitmap on demand, which can hide export bugs. If alignment or corrected text requires explicit positioning, draw one text layer using the final page transform and Core Graphics. Never combine the two OCR strategies on a single page. [Apple’s PDFKit session](https://developer.apple.com/videos/play/wwdc2022/10089/)
-5. **Word.** Use a maintained ZIP implementation and escaped WordprocessingML to create an Office Open XML package with document relationships, paragraphs, runs and page breaks. Confirm recipients can edit it in Word. Treat converted files as new copies. [Microsoft’s document structure reference](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document)
+5. **Word.** The first build writes three fixed, uncompressed ZIP entries with escaped WordprocessingML to create an Office Open XML package with document relationships, paragraphs, runs and page breaks. Confirm recipients can edit it in Word. Treat converted files as new copies. [Microsoft’s document structure reference](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document)
 6. **Data.** Keep page files in Application Support and metadata in a local store. A document owns an ordered list of page IDs, title, timestamps, tags and draft state. A page links a source, transforms, thumbnail, quality flags and OCR revision. An export records a snapshot of page IDs, output choices and revision. Write atomically, separate regenerable caches and test file protection and backup behavior.
 7. **Sharing.** Use [ShareLink](https://developer.apple.com/documentation/swiftui/sharelink/) or [UIActivityViewController](https://developer.apple.com/documentation/uikit/uiactivityviewcontroller) with a real file URL and type. Keep the file accessible for the handoff, then purge temporary copies after completion or a bounded recovery period. Support cancellation throughout. [Share extension handling](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/ExtensionScenarios.html)
 8. **Performance.** Process a bounded number of pages at a time off the main actor. Persist each finished page and discard full-size buffers as soon as possible. Reject stale background results based on revision. Keep UIKit, navigation state, alerts and progress on the main actor. Measure on the oldest supported device before setting speed or memory targets.

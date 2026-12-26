@@ -4,11 +4,42 @@
 
 <p align="center">An iPhone PDF scanner by N3moStudio</p>
 
-**Planning stage.** Pagefin will turn paper, photos and existing PDFs into documents you can search, edit and share. The first release should work without an account or a connection.
+**Native developer build · iPhone · iOS 26+**
+
+Pagefin scans paper with VisionKit, recognizes text on the device with Vision, and stores documents in a local library. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, plain text, JPEG or PNG.
+
+[![Pagefin iPhone tests](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml/badge.svg)](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml)
 
 [**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
 
-## Try the design
+![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
+
+## Run the iPhone app
+
+Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose your team in Signing & Capabilities. The project has no external packages or signing credentials.
+
+- In **Simulator**, tap Scan and choose the generated Marina Studio pages in Debug. Choose 1 and 3, then Review. Tap **Insert here** and choose 2. These pages run through the same recognition code as imports.
+- On **iPhone**, tap the scan icon on any main tab to open Apple’s document camera. Save the batch in the camera to bring it into Pagefin. The app saves each processed page as a draft. Pages still inside the system camera have not yet reached Pagefin.
+- Hold **Scan** and choose **Add to last scan**. Hold a library row for **Add pages** or choose **Import** for a new document. Open a scan and choose **Edit → Document tools**, or start in Tools with a one-off copy from Files or Photos.
+- In **Review**, drag a thumbnail onto another to reorder. Tap Retake, choose the source, compare the images at the same zoom and keep either. Use **Undo retake** before leaving the editor. Change a suggested title in **Edit → Rename**. Closing a draft keeps it under **Continue scanning**. Save moves it into Recent.
+- In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word and plain text use edited text. PDF search uses machine recognition of the page image.
+- In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Open About Pagefin to copy a diagnostic summary without including a scan, its name or its transcript.
+
+![A missing page, retake comparison and PDF output in the native app](design/native/review.png)
+
+[See Appearance and About](design/native/preferences.png) · [See Word export](design/native/word.png)
+
+## Test automation
+
+[GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) runs the shared scheme on a macOS runner when app, project or test files change on main or in a pull request. You can also run it manually. Run `bash scripts/test-ios.sh` on a Mac for the same checks. Set `SIMULATOR_ID` to select a specific installed device. Results include the Xcode log, test bundle and screenshots from synthetic scans. The UI tests use a separate library. See [test coverage and device checks](docs/TESTING.md).
+
+## First-build limits
+
+- Imported PDFs become scanned image copies with fresh OCR. Original files are untouched. Forms, signatures, links and vector layout are not retained in the copy. DOCX output is editable text with page breaks.
+- Missing-page detection is a suggestion for one skipped number between explicit page markers like “Page 1 of 3” and “Page 3 of 3”. It never inserts or reorders a page on its own.
+- Test focus, perspective, glare, camera permissions, interruptions and sharing with installed apps on an actual iPhone. This is development software. Keep original documents backed up. Deleting a scan is permanent after confirmation.
+
+## Explore the earlier web prototype
 
 [Download the iPhone walkthrough](design/preview.html) or [the interactive roadmap](roadmap.html) and open either HTML file in a browser. Both work as standalone files. In GitHub use **Download raw file**. The walkthrough simulates scanning, recognition, compression, conversion and sharing. The file picker uses the names, types and sizes of selected files locally. Nothing is uploaded.
 
@@ -22,7 +53,7 @@
 
 ![The Pagefin Settings card, Appearance controls and Ion theme](design/appearance.png)
 
-## Use a document you already have
+### Prototype document tools
 
 - **From Library**, open a saved scan and tap the grid icon. The tool uses that document, including the page order and any text corrections.
 - **From Tools**, choose Compress PDF, Convert to Word, Extract text or Export images. Search saved scans or choose a PDF or image from Files or multiple images from Photos. You can use a tool without adding the file to Library.
@@ -30,7 +61,7 @@
 
 ![Using Compress PDF with a saved scan, a file or photos and adjusting image quality](design/tools.png)
 
-## What should feel easy
+### Design scenario
 
 Imagine submitting a two-page rental agreement from a desk at the end of an appointment.
 
@@ -46,9 +77,9 @@ Imagine submitting a two-page rental agreement from a desk at the end of an appo
 
 - **iPhone only.** Native SwiftUI with Liquid Glass for controls. Keep the page surface opaque, sharp and color accurate.
 - **Crease is the app icon.** [Editable vector](design/icons/Crease.svg) · [1024 × 1024 PNG](design/icons/Crease.png). Keep the white and slate paper folds on graphite. Let iOS mask the square corners.
-- **Privacy by default.** Plan for local document storage and text recognition. Any later cloud service requires a deliberate choice.
+- **Privacy by default.** Keep document storage and text recognition local. Any later cloud service requires a deliberate choice.
 
-This repository holds product and design work. There is no installable build yet.
+The web walkthrough illustrates additional planned interactions, including blur warnings and a custom live camera strip.
 
 ## Track the work
 
@@ -60,4 +91,4 @@ The interactive roadmap filters by area, stage and progress. Checkmarks stay in 
 
 With Node, Playwright and its Chromium and WebKit browsers installed, run `node scripts/test_preview.cjs`. The test loads the standalone HTML locally. It checks Scan on all three tabs, a three-page retake, text edits, compression estimates and the exact fields in a diagnostic report. The clipboard is simulated during this test.
 
-Native testing starts when Pagefin has an Xcode project. Use an iPhone Simulator for navigation and imported sample pages, then check camera focus, glare and capture timing on a real iPhone.
+The web tests run separately from the Xcode test suite.
