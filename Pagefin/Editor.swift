@@ -70,7 +70,7 @@ struct Editor: View {
                 }
             }
         }
-        .accessibilityHidden(guided || camera)
+        .accessibilityHidden(guided || camera || session.panel != nil)
         .modifier(QuickSharePresenter(share: quick))
         .disabled(session.progress != nil)
         .overlay {
@@ -291,7 +291,7 @@ struct Editor: View {
                     session.panel = .text
                 } label: {
                     Label("Text", systemImage: "text.alignleft")
-                }
+                }.accessibilityIdentifier("reviewText")
                 Spacer()
                 Menu {
                     Button("Clean up page", systemImage: "crop") { session.panel = .cleanup }

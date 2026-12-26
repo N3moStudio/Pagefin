@@ -12,6 +12,7 @@ struct CleanupView: View {
     @State private var mode = Mode.crop
     @State private var input: UIImage?
     @State private var preview: UIImage?
+    @State private var previewEdits: PageEdits?
     @State private var edits = PageEdits()
     @State private var stroke = [CGPoint]()
     @State private var busy = false
@@ -46,7 +47,8 @@ struct CleanupView: View {
                             } else {
                                 save(false)
                             }
-                        }.disabled(!edits.valid || edits == PageEdits() || input == nil)
+                        }.disabled(
+                            !edits.valid || edits == PageEdits() || input == nil || (rendered && previewEdits != edits))
                     }
                 }
         }.disabled(busy).interactiveDismissDisabled(busy)
@@ -62,6 +64,8 @@ struct CleanupView: View {
                     let result = try await session.processor.preview(page, edits: edits)
                     try Task.checkCancellation()
                     preview = result
+                    previewEdits = edits
+                    message = nil
                 } catch is CancellationError {} catch { message = error.localizedDescription }
             }
             .confirmationDialog("Read the edited page again?", isPresented: $confirm, titleVisibility: .visible) {
@@ -126,7 +130,7 @@ struct CleanupView: View {
     }
 
     @ViewBuilder private var canvas: some View {
-        if let image = rendered ? preview : input {
+        if let image = rendered ? (preview ?? input) : input {
             GeometryReader { proxy in
                 let scale = min(proxy.size.width / image.size.width, proxy.size.height / image.size.height)
                 let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)

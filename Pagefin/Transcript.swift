@@ -24,7 +24,8 @@ struct Transcript: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Button("Retry OCR", systemImage: "arrow.clockwise") { read(false) }
+                    Button("Retry OCR", systemImage: "arrow.clockwise") { read(false) }.accessibilityIdentifier(
+                        "retryOCR")
                     Spacer()
                     Button("Read handwriting", systemImage: "pencil") { read(true) }
                 }.buttonStyle(.glass).font(.subheadline).disabled(busy)
@@ -37,7 +38,7 @@ struct Transcript: View {
                         HStack {
                             Text("Check this reading before saving.")
                             Spacer()
-                            Button("Undo") { reset() }
+                            Button("Undo") { reset() }.accessibilityIdentifier("undoOCR")
                         }
                     } else if page?.recognition == .failed {
                         Text("Recognition failed. Your scan is safe. Retry or type below.")

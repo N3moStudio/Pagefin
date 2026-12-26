@@ -33,19 +33,26 @@ final class PagefinUITests: XCTestCase {
         book.tap()
         app.sliders["Page curve"].adjust(toNormalizedSliderPosition: 0.58)
         let apply = app.buttons["Apply"]
-        XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 25))
         attach("Book")
         apply.tap()
-        XCTAssertTrue(app.buttons["Text"].waitForExistence(timeout: 45))
-        app.buttons["Text"].tap()
-        let retry = app.buttons["Retry OCR"]
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 45))
+        let reviewText = app.buttons["reviewText"]
+        XCTAssertTrue(reviewText.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        reviewText.tap()
+        let retry = app.buttons["retryOCR"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
         retry.tap()
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["undoOCR"].waitForExistence(timeout: 40))
         attach("Read text")
         app.buttons["Done"].tap()
-        app.buttons["Save"].tap()
-        app.buttons["document"].firstMatch.press(forDuration: 1)
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 10))
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        save.tap()
+        let document = app.buttons["document"].firstMatch
+        XCTAssertTrue(document.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        document.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Share PDF"].waitForExistence(timeout: 8))
         attach("Quick actions")
     }
