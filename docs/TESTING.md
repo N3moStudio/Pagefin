@@ -4,6 +4,10 @@ Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app an
 
 ## Simulator builds
 
+[Build 4](https://github.com/N3moStudio/Pagefin/actions/runs/52000253638) passed 19 unit and processing tests and 11 UI tests on iPhone 17 Simulator with iOS 26.2 and Xcode 26.3. The dark appearance rerun also passed. The source checks cover the positions, labels and available actions on all six tool screens. The picker tests open the system interfaces. Separate tests exercise image export from a saved two-page scan and a generated PDF. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52001696011) published the verified device package from commit `ec34c80`.
+
+[Tool explanations and input buttons](../design/native/tools.png) · [PDF to images](../design/native/images.png)
+
 [Build 3](https://github.com/N3moStudio/Pagefin/actions/runs/51910840987) passed 17 unit and processing tests plus nine UI tests on iPhone 17 Simulator, iOS 26.2, Xcode 26.3. The system contrast test also passed a second time under dark appearance. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/51913908219) verified the unsigned iPhone package for commit `e848fb6`. Apple’s live camera, its initial crop and shutter behavior still need hardware verification.
 
 [Import, tool sources and diagnostics](../design/native/import.png) · [Settings and themes](../design/native/preferences.png) · [Review and cleanup](../design/native/cleanup.png)
@@ -29,12 +33,16 @@ The [manual compatibility workflow](../.github/workflows/compatibility.yml) buil
 | Test | Evidence |
 | --- | --- |
 | [Core](../PagefinTests/PagefinTests.swift) | Page IDs, duplicate, order and gap checks, ambiguous dates, quality thresholds, edge support, magnifier clearance, log rotation and erasure, archive migration, undo, safe file names and workbook cells |
-| [Page processing](../PagefinTests/ProcessingTests.swift) | Saved OCR batch recovery, Vision on synthetic pages, tilted-page detection, cropping, erasing, bow adjustment, restoring pictures and corrections, high-contrast OCR on printed text, invoice tables, PDF text reuse, byte limits and export data |
-| [UI](../PagefinUITests/PagefinUITests.swift) | Scan on three tabs, simulated scanner completion, Files and Photos menu, all six tool sources, crop drag, opt-in diagnostics, multipage Review, cleanup, OCR retry, draft recovery, append, missing-page insertion, retake comparison, undo, PDF, Word, Excel, system share sheet, Appearance and About |
+| [Page processing](../PagefinTests/ProcessingTests.swift) | Per-page JPEG and PNG output from a two-page PDF, saved OCR batch recovery, Vision on synthetic pages, tilted-page detection, cropping, erasing, bow adjustment, restoring pictures and corrections, high-contrast OCR on printed text, invoice tables, PDF text reuse, byte limits and export data |
+| [UI](../PagefinUITests/PagefinUITests.swift) | Scan on three tabs, simulated scanner completion, anchored Library import, all six tool descriptions and source layouts, system file and photo pickers, export to images, crop drag, opt-in diagnostics, multipage Review, cleanup, OCR retry, draft recovery, append, missing-page insertion, retake comparison, undo, PDF, Word, Excel, system share sheet, Appearance and About |
 
 Run **Product → Test** in Xcode, or use the [simulator script](../scripts/test-ios.sh). The [Actions workflow](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) also accepts manual runs. Select a host from the macOS 15 and 26 pools. The workflow selects an installed Xcode 26 and the script selects an available iPhone simulator. No provisioning profile or distribution certificate is required for that run. Open the run’s **Pagefin-simulator** artifact for its screenshots, log and Xcode test report. Artifacts expire after five days.
 
 VisionKit’s document camera requires an iPhone. In simulator Debug UI tests, the scanner screen supplies ordered generated page images to the same finish handler as VisionKit. Other fixtures use printed numbers 1, 2 and 3, a ruled invoice and a tilted page on a gray surface. The camera, its detection outline, exposure and shutter timing remain hardware checks. The test launch arguments isolate UI test scans in a dedicated directory. The reset argument clears that test directory in a debug build.
+
+## Tool screens
+
+Verify the source buttons on an empty Library and with at least one saved scan. Try Afterhours in light appearance and Ultra compact. On a second pass use larger text. Buttons should stay with the explanation of the tool and leave the bottom navigation unobstructed. Selecting Files or Photos should immediately open the corresponding system picker. With PDF to images and Compress PDF, verify only PDF files can be selected. Use a real page of handwritten notes to assess legibility. The generated OCR test fixture is printed text and provides no handwriting accuracy estimate.
 
 ## Diagnostic events
 

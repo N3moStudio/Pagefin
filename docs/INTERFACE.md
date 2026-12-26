@@ -25,7 +25,9 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 Use [the same Scan position](../design/scan-options.png) on Library, Tools and Settings. Returning from an empty capture restores the tab where it started. The button stays hidden on deeper screens, including Appearance and About Pagefin.
 
-**Tools** includes Compress PDF, Convert to Word, Extract text, Export images, Tables to Excel and Handwriting. After choosing a tool, pick a PDF or image from Files, one or more images from Photos, or a saved scan from the searchable Library. Let people finish a one-off task without adding the original to Library. Keep **Import** in Library for people who want to save the source. Hide unavailable tools in production.
+**Tools** gives each action a brief outcome on the grid and a practical example on its source screen. Compress PDF and PDF to images use a saved scan or a single PDF from Files. Convert to Word, Extract text, Tables to Excel and Handwriting also accept photos and image files. The buttons are inline and open the system pickers directly. Hide search when there are no saved scans. Files selected in Tools stay temporary until the user saves them from Review.
+
+**PDF to images** shows a JPEG and PNG selector, a page range, the number of pictures and a short explanation of the chosen format. A normal Export from Review keeps the complete format list.
 
 **From an open document**, tap the grid icon labeled “Document tools”. Show the title and page count above the tools and skip source selection. Use the current page order and corrected text. Back returns to the open document. Always work on a copy.
 
@@ -40,7 +42,7 @@ Use a SwiftUI `TabView` and let the system move the selected pill. Give the came
 ## One-handed multipage scanning
 
 1. **Scan** opens Apple’s document camera directly. Apple manages the live page highlight, Auto and Manual, shutter and initial cropping. Cancel returns to the starting tab or the open document.
-2. **Import** opens a native menu with Files and Photos. Tool screens offer the same choices above the library in a separate rounded row.
+2. **Import** opens a menu anchored to the Library button. Each tool displays its own source buttons above the library, clear of the tab bar.
 3. **Finish scanning** in the system camera. Pagefin stores the pages and thumbnails, reads text one page at a time, saves progress and opens Review. Reopening an interrupted draft resumes the pending pages.
 4. **Review** shows quality warnings. Drag a thumbnail to another location to move its image, text and warnings together. Add and Retake let you select a source within the current document.
 5. **Edit → Clean up page → Crop** shows a 2.75× loupe, offset from the touch, with a crosshair on the actual corner. The original Pagefin can restore is the image received from Apple or imported from a file.

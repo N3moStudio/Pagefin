@@ -31,13 +31,32 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Tap the theme at the bottom right of the preview to switch palettes. Find build information in About Pagefin.
 - To report a problem, go to **Settings → Diagnostics**. Enable **Detailed logging**, reproduce the issue, then turn logging off. Copy or share the report. Pagefin keeps up to 512 KB on this iPhone until you clear it. Logs omit page images, recognized text, file names and paths. Nothing is sent automatically.
 
+## Choosing a tool
+
+[Tools and inputs](design/native/tools.png) · [Export pages as images](design/native/images.png)
+
+Every tool can start with a scan in Library. The buttons above your saved scans open the iPhone file or photo picker. Pagefin works on a temporary copy when you choose a file this way. To keep it in Library, tap Save from Review.
+
+| Tool | When to use it | Other sources |
+| --- | --- | --- |
+| Compress PDF | Make a copy that fits an email or upload limit. Check the measured size before sharing. | PDF from Files |
+| Convert to Word | Edit the words in a scan as paragraphs in a DOCX file. Page layout can change. | Files or Photos |
+| Extract text | Copy printed text into a message or look up a reference number. | Files or Photos |
+| PDF to images | Send a single page as a picture or export a range as separately numbered JPEG or PNG files. | PDF from Files |
+| Tables to Excel | Check the rows of a price list or invoice, then save the table as an XLSX file. | Files or Photos |
+| Handwriting | Try to turn a handwritten note into editable text. Check the result before saving it. | Files or Photos |
+
+**Handwriting** sharpens the page, boosts contrast and reruns the same on-device text recognizer with a lower threshold for small characters. Undo returns to the previous reading. Cursive, names and numbers can be unreliable.
+
+**JPEG** reuses the stored scan image and is usually smaller. **PNG** is useful when another app requires PNG. It avoids additional lossy encoding and cannot restore detail lost when the scan was created. To convert a photo, import it in Library and use Export from Review.
+
 ![A missing page, retake comparison and PDF output in the native app](design/native/review.png)
 
 [Batch review and cleanup](design/native/cleanup.png) · [OCR, Excel and Word](design/native/recognition.png) · [Sharing](design/native/sharing.png) · [Settings and themes](design/native/preferences.png) · [Import and diagnostics](design/native/import.png)
 
 ## Test automation
 
-[Build 3 passed 26 tests on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/51910840987), followed by a second contrast check in dark mode. The [unsigned iPhone package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.3) needs signing before installation. Live camera checks require a physical iPhone.
+[Build 4 passed 30 tests on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/52000253638), followed by a second contrast check in dark mode. The [unsigned iPhone package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.4) needs signing before installation. Live camera checks require a physical iPhone.
 
 [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) runs the shared scheme on a macOS runner when app, project or test files change on main or in a pull request. You can also run it manually. Run `bash scripts/test-ios.sh` on a Mac for the same checks. Set `SIMULATOR_ID` to select a specific installed device. Results include the Xcode log, test bundle and screenshots from synthetic scans. The UI tests use a separate library. See [test coverage and device checks](docs/TESTING.md).
 
