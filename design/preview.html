@@ -43,13 +43,29 @@ textarea{width:100%;resize:vertical;background:var(--paper);color:var(--ink);bor
 #phone .warn{gap:6px}
 #phone .call{white-space:nowrap}
 @media(max-width:380px){.v{min-width:0}.appearance{padding-inline:14px}.head b{font-size:1em}.warn b{font-size:.9em}.row small{max-width:48%;text-align:right}.grid .call{white-space:normal!important}}
-/* The scan action shares the safe area with tabs, never the tab hit target. */
+/* The scan action floats above the full-width tab bar. */
 #phone{--bottom:max(20px,env(safe-area-inset-bottom));--edge:17px;--dock:68px}
 @media(max-width:790px){#phone{--bottom:max(12px,env(safe-area-inset-bottom))}}
 @media(max-width:365px){#phone{--edge:10px;--dock:62px}}
 nav{bottom:var(--bottom);height:var(--dock);inset-inline:var(--edge)}
-nav.withScan{right:calc(var(--edge) + var(--dock) + 11px)}
-#phone .quick{position:absolute;bottom:var(--bottom);right:var(--edge);height:var(--dock);width:var(--dock);padding:0;flex-direction:column;gap:3px;font-size:11px;border-radius:50%;border:1px solid #ffffff36;box-shadow:0 5px 15px #1c2c3a2b,inset 0 1px 2px #ffffff78}
+/* Keep navigation geometry identical for both visibility options. */
+#phone .quick{position:absolute;bottom:calc(var(--bottom) + var(--dock) + 14px);right:calc(var(--edge) + 2px);height:55px;min-width:112px;padding:0 21px;gap:8px;font-size:16px;border:1px solid #ffffff36;box-shadow:0 6px 17px #12213330,inset 0 1px 2px #ffffff78}
+main.hasQuick{padding-bottom:calc(var(--bottom) + var(--dock) + 88px)}
+aside .switcher{margin:12px 0 24px}
+aside .switcher button{font-size:13px}
+aside .switcher small{display:block;margin:0 0 7px}
+.rail.sortable{position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior-x:contain}
+.rail.sortable [data-index]{touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.rail.sorting [data-index]{cursor:grabbing}
+.rail .lifted{opacity:0}
+.dropSlot{position:absolute;width:49px;height:65px;border-radius:6px;background:color-mix(in srgb,var(--accent) 14%,transparent);border:2px dashed var(--accent);pointer-events:none}
+.thumb.floatingPage{z-index:6;width:49px;position:absolute;inset:0 auto auto 0;pointer-events:none;box-shadow:0 7px 15px #1620305c,0 0 0 2px white;text-align:left}
+.moveLabel{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:5px 8px;color:white;background:#1a2229ef;font-weight:600;border-radius:16px;font-size:11px;white-space:nowrap}
+#moveStatus{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#phone .previewOptions{margin-top:22px}
+@media(min-width:791px){.previewOptions{display:none}}
+@media(prefers-reduced-motion:no-preference){.rail.sorting .thumb{transition:transform .16s ease-out}}
+
 .import{min-height:44px;border-radius:26px;padding:0 15px;gap:6px;font-weight:600}
 main.prefs{display:flex;flex-direction:column;padding-bottom:calc(var(--dock) + var(--bottom) + 20px)}
 .prefs>*{flex:none}.prefs .sizeBlock{margin-top:auto}.sizeBlock h4{margin-top:16px}
@@ -153,7 +169,7 @@ main.captureScreen,main.reviewScreen{overflow:hidden;padding:0}
  .prefs .sizeBlock{box-shadow:0 -7px 8px var(--bg)}
 }
 </style>
-<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, file sizes and sharing are simulated. Apple’s native controls will render on iPhone.</small></aside>
+<aside><img class="mark" alt=""><h1>Pagefin</h1><strong>iPhone design study</strong><p>Tap Scan at the bottom right. Capture as many sample pages as you like, then tap Review.</p><div class="switcher"><small>Show Scan above the tab bar</small><section id="options"></section></div><div id="links"></div><p id="guide"></p><small>Interactive mockup with sample pages. Camera, text recognition, file sizes and sharing are simulated. Apple’s native controls will render on iPhone.</small></aside><span id="moveStatus" role="status"></span>
 <div id="phone" aria-label="iPhone prototype"></div>
 <script>
 const palettes={"Glacier":[["#255BA4","#FFFFFF","#3D6594","#F2F6FB","#FFFFFF","#17283B","#53667D"],["#B5D9FF","#10243D","#ACCCF0","#111923","#1B2633","#EFF5FC","#A7BACF"]],"Afterhours":[["#7142A9","#FFFFFF","#67528F","#F4F1FA","#FFFFFF","#252037","#665879"],["#D1B4FF","#271440","#BFB0E4","#12101B","#211D2F","#F4EFFF","#B8ACCB"]],"Porcelain":[["#323B3F","#FFFFFF","#526777","#F6F5F2","#FFFFFF","#202221","#60635D"],["#DBE4E9","#20272A","#B7C7D1","#171715","#242421","#F3F3EB","#B9BCB0"]],"Ion":[["#516700","#FFFFFF","#53603B","#F4F7EC","#FFFFFF","#202719","#58634C"],["#D7FF4F","#182000","#BECD98","#10170D","#20291C","#F4F8E9","#B8C4A6"]],"Ember":[["#A74416","#FFFFFF","#79523E","#FCF4EE","#FFFFFF","#302019","#735A4D"],["#FF9C68","#321B0E","#DDB49D","#21150F","#33231B","#FFF2E9","#D1B8AA"]],"Bloom":[["#902755","#FFF9FB","#75475E","#F6EEEB","#FFFAF7","#30212B","#6C5261"],["#ECA8CC","#35152A","#D7AFC4","#21191E","#31252C","#FFF2F8","#CDB1BF"]],"Blueprint":[["#2151C7","#FFFFFF","#415C8C","#EDF2FF","#FFFFFF","#132747","#526582"],["#A8C4FF","#10275C","#B2C4E6","#111B30","#202F4A","#F0F5FF","#B6C5DF"]],"Titanium":[["#475465","#FFFFFF","#536174","#F1F3F6","#FFFFFF","#222830","#5D6877"],["#D4DCE8","#202731","#BBC8DA","#15171B","#242830","#F2F5FA","#B6C0CE"]],"Sand":[["#804A29","#FFFFFF","#775334","#F3EDE1","#FFFCF6","#362B22","#705E4C"],["#EBC3A0","#382110","#D6C1A7","#1D1914","#302820","#FCF4E6","#CBBBA7"]]};
@@ -187,6 +203,12 @@ const samples=[
  ['Record the condition of each room before collecting the keys.','Entry|Checked','Kitchen|Checked','Bedroom|Checked','Send a copy to the property manager before moving in.']
 ]
 const formats=['Searchable PDF','Word (.docx)','Plain text (.txt)','Images (.jpg)']
+let showEverywhere=new URLSearchParams(location.search).get('scan')!=='library'
+const scanChoices=['Library only','All three tabs']
+function scanButtons(mobile){
+ const action=i=>'showEverywhere='+!!i+';render(true)'
+ return mobile?segment(scanChoices,+showEverywhere,action):scanChoices.map((v,i)=>btn(v,action(i),+showEverywhere===i?'active':'')).join('')
+}
 const tabs=['Library','Tools','Settings']
 function chooseTab(i){goto(i===tab?tabs[i]:lastTab[i])}
 const goto=s=>{screen=s;modal='';if(tabs.includes(s))tab=tabs.indexOf(s);render()}
@@ -226,11 +248,12 @@ function library(){
  <h3>Recent</h3><div class="table">${titles.map((t,i)=>i===0&&!saved?'':btn(t,'openFile('+i+')','doc','<div class="cover">'+(i?sheet(i):paper(archived.pages[0],0))+'</div><div class="v grow"><b class="docname">'+t+'</b><small>'+captions[i]+'</small><time>'+(i?'2 pages':countLabel(archived.pages.length))+'</time></div>'+g('next',16))).join('')}</div><p id="empty" hidden>No matching samples</p>`
 }
 function searchDocs(q){let count=0;document.querySelectorAll('.doc').forEach(el=>{el.style.display=(el.textContent+(archived&&el.ariaLabel===titles[0]?archived.pages.map(r=>r.text).join(' '):'')).toLowerCase().includes(q.trim().toLowerCase())?'flex':'none';count+=el.style.display==='flex'});$('#empty').hidden=!!count}
-function tools(){return '<h2>Tools</h2><p class="muted">Try a tool with the studio agreement.</p><div class="grid">'+[['scan','Scan pages','startScan()'],['text','Extract text',"demo('Text')"],['doc','Convert to Word',"demo('Export');choose(1)"],['imp','Compress PDF',"demo('Export');choose(0)"]].map(([i,n,a])=>btn(n,a,'card tools',g(i,26)+'<b>'+n+'</b>')).join('')+'</div><h3>More planned tools</h3>'+card('Merge & split PDFs · Sign · Redact · ID cards · Receipt tables','padded')}
+function tools(){return '<h2>Tools</h2><p class="muted">Try a tool with the studio agreement.</p><div class="grid">'+[['copy','Export images',"demo('Export');choose(3)"],['text','Extract text',"demo('Text')"],['doc','Convert to Word',"demo('Export');choose(1)"],['imp','Compress PDF',"demo('Export');choose(0)"]].map(([i,n,a])=>btn(n,a,'card tools',g(i,26)+'<b>'+n+'</b>')).join('')+'</div><h3>More planned tools</h3>'+card('Merge & split PDFs · Sign · Redact · ID cards · Receipt tables','padded')}
 function settings(){
  return `<h2>Settings</h2>${btn('Appearance',go('Appearance'),'card appearance','<span class="swatches"><img src="'+icon+'" alt=""></span><span class="v grow"><b style="font-size:1.36em">Appearance</b><small>'+pref.theme+' · Crease</small></span>'+g('next',17))}
  <h4>Display</h4><div class="table">${listrow('moon','Dark mode',pref.dark?'On':'Off',"setting('dark',!pref.dark)")}${listrow('theme','Interface size',sizes[pref.size],go('Appearance'))}</div>
  <h4>Documents</h4><div class="table">${listrow('text','Text recognition','On device',"demo('Text')")}${listrow('share','Export preview',formats[format], "demo('Export')")}</div>
+ <div class="previewOptions"><h4>Show Scan button</h4>${scanButtons(true)}</div>
  <h4>About</h4>${card('<div class="flex"><img alt="" width="44" style="border-radius:11px" src="'+icon+'"><div class="v"><b>Pagefin</b><small>N3moStudio · iPhone concept</small></div></div>','padded')}`
 }
 function range(label,lo,hi,val,code){return '<input aria-label="'+label+'" type="range" min="'+lo+'" max="'+hi+'" step="1" value="'+val+'" style="--pos:'+100*(val-lo)/(hi-lo)+'%" oninput="this.style.setProperty(\'--pos\',100*(this.value-this.min)/(this.max-this.min)+\'%\');'+code+'">'}
@@ -300,12 +323,125 @@ function selectPage(i){
  if(screen==='Capture'){retaking=false;goto('Review')}
  else render(true)
 }
+// Hold a captured sheet to reorder. Keep the draft unchanged until release.
+let gesture=null
+function enablePageDrag(strip){
+ strip.classList.add('sortable')
+ strip.oncontextmenu=e=>e.preventDefault()
+ strip.addEventListener('click',e=>{
+  if(e.detail && e.target.closest('[data-skip-tap]')){e.stopPropagation();e.preventDefault()}
+ },true)
+ strip.onkeydown=e=>{
+  if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+  const from=Number(e.target.dataset.index),to=from+(e.key==='ArrowRight'?1:-1)
+  if(!pages[to])return
+  e.preventDefault()
+  movePage(from,to-from)
+  const next=$('.rail [data-index="'+to+'"]')
+  next.focus({preventScroll:true})
+  next.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
+ strip.onpointerdown=e=>{
+  const tile=e.target.closest('[data-index]')
+  if(!tile||e.button!==0||!e.isPrimary||gesture)return
+  delete tile.dataset.skipTap
+  const tiles=[...strip.querySelectorAll('[data-index]')]
+  const from=Number(tile.dataset.index)
+  const rect=phone.getBoundingClientRect(), scale=rect.width/phone.offsetWidth
+  const g=gesture={tile,strip,tiles,from,to:from,id:e.pointerId,scale,rect,
+   x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,
+   scroll:strip.scrollLeft,stride:tiles[1].offsetLeft-tiles[0].offsetLeft,phase:'tap'}
+  tile.setPointerCapture(g.id)
+  g.timer=setTimeout(()=>liftPage(g),320)
+ }
+ strip.onpointermove=e=>{
+  const g=gesture
+  if(!g||e.pointerId!==g.id)return
+  g.x=e.clientX;g.y=e.clientY
+  if(g.phase==='tap'&&Math.hypot(g.x-g.startX,g.y-g.startY)>8*g.scale){
+   clearTimeout(g.timer);g.phase='scroll';g.tile.dataset.skipTap='true'
+  }
+  if(g.phase==='scroll')strip.scrollLeft=g.scroll+(g.startX-g.x)/g.scale
+ }
+ strip.onpointerup=e=>{
+  const g=gesture
+  if(!g||e.pointerId!==g.id)return
+  if(g.phase==='drag'){g.x=e.clientX;g.y=e.clientY;positionPage(g)}
+  endPageDrag(true)
+ }
+ strip.onpointercancel=strip.onlostpointercapture=e=>{
+  if(gesture?.id===e.pointerId)endPageDrag(false)
+ }
+}
+function liftPage(g){
+ if(gesture!==g)return
+ g.phase='drag';g.tile.dataset.skipTap='true'
+ const ghost=g.ghost=document.createElement('div')
+ ghost.className='thumb floatingPage'
+ ghost.setAttribute('aria-hidden','true')
+ ghost.innerHTML=g.tile.innerHTML+'<span class="moveLabel"></span>'
+ const gap=g.gap=document.createElement('div')
+ gap.className='dropSlot'
+ gap.setAttribute('aria-hidden','true')
+ g.strip.append(gap)
+ phone.append(ghost)
+ g.tile.classList.add('lifted')
+ g.strip.classList.add('sorting')
+ const tick=()=>{
+  const rect=g.strip.getBoundingClientRect()
+  const edge=40*g.scale
+  const speed=Math.max(-1,Math.min(1,Math.min(0,(g.x-rect.left-edge)/edge)+Math.max(0,(g.x-rect.right+edge)/edge)))
+  if(Math.abs(g.x-g.startX)>6*g.scale&&Math.abs(g.y-(rect.top+rect.bottom)/2)<120*g.scale)g.strip.scrollLeft+=speed*6
+  positionPage(g)
+  g.frame=requestAnimationFrame(tick)
+ }
+ tick()
+}
+function positionPage(g){
+ const bounds=g.strip.getBoundingClientRect()
+ const clamp=(x,max)=>Math.max(0,Math.min(x,max))
+ const dx=(g.x-g.startX)/g.scale+g.strip.scrollLeft-g.scroll
+ const to=clamp(g.from+Math.round(dx/g.stride),g.tiles.length-1)
+ const cancel=Math.abs(g.y-(bounds.top+bounds.bottom)/2)>120*g.scale
+ const x=10+clamp((g.x-g.rect.left)/g.scale-35,phone.clientWidth-70)
+ const y=(bounds.top-g.rect.top)/g.scale-72+Math.min(12,(g.y-g.startY)*.22/g.scale)
+ g.ghost.style.transform='translate('+x+'px,'+y+'px) rotate(-4deg) scale(1.13)'
+ if(g.to===to&&g.cancel===cancel)return
+ g.to=to;g.cancel=cancel
+ g.ghost.querySelector('.moveLabel').textContent=cancel?'Cancel':g.from===to?'Page '+(to+1):'Move to '+(to+1)
+ g.gap.style.left=g.tiles[to].offsetLeft+'px'
+ g.gap.style.top=g.tile.offsetTop+'px'
+ g.tiles.forEach((tile,i)=>{
+  const shift=i>g.from&&i<=to?-1:i<g.from&&i>=to?1:0
+  tile.style.transform='translateX('+shift*g.stride+'px)'
+ })
+}
+function endPageDrag(commit){
+ const g=gesture
+ if(!g)return
+ gesture=null;clearTimeout(g.timer)
+ if(g.phase!=='drag')return
+ cancelAnimationFrame(g.frame)
+ g.ghost.remove();g.gap.remove()
+ g.strip.classList.remove('sorting');g.tile.classList.remove('lifted')
+ g.tiles.forEach(tile=>tile.style.removeProperty('transform'))
+ if(commit&&!g.cancel&&g.to!==g.from){
+  const left=g.strip.scrollLeft
+  movePage(g.from,g.to-g.from)
+  $('.rail').scrollLeft=left
+  $('#moveStatus').textContent='Page '+(g.from+1)+' moved to position '+(g.to+1)
+ }
+}
+window.addEventListener('blur',()=>endPageDrag(false))
+window.addEventListener('resize',()=>endPageDrag(false))
+document.addEventListener('keydown',e=>{if(e.key==='Escape')endPageDrag(false)})
+
 function rail(mode){
  let live=mode==='Capture'&&!retaking
  return '<div class="rail '+(mode==='Text'?'ocrRail':'')+'" role="group" aria-label="Pages">'+pages.map((record,i)=>{
   const current=!live&&page===i
   const tag='Page '+(i+1)+(record.blur&&!record.accepted?', looks blurry':'')
-  return '<button class="thumb'+(current?' active':'')+(i===pages.length-1?' new':'')+'" aria-current="'+current+'" aria-label="'+tag+'" onclick="selectPage('+i+')"><div class="cover" aria-hidden="true">'+paper(record,i)+'</div><span class="num">'+(i+1)+'</span>'+(record.blur&&!record.accepted?'<span class="flag">!</span>':'')+'</button>'
+  return '<button data-index="'+i+'" class="thumb'+(current?' active':'')+(i===pages.length-1?' new':'')+'" aria-current="'+current+'" aria-label="'+tag+'" onclick="selectPage('+i+')"><div class="cover" aria-hidden="true">'+paper(record,i)+'</div><span class="num">'+(i+1)+'</span>'+(record.blur&&!record.accepted?'<span class="flag">!</span>':'')+'</button>'
  }).join('')+(live?'<div class="thumb live">'+g('scan',19)+'<span>Next</span></div>':mode==='Review'?btn('Add page','addPage()','thumb plus',g('plus',19)+' Add'):'')+'</div>'
 }
 function leaveCamera(){
@@ -336,7 +472,13 @@ function snap(){
 }
 function undoCapture(){
  if(pages.length<=captureBase)return
- nextSource=pages.pop().source;page=Math.max(0,pages.length-1);render()
+ // The newest capture can be anywhere after dragging.
+ const latest=pages.findIndex(r=>r.source===nextSource-1)
+ if(latest<0)return
+ const selected=pages[page]
+ pages.splice(latest,1);nextSource--
+ page=pages.includes(selected)?pages.indexOf(selected):Math.max(0,pages.length-1)
+ render()
 }
 function review(){
  if(file)return header(titles[file],'Library')+'<div class="focus">'+sheet(file,page)+'</div>'+segment(['Page 1','Page 2'],page,i=>'page='+i+';render()')
@@ -358,10 +500,13 @@ function arrange(){
 }
 function movePage(i,step){
  const j=i+step
- if(!pages[j])return
- const current=pages[page]
- ;[pages[i],pages[j]]=[pages[j],pages[i]]
- page=pages.indexOf(current);render(true)
+ if(!pages[i]||!pages[j]||i===j)return
+ const current=pages[page],prior=pages[returnPage]
+ const [moving]=pages.splice(i,1)
+ pages.splice(j,0,moving)
+ page=pages.indexOf(current)
+ if(retaking)returnPage=pages.indexOf(prior)
+ render(true)
 }
 function removePage(i){
  if(pages.length<=1)return
@@ -420,6 +565,8 @@ function fitPage(){
 }
 addEventListener('resize',fitPage)
 function render(keep=false){
+ endPageDrag(false)
+ $('#options').innerHTML=scanButtons(false)
  let scroll=keep?$('main')?.scrollTop:0;apply()
  let draw={Library:library,Tools:tools,Settings:settings,Appearance:appearance,Theme:themes,Capture:capture,Review:review,Arrange:arrange,Sample:review,Text:ocr,Export:exportView,Saved:()=>'<h2>Saved in demo</h2><p>'+formats[format]+' · '+countLabel()+'</p><p>Find your sample in Recent. No file was sent.</p>'+btn('Library',go('Library'),'call wide')}
  phone.innerHTML='<div class="bar">9:41<svg viewBox="0 0 74 20" fill="currentColor"><path d="M1 16v-4h3v4h-3m5 0V9h3v7h-3m5 0V6h3v10h-3m5 0V3h3v13h-3M24 7q9-9 18 0l-2 2q-7-7-14 0zM28 11q5-6 10 0l-2 2q-3-3-6 0zM31 15q2-3 4 0l-2 2z"/><rect x="47" y="4" width="24" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="6" width="20" height="8" rx="2"/></svg></div><main>'+draw[screen]()+'</main>'
@@ -429,11 +576,12 @@ function render(keep=false){
  fitPage()
  const thumb=$('.rail .live')||$('.rail .active')
  if(thumb){const strip=thumb.parentNode;strip.scrollLeft=thumb.offsetLeft-strip.offsetLeft-strip.clientWidth/2+thumb.offsetWidth/2}
+ if(pages.length>1&&(screen==='Capture'||screen==='Review'))enablePageDrag($('.rail'))
  if(tabs.includes(screen)||screen==='Appearance'||screen==='Theme'){
  lastTab[tab]=screen;let n=document.createElement('nav');n.setAttribute('aria-label','Main navigation');n.innerHTML='<div class="pill" style="transform:translateX('+tab*100+'%)"></div>'+tabs.map((t,i)=>btn(t,'chooseTab('+i+')',tab===i?'active':'',g(['home','tools','settings'][i],23)+t)).join('');phone.append(n)
- if(tabs.includes(screen)){
-  n.classList.add('withScan')
-  phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',26)+' Scan'))
+ if(tabs.includes(screen)&&(showEverywhere||screen==='Library')){
+  $('main').classList.add('hasQuick')
+  phone.insertAdjacentHTML('beforeend',btn('Scan','startScan()','call quick',g('scan',23)+' Scan'))
  }
  let slide=e=>Math.max(0,Math.min(2,Math.floor(3*(e.clientX-n.getBoundingClientRect().left)/n.getBoundingClientRect().width)))
  n.onpointerdown=e=>{n.setPointerCapture(e.pointerId);n.classList.add('drag')}
@@ -446,7 +594,7 @@ function render(keep=false){
  if(screen==='Export')bytes()
  $('main').scrollTop=scroll||0
  $('#links').innerHTML=['Library','Capture','Batch','Review','Text','Export','Settings','Appearance','Dialog'].map(t=>btn(t==='Batch'?'3 pages':t,"demo('"+t+"')",(screen==='Capture'&&pages.length?t==='Batch':t===screen)?'active':'')).join('')
- $('#guide').textContent=({Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Each shutter tap adds a page. Tap a thumbnail to inspect it, or Review to see the whole set.',Review:'Swipe between pages. Retake one, add more or tap Arrange to change the order.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
+ $('#guide').textContent=({Appearance:'Tap the preview to change themes. Drag the size slider or use the A buttons.',Capture:'Tap a thumbnail to inspect it. Hold and drag it to change the order while scanning.',Review:'Hold and drag a thumbnail to reorder pages. Arrange also lets you move or remove a page.',Settings:'Open Appearance to try all seven sizes and nine themes.',Export:'Compare PDF size estimates or choose Word for editable paragraphs.'})[screen]||'Drag across the bottom bar to change tabs, or jump to a screen above.'
 }
 let pan=null
 phone.addEventListener('pointerdown',e=>{

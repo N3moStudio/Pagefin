@@ -19,7 +19,9 @@ The palette values and interaction references come from N3moStudio’s existing 
 
 ## Navigation
 
-**Library** opens with Import beside its title, then search and recent thumbnails. Keep Scan in a separate 62–68 pt circular button at the bottom right of all three tab roots. Align it with the floating tab bar above the safe area. Reserve an 11 pt gap to keep a tab swipe from triggering the camera. Keep the controls visible while scrolling. Hide Scan on deeper screens, where the tab bar can use the full width. With an empty library, offer the two actions and one sentence explaining on-device processing. Tapping a document restores the last viewed page. Search covers titles and recognized text.
+**Library** opens with Import beside its title, then search and recent thumbnails. Place a labeled Scan capsule at the lower right, 14 pt above the full-width floating tab bar. Reserve enough bottom padding that the final row can scroll above it. Hide Scan on deeper screens. With an empty library, offer the two actions and one sentence explaining on-device processing. Tapping a document restores the last viewed page. Search covers titles and recognized text.
+
+Compare [the two visibility options](../design/scan-options.png). Option A keeps Scan on Library alone. Option B offers the same one-tap action on Library, Tools and Settings. The prototype starts in B and includes a switch for comparing the alternatives. Final visibility is open. Canceling an empty capture returns to the tab where it started.
 
 **Tools** starts a task such as Extract text, Convert to Word, Compress or Merge. Pick a source only after choosing the task. Hide unavailable tools in production.
 
@@ -32,8 +34,15 @@ Use a SwiftUI `TabView` and let the system move the selected pill. Give the came
 1. **Start.** One tap on Scan opens the camera. Frame a page, keep the shutter centered, and leave Review disabled until the first capture. No page-count setup.
 2. **Keep scanning.** After every shot, increment the captured count, append a numbered thumbnail and keep the next page framed. For example, after three captures the live preview says “Page 4” while the header says “3 pages captured”. Show the latest thumbnails automatically and let earlier pages scroll back into view.
 3. **Inspect.** Tap Review at bottom right or tap a thumbnail. Swipe through the stack, or use Previous and Next. A warning badge follows the affected page if its position changes. Tap View to inspect it, then Keep or Retake. Canceling a retake leaves the document unchanged.
-4. **Edit.** Add returns to capture and appends to the same set. Arrange moves or removes pages, with an undo for removal. The walkthrough uses arrow controls. Native drag reordering remains in E01. Keep source, OCR and warnings together. Preserve the selected page when undoing a removal.
+4. **Edit.** Add returns to capture and appends to the same set. Hold a thumbnail in either Capture or Review to move it. Arrange retains arrow controls and removal with undo. Keep source, OCR and warnings together. Preserve the selected page when undoing a removal.
 5. **Finish.** Text, Export, the discard prompt and the saved library row reflect the actual selection and count. Exporting one sheet works without an extra camera step.
+
+### Moving pages in both thumbnail strips
+
+- Tap to inspect. Swipe immediately to scroll. Hold for about a third of a second until the page lifts above the finger. Never make Next or Add draggable.
+- Slide left or right. Preview the destination with a numbered label and dashed gap. Shift neighboring thumbnails to make room. Scroll near the edges on long scans.
+- Release to insert the sheet at the new position. Follow the current page by identity through the move, even during a retake. Update numbering, warnings and text order together. Camera Undo always removes the newest capture, regardless of its current position.
+- Moving far outside the strip, a canceled touch or Escape cancels the move. The walkthrough also accepts Alt + Left or Right on a focused thumbnail. Offer equivalent accessibility actions in the iPhone build.
 
 The illustrated camera is a proposed custom viewfinder. Check the system scanner against this interaction first. If its controls cannot provide the live count, strip and placement, prototype a custom camera before committing to this exact screen.
 

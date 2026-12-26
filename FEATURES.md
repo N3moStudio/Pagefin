@@ -11,7 +11,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## Capture
 
-- [ ] **C01 · First · One-tap scan** — Open the camera from the bottom-right Scan button alongside the tabs without an account, upsell or setup tour. Ask for permission on first use.
+- [ ] **C01 · First · One-tap scan** — Open the camera from the Scan button above the right end of the tab bar without an account, upsell or setup tour. Ask for permission on first use.
 - [ ] **C02 · First · Multipage capture** — Keep the camera open after each shot. Update the count and numbered strip, allow Undo and let the user choose when to review.
 - [ ] **C03 · First · Automatic and manual shutter** — Detect edges, wait for a stable page or let the user capture immediately. Confirm both paths on hardware.
 - [ ] **C04 · First · Correct perspective** — Straighten a tilted page and let the user move all four corners before accepting it.
@@ -38,7 +38,7 @@ Every box represents a user outcome to test on iPhone. The design study illustra
 
 ## Page editing and image cleanup
 
-- [ ] **E01 · First · Page strip** — See numbered thumbnails. Drag to reorder, add a page, remove one and undo.
+- [ ] **E01 · First · Page strip** — Hold and drag numbered thumbnails in both Capture and Review. Preserve selection, warnings and text. Support edge scrolling, adding pages, removal and undo.
 - [ ] **E02 · First · Crop and rotate** — Rotate by 90 degrees or adjust crop. Keep visible content, OCR coordinates and export in sync.
 - [ ] **E03 · Launch · Filters** — Compare Original, Auto, Color, Grayscale and high-contrast Black & White before applying.
 - [ ] **E04 · Launch · Fine adjustments** — Use a bottom glass slider for brightness, contrast and sharpness with a value, reset and before/after preview.
