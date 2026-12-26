@@ -1,7 +1,7 @@
-import SwiftUI
-import VisionKit
 import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
+import VisionKit
 
 struct Editor: View {
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +15,14 @@ struct Editor: View {
     @State private var rename = false
     @State private var title = ""
 
+    private var canScan: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        VNDocumentCameraViewController.isSupported
+        #endif
+    }
+
     private var document: Scan { session.document }
     private var reviewing: Bool { session.route == .review && !document.pages.isEmpty }
 
@@ -24,20 +32,36 @@ struct Editor: View {
                 look.background.ignoresSafeArea()
                 if reviewing { review } else { sources }
             }
-            .navigationTitle(reviewing ? document.title : (session.retaking ? "Retake page" : document.pages.isEmpty ? "New scan" : "Add pages"))
+            .navigationTitle(
+                reviewing
+                    ? document.title
+                    : (session.retaking ? "Retake page" : document.pages.isEmpty ? "New scan" : "Add pages")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        if !reviewing && !document.pages.isEmpty { session.review() }
-                        else { dismiss() }
-                    } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
+                        if !reviewing && !document.pages.isEmpty {
+                            session.review()
+                        } else if session.unsaved {
+                            do {
+                                try session.store.save(document)
+                                dismiss()
+                            } catch { session.message = "Couldn’t save this draft. " + error.localizedDescription }
+                        } else {
+                            dismiss()
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }.accessibilityLabel("Close")
                 }
                 if reviewing {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
-                            do { try session.finish(); dismiss() }
-                            catch { session.message = error.localizedDescription }
+                            do {
+                                try session.finish()
+                                dismiss()
+                            } catch { session.message = error.localizedDescription }
                         }.buttonStyle(.glassProminent)
                     }
                 }
@@ -46,22 +70,27 @@ struct Editor: View {
         .disabled(session.progress != nil)
         .overlay {
             if let progress = session.progress {
-                VStack(spacing: 12) { ProgressView(); Text(progress) }.padding(22)
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(progress)
+                }.padding(22)
                     .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
         }
         .interactiveDismissDisabled()
         .task {
-            if session.route == .camera && VNDocumentCameraViewController.isSupported { camera = true }
+            if session.route == .camera && canScan { camera = true }
         }
+        .onChange(of: session.route, initial: true) { _, _ in session.showToolIfNeeded() }
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
             photos = []
             session.importPhotos(items)
         }
-        .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: !session.retaking) { result in
-            do { session.importFiles(try result.get()) }
-            catch { session.message = error.localizedDescription }
+        .fileImporter(
+            isPresented: $files, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: !session.retaking
+        ) { result in
+            do { session.importFiles(try result.get()) } catch { session.message = error.localizedDescription }
         }
         .fullScreenCover(isPresented: $camera) {
             DocumentCamera { scan in
@@ -70,14 +99,16 @@ struct Editor: View {
                     let count = session.retaking ? min(1, scan.pageCount) : scan.pageCount
                     for i in 0..<count {
                         session.progress = "Reading page \(i+1) of \(count)…"
-                        guard let data = scan.imageOfPage(at: i).jpegData(compressionQuality: 0.98) else { throw ScannerError.unreadable }
+                        guard let data = scan.imageOfPage(at: i).jpegData(compressionQuality: 0.98) else {
+                            throw ScannerError.unreadable
+                        }
                         session.accept(try await session.processor.process(data))
                     }
                     session.review()
                 }
             } cancel: {
                 camera = false
-                if !document.pages.isEmpty { session.review() }
+                if !document.pages.isEmpty { session.review() } else if session.route == .camera { dismiss() }
             } failure: { error in
                 camera = false
                 session.message = error.localizedDescription
@@ -106,29 +137,53 @@ struct Editor: View {
                 session.undo = nil
             }
         }
-        .alert("Pagefin", isPresented: Binding(get: { session.message != nil }, set: { if !$0 { session.message = nil } })) {
+        .alert(
+            "Pagefin", isPresented: Binding(get: { session.message != nil }, set: { if !$0 { session.message = nil } })
+        ) {
             Button("OK") {}
-        } message: { Text(session.message ?? "") }
+        } message: {
+            Text(session.message ?? "")
+        }
     }
 
     private var sources: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image(systemName: "doc.viewfinder").font(.system(size: 58)).foregroundStyle(look.accent).padding(.top, 36)
+                Image(systemName: "doc.viewfinder").font(.system(size: 58)).foregroundStyle(look.accent).padding(
+                    .top, 36)
                 if !document.pages.isEmpty {
                     Text(document.title).font(.headline)
-                    if session.retaking { Text("Use a single page. Only the first page will be compared.") }
-                    else if let index = session.insertion { Text("Insert at position \(index + 1)") }
-                    else { Text("\(document.pages.count) pages captured") }
+                    if session.retaking {
+                        Text("Use a single page. Only the first page will be compared.")
+                    } else if let index = session.insertion {
+                        Text("Insert at position \(index + 1)")
+                    } else {
+                        Text("\(document.pages.count) pages captured")
+                    }
                     PageStrip(session: session)
                 }
-                if VNDocumentCameraViewController.isSupported {
-                    Button { camera = true } label: { Label("Scan with camera", systemImage: "camera").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glassProminent)
+                if session.transient {
+                    Text("This is a temporary copy. Tap Save in Review to keep it in Library.").font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                Button { files = true } label: { Label("Files", systemImage: "folder").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
-                PhotosPicker(selection: $photos, maxSelectionCount: session.retaking ? 1 : nil, selectionBehavior: .ordered, matching: .images) {
+                if canScan {
+                    Button {
+                        camera = true
+                    } label: {
+                        Label("Scan with camera", systemImage: "camera").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                }
+                Button {
+                    files = true
+                } label: {
+                    Label("Files", systemImage: "folder").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                PhotosPicker(
+                    selection: $photos, maxSelectionCount: session.retaking ? 1 : nil, selectionBehavior: .ordered,
+                    matching: .images
+                ) {
                     Label("Photos", systemImage: "photo").frame(maxWidth: .infinity)
                 }.buttonStyle(.glass)
                 #if targetEnvironment(simulator) && DEBUG
@@ -159,19 +214,29 @@ struct Editor: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .shadow(color: .black.opacity(0.13), radius: 6)
                     .contentShape(.rect)
-                    .gesture(DragGesture(minimumDistance: 32).onEnded { gesture in
-                        if abs(gesture.translation.width) > abs(gesture.translation.height) {
-                            let index = session.selected + (gesture.translation.width < 0 ? 1 : -1)
-                            if document.pages.indices.contains(index) { session.selected = index }
-                        }
-                    })
+                    .gesture(
+                        DragGesture(minimumDistance: 32).onEnded { gesture in
+                            if abs(gesture.translation.width) > abs(gesture.translation.height) {
+                                let index = session.selected + (gesture.translation.width < 0 ? 1 : -1)
+                                if document.pages.indices.contains(index) { session.selected = index }
+                            }
+                        })
             }
             HStack {
-                Button { session.retaking = true; session.route = .choose } label: { Label("Retake", systemImage: "camera") }
+                Button {
+                    session.retaking = true
+                    session.route = .choose
+                } label: {
+                    Label("Retake", systemImage: "camera")
+                }
                 Spacer()
                 Text("Page \(session.selected + 1) of \(document.pages.count)").font(.subheadline.bold())
                 Spacer()
-                Button { session.route = .choose } label: { Label("Add", systemImage: "plus") }
+                Button {
+                    session.route = .choose
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
             }.font(.subheadline).frame(minHeight: 44)
             PageStrip(session: session)
             if detectGaps, let gap = document.gap {
@@ -188,16 +253,32 @@ struct Editor: View {
             }
             if session.undo != nil { Button("Undo retake") { session.undoRetake() } }
             HStack {
-                Button { session.panel = .text } label: { Label("Text", systemImage: "text.alignleft") }
+                Button {
+                    session.panel = .text
+                } label: {
+                    Label("Text", systemImage: "text.alignleft")
+                }
                 Spacer()
                 Menu {
-                    Button("Rename", systemImage: "pencil") { title = document.title; rename = true }
+                    Button("Rename", systemImage: "pencil") {
+                        title = document.title
+                        rename = true
+                    }
                     Button("Move earlier", systemImage: "arrow.left") { move(-1) }.disabled(session.selected == 0)
-                    Button("Move later", systemImage: "arrow.right") { move(1) }.disabled(session.selected == document.pages.count - 1)
-                    Button("Remove page", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(document.pages.count < 2)
-                } label: { Label("Edit", systemImage: "slider.horizontal.3") }
+                    Button("Move later", systemImage: "arrow.right") { move(1) }.disabled(
+                        session.selected == document.pages.count - 1)
+                    Button("Remove page", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(
+                        document.pages.count < 2)
+                } label: {
+                    Label("Edit", systemImage: "slider.horizontal.3")
+                }
                 Spacer()
-                Button { session.panel = .export } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                Button {
+                    session.format = .pdf
+                    session.panel = .export
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
             }.font(.subheadline.bold()).padding(.horizontal, 20).frame(height: 56)
                 .glassEffect(.regular, in: .capsule)
         }.padding(.horizontal, 16).padding(.vertical, 10)
@@ -216,7 +297,9 @@ struct PageStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(session.document.pages.enumerated()), id: \.element.id) { index, item in
-                        Button { session.selected = index } label: {
+                        Button {
+                            session.selected = index
+                        } label: {
                             PageImage(url: session.archive.image(item.image, thumbnail: true))
                                 .frame(width: 50, height: 65).background(.white)
                                 .overlay(alignment: .bottomLeading) {
@@ -224,14 +307,18 @@ struct PageStrip: View {
                                         .padding(4).background(.black.opacity(0.75), in: .rect(cornerRadius: 5))
                                 }
                                 .clipShape(.rect(cornerRadius: 6))
-                                .overlay { RoundedRectangle(cornerRadius: 6).stroke(index == session.selected ? Color.accentColor : .clear, lineWidth: 2) }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6).stroke(
+                                        index == session.selected ? Color.accentColor : .clear, lineWidth: 2)
+                                }
                         }
                         .buttonStyle(.plain).accessibilityLabel("Page \(index+1)")
                         .id(item.id)
                         .draggable(item.id.uuidString)
                         .dropDestination(for: String.self) { items, _ in
                             guard let raw = items.first, let id = UUID(uuidString: raw),
-                                  session.document.pages.contains(where: { $0.id == id }) else { return false }
+                                session.document.pages.contains(where: { $0.id == id })
+                            else { return false }
                             session.move(from: id, to: item.id)
                             return true
                         }
@@ -269,7 +356,10 @@ struct RetakeComparison: View {
             Slider(value: $zoom, in: 1...4).accessibilityLabel("Zoom")
             HStack {
                 Button("Keep original") { dismiss() }.buttonStyle(.glass)
-                Button("Use retake") { session.useRetake(); dismiss() }.buttonStyle(.glassProminent)
+                Button("Use retake") {
+                    session.useRetake()
+                    dismiss()
+                }.buttonStyle(.glassProminent)
             }
         }.padding()
     }
@@ -282,9 +372,21 @@ struct Transcript: View {
     var body: some View {
         NavigationStack {
             VStack {
+                if session.current?.text.isEmpty == true {
+                    Text("No text recognized on this page. You can type it below.").font(.footnote).foregroundStyle(
+                        .secondary)
+                }
                 TextEditor(text: $text).accessibilityLabel("Page text").padding()
                 HStack {
                     Button("Copy text") { UIPasteboard.general.string = text }.disabled(text.isEmpty)
+                    if session.document.pages.count > 1 {
+                        Button("Copy all pages") {
+                            let pages = session.document.pages.enumerated().map {
+                                $0.offset == session.selected ? text : $0.element.text
+                            }
+                            UIPasteboard.general.string = pages.joined(separator: "\n\n")
+                        }
+                    }
                     Spacer()
                     ShareLink(item: text).disabled(text.isEmpty)
                 }.padding()

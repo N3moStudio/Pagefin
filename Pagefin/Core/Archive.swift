@@ -25,7 +25,9 @@ struct Archive: Sendable {
     }
 
     func removeUnusedImages(in scans: [Scan]) throws {
-        let keep = Set(scans.flatMap(\.pages).flatMap { [image($0.image), image($0.image, thumbnail: true)] }.map(\.lastPathComponent))
+        let keep = Set(
+            scans.flatMap(\.pages).flatMap { [image($0.image), image($0.image, thumbnail: true)] }.map(
+                \.lastPathComponent))
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         where file.pathExtension == "jpg" && !keep.contains(file.lastPathComponent) {
             try FileManager.default.removeItem(at: file)

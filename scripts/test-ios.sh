@@ -24,8 +24,13 @@ fi
 echo "Testing on $device"
 result="$PWD/build/Pagefin-$(date +%s).xcresult"
 export NSUnbufferedIO=YES
-trap 'if [[ -d "$result" ]]; then xcrun xcresulttool export attachments --path "$result" --output-path build/screenshots --only-failures false 2>/dev/null || xcrun xcresulttool export attachments --path "$result" --output-path build/screenshots || true; fi' EXIT
+collect_attachments() {
+  if [[ -d "$result" ]]; then
+    xcrun xcresulttool export attachments --path "$result" --output-path build/screenshots || true
+  fi
+}
+trap collect_attachments EXIT
 xcodebuild test -project Pagefin.xcodeproj -scheme Pagefin -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" \
+  -destination "platform=iOS Simulator,id=$device,arch=$(uname -m)" \
   -parallel-testing-enabled NO -resultBundlePath "$result" \
   2>&1 | tee build/xcodebuild.log

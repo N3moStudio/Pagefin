@@ -18,8 +18,12 @@ struct DocumentCamera: UIViewControllerRepresentable {
         let parent: DocumentCamera
         init(parent: DocumentCamera) { self.parent = parent }
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { parent.cancel() }
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { parent.failure(error) }
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            parent.failure(error)
+        }
+        func documentCameraViewController(
+            _ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan
+        ) {
             parent.onScan(scan)
         }
     }

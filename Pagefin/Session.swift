@@ -1,5 +1,5 @@
-import SwiftUI
 import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor @Observable
@@ -19,10 +19,12 @@ final class Session: Identifiable {
     var selected = 0
     var message: String?
     var progress: String?
+    var unsaved = false
     var pending: Sheet?
     var undo: Sheet?
     var insertion: Int?
     var retaking = false
+    var format = Format.pdf
     var initialTool: Tool?
     var transient: Bool
 
@@ -45,8 +47,13 @@ final class Session: Identifiable {
         updated.draft = true
         document = updated
         if !transient {
-            do { try store.save(document) }
-            catch { message = "Changes are in memory only. \(error.localizedDescription)" }
+            do {
+                try store.save(document)
+                unsaved = false
+            } catch {
+                unsaved = true
+                message = "Changes are in memory only. \(error.localizedDescription)"
+            }
         }
     }
 
@@ -100,6 +107,22 @@ final class Session: Identifiable {
         insertion = nil
     }
 
+    func showToolIfNeeded() {
+        guard let initialTool, route == .review, panel == nil else { return }
+        switch initialTool {
+        case .compress: format = .pdf
+        case .word: format = .word
+        case .text: format = .txt
+        case .images: format = .jpeg
+        }
+        if initialTool == .text {
+            self.initialTool = nil
+            panel = .text
+        } else {
+            panel = .export
+        }
+    }
+
     func review() {
         insertion = nil
         retaking = false
@@ -111,8 +134,7 @@ final class Session: Identifiable {
         progress = "Reading page…"
         Task {
             defer { progress = nil }
-            do { try await action() }
-            catch {
+            do { try await action() } catch {
                 if !document.pages.isEmpty { review() }
                 message = error.localizedDescription
             }

@@ -7,12 +7,15 @@ final class Library {
     var problem: String?
 
     init() {
+        Format.expireOldCopies()
         do {
             var url = URL.applicationSupportDirectory.appendingPathComponent("Pagefin", isDirectory: true)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-UITesting") {
                 url = url.deletingLastPathComponent().appendingPathComponent("PagefinUITests", isDirectory: true)
-                if ProcessInfo.processInfo.arguments.contains("-ResetUITests"), FileManager.default.fileExists(atPath: url.path) {
+                if ProcessInfo.processInfo.arguments.contains("-ResetUITests"),
+                    FileManager.default.fileExists(atPath: url.path)
+                {
                     try FileManager.default.removeItem(at: url)
                 }
             }
@@ -22,7 +25,8 @@ final class Library {
             archive = storage
             try? storage.removeUnusedImages(in: scans)
         } catch {
-            problem = "Couldn’t open the library. Your existing files have been left in place. \(error.localizedDescription)"
+            problem =
+                "Couldn’t open the library. Your existing files have been left in place. \(error.localizedDescription)"
         }
     }
 
@@ -54,7 +58,8 @@ enum ScannerError: LocalizedError {
         case .unreadable: "Couldn’t read a page. Try another PDF or image."
         case .noText: "No text found. Try a sharper image or enter text manually."
         case .locked: "Unlock the PDF in Files and import an unlocked copy."
-        case .noMatch: "The PDF won’t fit at a readable quality. Choose a larger limit or export a smaller range of pages."
+        case .noMatch:
+            "The PDF won’t fit at a readable quality. Choose a larger limit or export a smaller range of pages."
         case .tooLarge: "This document is too large to export in one file."
         case .camera: "Camera unavailable. Check camera access in Settings or import from Photos or Files."
         }

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Pagefin
 
 final class PagefinTests: XCTestCase {
@@ -6,7 +7,9 @@ final class PagefinTests: XCTestCase {
 
     func testMissingPageInsertIgnoreAndMove() {
         var scan = Scan()
-        let one = page("Receipt\nPage 1 of 3"), two = page("2 / 3"), three = page("3 of 3")
+        let one = page("Receipt\nPage 1 of 3")
+        let two = page("2 / 3")
+        let three = page("3 of 3")
         scan.insert(one, at: 0)
         scan.insert(three, at: 1)
         XCTAssertEqual(scan.gap?.missing, 2)
@@ -45,5 +48,33 @@ final class PagefinTests: XCTestCase {
         XCTAssertEqual(restored.id, scan.id)
         XCTAssertEqual(restored.title, scan.title)
         XCTAssertEqual(restored.pages.first?.text, "Fixed")
+    }
+
+    func testTitleSafetyAndNoIncidentalGaps() throws {
+        XCTAssertTrue(Scan.suggestTitle(from: "", fallback: Date()).hasPrefix("Scan · "))
+        XCTAssertEqual(Scan(title: "../Memo:ABC").filename, "-Memo-ABC")
+        XCTAssertNil(Scan(pages: [page("12/03/2026"), page("14/03/2026")]).gap)
+        XCTAssertNil(Scan(pages: [page("Page 1 of 3"), page("Page 5 of 6")]).gap)
+        let xml = try WordDocument.make(pages: ["One & two", "Three"])
+        XCTAssertNotNil(xml.range(of: Data("One &amp; two".utf8)))
+        XCTAssertNotNil(xml.range(of: Data("<w:pageBreakBefore/>".utf8)))
+    }
+
+    func testArchiveCleanupAndDamagedCatalog() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let archive = try Archive(folder: url)
+        let current = page("Source")
+        let obsolete = page("Obsolete")
+        for item in [current, obsolete] {
+            for thumb in [true, false] { try Data([1]).write(to: archive.image(item.image, thumbnail: thumb)) }
+        }
+        try archive.removeUnusedImages(in: [Scan(pages: [current])])
+        for thumb in [true, false] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: archive.image(current.image, thumbnail: thumb).path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: archive.image(obsolete.image, thumbnail: thumb).path))
+        }
+        try Data("not JSON".utf8).write(to: url.appendingPathComponent("scans.json"))
+        XCTAssertThrowsError(try archive.load())
     }
 }

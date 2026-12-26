@@ -1,7 +1,7 @@
+import ImageIO
+import PDFKit
 import UIKit
 import Vision
-import PDFKit
-import ImageIO
 
 // Bound peak memory to one decoded source page plus the Vision request.
 actor Processor {
@@ -12,10 +12,10 @@ actor Processor {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxEdge,
-            kCGImageSourceCreateThumbnailWithTransform: true
+            kCGImageSourceCreateThumbnailWithTransform: true,
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw ScannerError.unreadable }
         return UIImage(cgImage: cg)
     }
@@ -38,13 +38,16 @@ actor Processor {
             let edge = max(size.width, size.height)
             guard edge > 0, size.width > 0, size.height > 0 else { throw ScannerError.unreadable }
             let scale = 2400 / edge
-            let raster = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
+            let raster = page.thumbnail(
+                of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
             return try save(Self.decoded(raster.jpegData(compressionQuality: 0.98) ?? Data()))
         }
     }
 
     private func save(_ image: UIImage) throws -> Sheet {
-        guard let cg = image.cgImage, let bytes = image.jpegData(compressionQuality: 0.96) else { throw ScannerError.unreadable }
+        guard let cg = image.cgImage, let bytes = image.jpegData(compressionQuality: 0.96) else {
+            throw ScannerError.unreadable
+        }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -57,7 +60,8 @@ actor Processor {
         let page = Sheet(lines: lines)
         try bytes.write(to: archive.image(page.image), options: [.atomic, .completeFileProtection])
         let thumbnail = try Self.decoded(bytes, maxEdge: 220)
-        try thumbnail.jpegData(compressionQuality: 0.8)?.write(to: archive.image(page.image, thumbnail: true), options: .atomic)
+        try thumbnail.jpegData(compressionQuality: 0.8)?.write(
+            to: archive.image(page.image, thumbnail: true), options: .atomic)
         return page
     }
 
@@ -71,7 +75,8 @@ actor Processor {
             ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1620))
             func printLine(_ text: String, _ y: CGFloat, _ size: CGFloat, _ bold: Bool = false) {
                 let font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-                (text as NSString).draw(at: CGPoint(x: 94, y: y), withAttributes: [.font: font, .foregroundColor: UIColor.black])
+                (text as NSString).draw(
+                    at: CGPoint(x: 94, y: y), withAttributes: [.font: font, .foregroundColor: UIColor.black])
             }
             printLine("Marina Studio", 90, 74, true)
             printLine("Studio agreement", 260, 60, true)

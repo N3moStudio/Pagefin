@@ -13,8 +13,9 @@ struct PagefinApp: App {
     var body: some Scene {
         WindowGroup {
             let scheme: ColorScheme? = mode == 0 ? nil : (mode == 1 ? .light : .dark)
-            let look = Look(name: theme, scheme: scheme ?? system, solid: solid || reduceTransparency,
-                            step: Look.labels.indices.contains(step) ? step : 0)
+            let look = Look(
+                name: theme, scheme: scheme ?? system, solid: solid || reduceTransparency,
+                step: Look.labels.indices.contains(step) ? step : 0)
             Home()
                 .environment(library)
                 .environment(\.look, look)
@@ -25,7 +26,10 @@ struct PagefinApp: App {
 }
 
 enum Tool: String, Identifiable, CaseIterable {
-    case compress = "Compress PDF", word = "Convert to Word", text = "Extract text", images = "Export images"
+    case compress = "Compress PDF"
+    case word = "Convert to Word"
+    case text = "Extract text"
+    case images = "Export images"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -53,14 +57,19 @@ struct Home: View {
     @State private var pendingDelete: Scan?
 
     private func begin(_ scan: Scan = Scan(), _ action: Session.Route = .camera, tool: Tool? = nil) {
-        guard let storage = library.archive else { library.problem = ScannerError.storage.localizedDescription; return }
+        guard let storage = library.archive else {
+            library.problem = ScannerError.storage.localizedDescription
+            return
+        }
         active = Session(scan: scan, store: library, archive: storage, route: action, tool: tool)
     }
 
     private var scanButton: some View {
         HStack {
             Spacer()
-            Button { begin() } label: {
+            Button {
+                begin()
+            } label: {
                 Image(systemName: "text.viewfinder").font(.system(size: 27, weight: .medium))
                     .frame(width: 60, height: 60).foregroundStyle(look.onAccent)
                     .modifier(ScanSurface(look: look))
@@ -68,10 +77,22 @@ struct Home: View {
             .buttonStyle(.plain).accessibilityLabel("Scan").accessibilityIdentifier("quickScan")
             .contextMenu {
                 if let last = library.scans.first {
-                    Button { begin(last) } label: { Label("Add to last scan", systemImage: "doc.badge.plus") }
+                    Button {
+                        begin(last)
+                    } label: {
+                        Label("Add to last scan", systemImage: "doc.badge.plus")
+                    }
                 }
-                Button { begin() } label: { Label("New scan", systemImage: "text.viewfinder") }
-                Button { begin(Scan(), .choose) } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                Button {
+                    begin()
+                } label: {
+                    Label("New scan", systemImage: "text.viewfinder")
+                }
+                Button {
+                    begin(Scan(), .choose)
+                } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                }
             }
         }.padding(.trailing, 20).padding(.bottom, 14)
     }
@@ -81,13 +102,20 @@ struct Home: View {
         TabView {
             Tab("Library", systemImage: "tray.full") {
                 NavigationStack {
-                    DocumentList(query: $query, open: { begin($0, .review) }, append: { begin($0) }, delete: { pendingDelete = $0 })
-                        .navigationTitle("Library")
-                        .toolbar {
-                            Button { begin(Scan(), .choose) } label: { Label("Import", systemImage: "square.and.arrow.down") }
-                                .accessibilityIdentifier("import")
+                    DocumentList(
+                        query: $query, open: { begin($0, .review) }, append: { begin($0) },
+                        delete: { pendingDelete = $0 }
+                    )
+                    .navigationTitle("Library")
+                    .toolbar {
+                        Button {
+                            begin(Scan(), .choose)
+                        } label: {
+                            Label("Import", systemImage: "square.and.arrow.down")
                         }
-                        .safeAreaInset(edge: .bottom, spacing: 0) { scanButton }
+                        .accessibilityIdentifier("import")
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { scanButton }
                 }
             }
             Tab("Tools", systemImage: "square.grid.2x2") {
@@ -119,22 +147,41 @@ struct Home: View {
                 }
             }
         }
-        .fullScreenCover(item: $active) { session in Editor(session: session) }
-        .alert("Library unavailable", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
+        .fullScreenCover(
+            item: $active,
+            onDismiss: {
+                try? library.archive?.removeUnusedImages(in: library.scans)
+            }
+        ) { session in Editor(session: session) }
+        .alert(
+            "Library unavailable",
+            isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })
+        ) {
             Button("OK") {}
-        } message: { Text(library.problem ?? "") }
-        .confirmationDialog("Permanently delete this scan?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible, presenting: pendingDelete) { scan in
+        } message: {
+            Text(library.problem ?? "")
+        }
+        .confirmationDialog(
+            "Permanently delete this scan?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible, presenting: pendingDelete
+        ) { scan in
             Button("Delete scan", role: .destructive) { library.delete(scan) }
             Button("Cancel", role: .cancel) {}
-        } message: { scan in Text("“\(scan.title)” and its pages will be removed from Pagefin. This can’t be undone.") }
+        } message: { scan in
+            Text("“\(scan.title)” and its pages will be removed from Pagefin. This can’t be undone.")
+        }
     }
 }
 
 private struct ScanSurface: ViewModifier {
     let look: Look
     @ViewBuilder func body(content: Content) -> some View {
-        if look.solid { content.background(look.accent, in: .circle) }
-        else { content.glassEffect(.regular.tint(look.accent).interactive(), in: .circle) }
+        if look.solid {
+            content.background(look.accent, in: .circle)
+        } else {
+            content.glassEffect(.regular.tint(look.accent).interactive(), in: .circle)
+        }
     }
 }
 
@@ -159,8 +206,8 @@ struct DocumentList: View {
 
     private var matches: [Scan] {
         library.scans.filter { scan in
-            query.isEmpty || scan.title.localizedCaseInsensitiveContains(query) ||
-                scan.pages.contains { $0.text.localizedCaseInsensitiveContains(query) }
+            query.isEmpty || scan.title.localizedCaseInsensitiveContains(query)
+                || scan.pages.contains { $0.text.localizedCaseInsensitiveContains(query) }
         }
     }
 
@@ -171,25 +218,36 @@ struct DocumentList: View {
             }
             if matches.isEmpty {
                 if query.isEmpty {
-                    ContentUnavailableView("Ready to scan", systemImage: "doc.viewfinder", description: Text("Scan a page or import a PDF or photo. Documents stay on your iPhone."))
-                        .listRowBackground(Color.clear)
-                } else { ContentUnavailableView.search(text: query) }
+                    ContentUnavailableView(
+                        "Ready to scan", systemImage: "doc.viewfinder",
+                        description: Text("Scan a page or import a PDF or photo. Documents stay on your iPhone.")
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
+                    ContentUnavailableView.search(text: query)
+                }
             }
             ForEach([true, false], id: \.self) { draft in
                 let group = matches.filter { $0.draft == draft }
                 if !group.isEmpty {
                     Section(draft ? "Continue scanning" : "Recent") {
                         ForEach(group) { scan in
-                            Button { open(scan) } label: {
+                            Button {
+                                open(scan)
+                            } label: {
                                 HStack(spacing: 14) {
                                     if let first = scan.pages.first, let storage = library.archive {
                                         PageImage(url: storage.image(first.image, thumbnail: true))
                                             .frame(width: 48, height: 62).shadow(color: .black.opacity(0.14), radius: 3)
                                     }
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(scan.title).font(.system(size: 15 + CGFloat(look.step), weight: .semibold, design: .default)).lineLimit(2)
-                                        Text("\(scan.pages.count) \(scan.pages.count == 1 ? "page" : "pages") · \(scan.modified.formatted(date: .abbreviated, time: .omitted))")
-                                            .font(.footnote).foregroundStyle(look.muted)
+                                        Text(scan.title).font(
+                                            .system(size: 15 + CGFloat(look.step), weight: .semibold, design: .default)
+                                        ).lineLimit(2)
+                                        Text(
+                                            "\(scan.pages.count) \(scan.pages.count == 1 ? "page" : "pages") · \(scan.modified.formatted(date: .abbreviated, time: .omitted))"
+                                        )
+                                        .font(.footnote).foregroundStyle(look.muted)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -198,10 +256,18 @@ struct DocumentList: View {
                                 .accessibilityIdentifier(draft ? "draft" : "document")
                                 .contextMenu {
                                     if let append {
-                                        Button { append(scan) } label: { Label("Add pages", systemImage: "doc.badge.plus") }
+                                        Button {
+                                            append(scan)
+                                        } label: {
+                                            Label("Add pages", systemImage: "doc.badge.plus")
+                                        }
                                     }
                                     if let delete {
-                                        Button(role: .destructive) { delete(scan) } label: { Label("Delete", systemImage: "trash") }
+                                        Button(role: .destructive) {
+                                            delete(scan)
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
                                     }
                                 }
                         }
@@ -209,7 +275,8 @@ struct DocumentList: View {
                 }
             }
         }.scrollContentBackground(.hidden).background(look.background)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
+            .searchable(
+                text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
     }
 }
 
@@ -218,8 +285,7 @@ struct PageImage: View {
     @State private var image: UIImage?
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).resizable().scaledToFit() }
-            else { ProgressView() }
+            if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() }
         }.task(id: url) {
             image = nil
             let bytes = await Task.detached(priority: .userInitiated) { [url] in try? Data(contentsOf: url) }.value

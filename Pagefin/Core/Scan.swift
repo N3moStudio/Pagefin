@@ -49,7 +49,8 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
     var gap: PageGap? {
         for (i, pair) in zip(pages, pages.dropFirst()).enumerated() {
             guard let left = pair.0.printedPage, let right = pair.1.printedPage,
-                  left.total == right.total, right.number == left.number + 2 else { continue }
+                left.total == right.total, right.number == left.number + 2
+            else { continue }
             let key = "\(pair.0.image)-\(pair.1.image)-\(left.number)"
             if !ignoredGaps.contains(key) {
                 return PageGap(after: i, missing: left.number + 1, key: key)
@@ -72,21 +73,28 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
 
     mutating func move(_ source: UUID, to destination: UUID) {
         guard let from = pages.firstIndex(where: { $0.id == source }),
-              let to = pages.firstIndex(where: { $0.id == destination }), from != to else { return }
+            let to = pages.firstIndex(where: { $0.id == destination }), from != to
+        else { return }
         let page = pages.remove(at: from)
         pages.insert(page, at: to)
     }
 
     static func suggestTitle(from text: String, fallback: Date) -> String {
         let rows = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        let heading = rows.prefix(8).first {
-            $0.count >= 3 && $0.count <= 70 && $0.filter(\.isLetter).count >= 3 &&
-            !$0.lowercased().hasPrefix("page ") && !$0.contains("@") && !$0.hasPrefix("http")
-        } ?? "Scan"
-        let date = rows.prefix(20).compactMap { row -> String? in
-            guard let range = row.range(of: #"\b(?:20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]20\d{2})\b"#, options: .regularExpression) else { return nil }
-            return String(row[range]).replacingOccurrences(of: "/", with: "-")
-        }.first ?? fallback.formatted(.iso8601.year().month().day())
+        let heading =
+            rows.prefix(8).first {
+                $0.count >= 3 && $0.count <= 70 && $0.filter(\.isLetter).count >= 3
+                    && !$0.lowercased().hasPrefix("page ") && !$0.contains("@") && !$0.hasPrefix("http")
+            } ?? "Scan"
+        let date =
+            rows.prefix(20).compactMap { row -> String? in
+                guard
+                    let range = row.range(
+                        of: #"\b(?:20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]20\d{2})\b"#,
+                        options: .regularExpression)
+                else { return nil }
+                return String(row[range]).replacingOccurrences(of: "/", with: "-")
+            }.first ?? fallback.formatted(.iso8601.year().month().day())
         return heading.contains(date) ? heading : "\(heading) · \(date)"
     }
 

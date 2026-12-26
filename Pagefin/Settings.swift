@@ -34,8 +34,12 @@ struct SettingsView: View {
                     Text("System").tag(0)
                     Text("Light").tag(1)
                     Text("Dark").tag(2)
-                } label: { Label("Display mode", systemImage: "circle.lefthalf.filled") }
-                NavigationLink { Appearance() } label: {
+                } label: {
+                    Label("Display mode", systemImage: "circle.lefthalf.filled")
+                }
+                NavigationLink {
+                    Appearance()
+                } label: {
                     LabeledContent("Interface size", value: look.label)
                 }
             }.listRowBackground(look.paper)
@@ -49,7 +53,9 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent {
                         Text(About.version).font(.subheadline)
-                    } label: { Label("About Pagefin", systemImage: "info.circle") }
+                    } label: {
+                        Label("About Pagefin", systemImage: "info.circle")
+                    }
                 }.accessibilityIdentifier("about")
             }.listRowBackground(look.paper)
         }
@@ -69,10 +75,14 @@ struct Appearance: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Button { choosing = true } label: {
+                Button {
+                    choosing = true
+                } label: {
                     VStack(spacing: 0) {
                         ZStack {
-                            LinearGradient(colors: [look.secondary, look.accent], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            LinearGradient(
+                                colors: [look.secondary, look.accent], startPoint: .topLeading,
+                                endPoint: .bottomTrailing)
                             ForEach([-1, 1], id: \.self) { i in
                                 VStack(alignment: .leading, spacing: 9) {
                                     Text("Studio agreement").font(.headline)
@@ -120,15 +130,22 @@ struct Appearance: View {
                     Spacer()
                     Text(look.label).foregroundStyle(.secondary)
                     if look.step != 0 {
-                        Button { step = 0 } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
-                            .accessibilityLabel("Reset to Ultra compact")
+                        Button {
+                            step = 0
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Reset to Ultra compact")
                     }
                 }.frame(minHeight: 44)
                 HStack {
                     Button("A") { step = look.step - 1 }.font(.caption).frame(width: 44, height: 44)
                         .disabled(look.step == 0).accessibilityLabel("Decrease interface size")
-                    Slider(value: Binding(get: { Double(look.step) }, set: { step = Int($0.rounded()) }), in: 0...6, step: 1)
-                        .accessibilityLabel("Interface size").accessibilityValue(look.label)
+                    Slider(
+                        value: Binding(get: { Double(look.step) }, set: { step = Int($0.rounded()) }), in: 0...6,
+                        step: 1
+                    )
+                    .accessibilityLabel("Interface size").accessibilityValue(look.label)
                     Button("A") { step = look.step + 1 }.font(.title2).frame(width: 44, height: 44)
                         .disabled(look.step == 6).accessibilityLabel("Increase interface size")
                 }
@@ -174,7 +191,8 @@ struct About: View {
     @State private var copied = false
     static var version: String {
         let info = Bundle.main.infoDictionary
-        return "\(info?["CFBundleShortVersionString"] as? String ?? "–") (\(info?["CFBundleVersion"] as? String ?? "–"))"
+        return
+            "\(info?["CFBundleShortVersionString"] as? String ?? "–") (\(info?["CFBundleVersion"] as? String ?? "–"))"
     }
 
     private var rows: [(String, String)] {
@@ -188,10 +206,13 @@ struct About: View {
         #else
         let channel = "Release"
         #endif
-        return [("Version", Self.version), ("Build", channel), ("Device", device),
-                ("iOS", UIDevice.current.systemVersion), ("Theme", look.name + (look.scheme == .dark ? " · Dark" : " · Light")),
-                ("Surface", look.solid ? "Solid" : "Liquid Glass"), ("Interface size", look.label),
-                ("Reduce motion", reduceMotion ? "On" : "Off")]
+        return [
+            ("Version", Self.version), ("Build", channel), ("Device", device),
+            ("iOS", UIDevice.current.systemVersion),
+            ("Theme", look.name + (look.scheme == .dark ? " · Dark" : " · Light")),
+            ("Surface", look.solid ? "Solid" : "Liquid Glass"), ("Interface size", look.label),
+            ("Reduce motion", reduceMotion ? "On" : "Off"),
+        ]
     }
 
     var body: some View {
@@ -213,8 +234,11 @@ struct About: View {
                     UIPasteboard.general.setItems([["public.utf8-plain-text": report]], options: [.localOnly: true])
                     copied = true
                 } label: {
-                    Label(copied ? "Diagnostics copied" : "Copy diagnostics", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        copied ? "Diagnostics copied" : "Copy diagnostics",
+                        systemImage: copied ? "checkmark" : "doc.on.doc"
+                    )
+                    .frame(maxWidth: .infinity)
                 }.buttonStyle(.glassProminent).controlSize(.large)
             }.padding()
         }.background(look.background).navigationTitle("About Pagefin").navigationBarTitleDisplayMode(.inline)
