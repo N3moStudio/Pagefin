@@ -20,6 +20,10 @@ struct PageEdits: Equatable, Sendable {
     }
 
     static func detect(_ image: CGImage) -> [CGPoint]? {
+        let (pixels, w, h) = Processor.grayscale(image)
+        if let boundary = PaperEdges.detect(pixels, width: w, height: h), plausible(boundary) {
+            return boundary
+        }
         let request = VNDetectDocumentSegmentationRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([request])
@@ -47,8 +51,15 @@ struct PageEdits: Equatable, Sendable {
         let points = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft].map {
             CGPoint(x: min(1, max(0, $0.x)), y: min(1, max(0, 1 - $0.y)))
         }
-        guard PageEdits(corners: points).valid, area(points) > 0.2 else { return nil }
+        guard plausible(points) else { return nil }
         return points
+    }
+
+    static func plausible(_ points: [CGPoint]) -> Bool {
+        guard PageEdits(corners: points).valid, area(points) > 0.22, area(points) < 0.98 else { return false }
+        let centerX = points.reduce(CGFloat.zero) { $0 + $1.x } / 4
+        let centerY = points.reduce(CGFloat.zero) { $0 + $1.y } / 4
+        return (0.21...0.79).contains(centerX) && (0.21...0.79).contains(centerY)
     }
 
     func render(_ source: UIImage) throws -> UIImage {

@@ -66,6 +66,11 @@ extension Processor {
 
 extension Processor {
     static func inspect(_ image: CGImage, lines: [TextLine]) -> [QualityIssue] {
+        let (pixels, w, h) = grayscale(image)
+        return QualityCheck.assess(pixels, width: w, height: h, lines: lines)
+    }
+
+    static func grayscale(_ image: CGImage) -> ([UInt8], Int, Int) {
         let scale = min(1, 384.0 / Double(max(image.width, image.height)))
         let w = max(1, Int(Double(image.width) * scale))
         let h = max(1, Int(Double(image.height) * scale))
@@ -79,6 +84,6 @@ extension Processor {
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        return QualityCheck.assess(pixels, width: w, height: h, lines: lines)
+        return (pixels, w, h)
     }
 }

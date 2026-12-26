@@ -70,6 +70,7 @@ struct Editor: View {
                 }
             }
         }
+        .accessibilityHidden(guided || camera)
         .modifier(QuickSharePresenter(share: quick))
         .disabled(session.progress != nil)
         .overlay {

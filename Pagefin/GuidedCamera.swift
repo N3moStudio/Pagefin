@@ -30,7 +30,7 @@ struct GuidedCamera: View {
                     engine.automatic(auto)
                 }
                 .buttonStyle(.glass)
-            }.padding(.horizontal)
+            }.tint(.white).padding(.horizontal)
             feed
             if !session.document.pages.isEmpty && !session.retaking {
                 PageStrip(session: session).padding(.horizontal)
@@ -68,6 +68,7 @@ struct GuidedCamera: View {
                         session.review()
                         dismiss()
                     }
+                    .accessibilityIdentifier("cameraReview")
                     .disabled(session.document.pages.isEmpty || session.retaking)
                     .buttonStyle(.glassProminent).tint(.yellow).foregroundStyle(.black).frame(maxWidth: .infinity)
                 }.font(.subheadline.bold()).tint(.white)

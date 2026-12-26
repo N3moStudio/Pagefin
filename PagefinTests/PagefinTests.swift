@@ -51,6 +51,27 @@ final class PagefinTests: XCTestCase {
         XCTAssertEqual(restored.pages.first?.text, "Fixed")
     }
 
+    func testTiltedPaperBoundary() throws {
+        let w = 240
+        let h = 320
+        var image = [UInt8](repeating: 65, count: w * h)
+        XCTAssertNil(PaperEdges.detect(image, width: w, height: h))
+        for y in 0..<h {
+            for x in 0..<w {
+                let u = Double(x) - 120
+                let v = Double(y) - 160
+                if abs(u - 0.048 * v) < 100 && abs(v + 0.048 * u) < 135 {
+                    image[y * w + x] = ((y % 25) < 3 && x > 50 && x < 190) ? 0 : 250
+                }
+            }
+        }
+        let p = try XCTUnwrap(PaperEdges.detect(image, width: w, height: h))
+        XCTAssertEqual(p[0].x, 0.057, accuracy: 0.012)
+        XCTAssertEqual(p[0].y, 0.094, accuracy: 0.012)
+        XCTAssertEqual(p[2].x, 0.944, accuracy: 0.012)
+        XCTAssertEqual(p[2].y, 0.906, accuracy: 0.012)
+    }
+
     func testWarningsAndSteadyCapture() {
         let unit = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
         var gate = StabilityGate()

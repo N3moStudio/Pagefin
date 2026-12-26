@@ -23,7 +23,7 @@ final class PagefinUITests: XCTestCase {
             XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         }
         attach("Guided capture")
-        app.buttons["Review"].tap()
+        app.buttons["cameraReview"].tap()
         XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 10))
         app.buttons["Edit"].tap()
         app.buttons["Clean up page"].tap()

@@ -99,20 +99,53 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
     }
 
+    private func deskOutline(_ buffer: CVPixelBuffer) -> [CGPoint]? {
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        guard
+            format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess
+        else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let plane = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self) else {
+            return nil
+        }
+        let pitch = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        let height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let width = CVPixelBufferGetWidthOfPlane(buffer, 0)
+        let step = max(1, height / 288)
+        let h = height / step
+        let w = width / step
+        var sample = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let row = y * step * pitch
+            for x in 0..<w { sample[y * w + x] = plane[row + x * step] }
+        }
+        guard let outline = PaperEdges.detect(sample, width: w, height: h), PageEdits.plausible(outline) else {
+            return nil
+        }
+        return outline
+    }
+
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
         let now = ProcessInfo.processInfo.systemUptime
         guard !blocked, now - lastFrame > 0.17, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrame = now
-        let request = VNDetectRectanglesRequest()
-        request.maximumObservations = 3
-        request.minimumSize = 0.36
-        request.minimumAspectRatio = 0.26
-        request.minimumConfidence = 0.78
-        request.quadratureTolerance = 25
-        try? VNImageRequestHandler(cvPixelBuffer: buffer, options: [:]).perform([request])
-        let points = request.results?.compactMap(PageEdits.quad).max { PageEdits.area($0) < PageEdits.area($1) } ?? []
+        let points: [CGPoint]
+        if let outline = deskOutline(buffer) {
+            points = outline
+        } else {
+            let request = VNDetectRectanglesRequest()
+            request.maximumObservations = 3
+            request.minimumSize = 0.36
+            request.minimumAspectRatio = 0.26
+            request.minimumConfidence = 0.78
+            request.quadratureTolerance = 25
+            try? VNImageRequestHandler(cvPixelBuffer: buffer, options: [:]).perform([request])
+            points = request.results?.compactMap(PageEdits.quad).max { PageEdits.area($0) < PageEdits.area($1) } ?? []
+        }
         send(.outline(points))
         guard auto else { return }
         let clear = points.allSatisfy { $0.x > 0.014 && $0.y > 0.014 && $0.x < 0.986 && $0.y < 0.986 }

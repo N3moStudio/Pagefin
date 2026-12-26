@@ -48,6 +48,10 @@ jobs:
           if builds:
               print(f'DEVELOPER_DIR={max(builds)[1]}/Contents/Developer')
           PY
+      - name: Compile the unsigned iPhone release
+        run: |
+          xcodebuild build -project Pagefin.xcodeproj -scheme Pagefin -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
       - name: Test Pagefin on an iPhone simulator
         run: bash scripts/test-ios.sh
       - name: Save test results and screenshots
