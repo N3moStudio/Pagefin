@@ -5,6 +5,8 @@ enum Recognition: String, Codable, Sendable {
 }
 
 enum QualityIssue: String, Codable, Sendable {
+    case blank = "Possibly blank"
+    case lowContrast = "Low contrast"
     case blur = "Possible blur"
     case glare = "Possible glare"
     case shadow = "Uneven lighting"
@@ -147,6 +149,20 @@ extension Scan {
             let key = "gap-\(pages[i].image)-\(pages[i+1].image)-\(first)-\(last)"
             let gap = PageGap(after: i, missing: first, end: last, key: key)
             if !ignoredGaps.contains(key) { return PageIssue(kind: .gap(gap), key: key) }
+        }
+        if markers.count == pages.count, let total = totals.first, markers.allSatisfy({ $0.total == total }),
+            let first = markers.first, let last = markers.last, seen.count == pages.count
+        {
+            if first.number > 1 && !seen.keys.contains(where: { $0 < first.number }) {
+                let key = "start-\(pages[0].image)-\(first.number)"
+                let gap = PageGap(after: -1, missing: 1, end: first.number - 1, key: key)
+                if !ignoredGaps.contains(key) { return PageIssue(kind: .gap(gap), key: key) }
+            }
+            if last.number < total && !seen.keys.contains(where: { $0 > last.number }) {
+                let key = "end-\(pages[pages.count-1].image)-\(last.number)-\(total)"
+                let gap = PageGap(after: pages.count - 1, missing: last.number + 1, end: total, key: key)
+                if !ignoredGaps.contains(key) { return PageIssue(kind: .gap(gap), key: key) }
+            }
         }
         return nil
     }

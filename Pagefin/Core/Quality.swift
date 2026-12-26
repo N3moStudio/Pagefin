@@ -22,6 +22,8 @@ enum QualityCheck {
             }
         }
         if strength > Double(w * h) * 0.3 && detail / strength < 0.22 { issues.append(.blur) }
+        let range = Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0)
+        if lines.isEmpty && range < 18 { issues.append(.blank) } else if range < 50 { issues.append(.lowContrast) }
         let grid = 8
         var map = [Int]()
         for y in 0..<grid {

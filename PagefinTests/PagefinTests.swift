@@ -63,7 +63,10 @@ final class PagefinTests: XCTestCase {
         XCTAssertFalse(gate.update(points: unit, at: 4))
         XCTAssertTrue(gate.update(points: unit, at: 5))
         let white = [UInt8](repeating: 255, count: 64 * 64)
-        XCTAssertTrue(QualityCheck.assess(white, width: 64, height: 64, lines: []).isEmpty)
+        XCTAssertEqual(QualityCheck.assess(white, width: 64, height: 64, lines: []), [.blank])
+        var faded = white
+        faded[100] = 220
+        XCTAssertEqual(QualityCheck.assess(faded, width: 64, height: 64, lines: []), [.lowContrast])
         var dark = white
         for i in 0..<64 * 32 { dark[i] = 90 }
         let clipped = TextLine(value: "Cut off", box: CGRect(x: 0.001, y: 0.1, width: 0.4, height: 0.08))
@@ -123,6 +126,8 @@ final class PagefinTests: XCTestCase {
 
     func testStackAuditAndCatalogMigration() throws {
         let stack = { (names: [String]) in Scan(pages: names.map(self.page)) }
+        XCTAssertEqual(stack(["Page 2 of 3", "Page 3 of 3"]).gap?.after, -1)
+        XCTAssertEqual(stack(["Page 1 of 4", "Page 2 of 4"]).gap?.end, 4)
         let range = stack(["Page 1 of 4", "Page 4 of 4"])
         XCTAssertEqual(range.gap?.missing, 2)
         XCTAssertEqual(range.gap?.end, 3)

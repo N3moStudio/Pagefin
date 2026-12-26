@@ -96,8 +96,8 @@ struct PageEdits: Equatable, Sendable {
             let corrected = CIContext().createCGImage(ci, from: bounds)
         else { throw ScannerError.unreadable }
         guard abs(bow) > 0.001 else { return UIImage(cgImage: corrected) }
-        // Counter the page's bow one vertical strip at a time. Stretch the sampling area at
-        // the top or bottom edge so that no rows of the original page are cropped away.
+        // Displace the central band along a parabola, tapering to zero at top and bottom.
+        // All four edges stay fixed so no source rows or margin notes disappear.
         let w = corrected.width
         let h = corrected.height
         return UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: format).image { context in
@@ -108,9 +108,13 @@ struct PageEdits: Equatable, Sendable {
             for x in 0..<w {
                 let u = Double(x) / Double(w - 1)
                 let delta = bow * 4 * u * (1 - u) * Double(h) * 0.105
-                guard let strip = corrected.cropping(to: CGRect(x: x, y: 0, width: 1, height: h)) else { continue }
-                UIImage(cgImage: strip).draw(
-                    in: CGRect(x: Double(x), y: max(0, delta), width: 1, height: Double(h) - abs(delta)))
+                let split = h / 2
+                let middle = Double(split) + delta
+                guard let upper = corrected.cropping(to: CGRect(x: x, y: 0, width: 1, height: split)),
+                    let lower = corrected.cropping(to: CGRect(x: x, y: split, width: 1, height: h - split))
+                else { continue }
+                UIImage(cgImage: upper).draw(in: CGRect(x: Double(x), y: 0, width: 1, height: middle))
+                UIImage(cgImage: lower).draw(in: CGRect(x: Double(x), y: middle, width: 1, height: Double(h) - middle))
             }
         }
     }

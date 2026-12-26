@@ -8,6 +8,7 @@ struct Transcript: View {
     @State private var selection: TextSelection?
     @State private var proposed: Sheet?
     @State private var busy = false
+    @State private var beforeRetry: String?
     @State private var message: String?
     @FocusState private var focused: Bool
 
@@ -102,7 +103,8 @@ struct Transcript: View {
     private func reset() {
         selection = nil
         proposed = nil
-        text = session.current?.text ?? ""
+        text = beforeRetry ?? session.current?.text ?? ""
+        beforeRetry = nil
         message = nil
     }
 
@@ -114,6 +116,7 @@ struct Transcript: View {
             defer { busy = false }
             do {
                 let candidate = try await session.processor.retry(page, handwriting: ink)
+                if proposed == nil { beforeRetry = text }
                 proposed = candidate
                 selection = nil
                 text = candidate.text
