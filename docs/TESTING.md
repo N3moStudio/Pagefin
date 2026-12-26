@@ -26,6 +26,17 @@ Run **Product → Test** in Xcode, or use the [simulator script](../scripts/test
 
 The simulator-only buttons generate images with the printed numbers 1, 2 and 3, a ruled invoice and a page at an angle on a gray surface. The sample shutter sends a JPEG through cropping and OCR. It bypasses live camera input and hardware timing. Recognition, storage and exports use the app’s production code. The test launch arguments isolate UI test data in a dedicated directory. The reset argument only clears that test directory in a debug build.
 
+## Repeatable geometry checks
+
+From the repository root, run the following with a Swift compiler on macOS or Linux.
+
+```sh
+swiftc -O Pagefin/Core/PaperEdges.swift scripts/corners/main.swift -o /tmp/pagefin-corners
+/tmp/pagefin-corners
+```
+
+The sweep uses 21 rotation angles, three page sizes and three background intensities. All 183 fully visible pages should be identified, with corners within five pixels on a 288 × 384 sample. Six cases intentionally extend past the frame. This checks the paper-to-desk boundary detector in isolation. It does not measure accuracy on real paper or complex backgrounds.
+
 ## Checks on a physical iPhone
 
 Use printed test pages with fictional content. Record the build using **Settings → About Pagefin → Copy diagnostics**.

@@ -8,6 +8,21 @@ struct SettingsView: View {
     @AppStorage("systemScanner") private var systemScanner = false
     @AppStorage("suggestName") private var suggestName = true
 
+    private enum CameraMode: String, CaseIterable {
+        case automatic = "Auto capture"
+        case manual = "Manual"
+        case apple = "Apple scanner"
+    }
+
+    private var cameraMode: Binding<CameraMode> {
+        Binding(
+            get: { systemScanner ? .apple : auto ? .automatic : .manual },
+            set: { mode in
+                systemScanner = mode == .apple
+                if !systemScanner { auto = mode == .automatic }
+            })
+    }
+
     var body: some View {
         List {
             Section {
@@ -28,7 +43,7 @@ struct SettingsView: View {
                             Text("Appearance").font(.headline)
                             Text("\(look.name) · Crease").font(.subheadline).foregroundStyle(.secondary)
                         }
-                    }.padding(.vertical, 12)
+                    }.padding(.vertical, 8)
                 }.accessibilityIdentifier("appearance")
             }.listRowBackground(look.paper)
             Section("Display") {
@@ -48,8 +63,9 @@ struct SettingsView: View {
             Section("Documents") {
                 Toggle("Suggest file names", isOn: $suggestName)
                 Toggle("Check page order and duplicates", isOn: $detectGaps)
-                Toggle("Use Apple scanner by default", isOn: $systemScanner)
-                if !systemScanner { Toggle("Capture when steady", isOn: $auto) }
+                Picker("Camera", selection: cameraMode) {
+                    ForEach(CameraMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+                }
             }.listRowBackground(look.paper)
             Section {
                 NavigationLink {

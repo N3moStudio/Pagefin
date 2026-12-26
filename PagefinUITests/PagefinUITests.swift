@@ -54,6 +54,7 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(document.wait(for: \.isHittable, toEqual: true, timeout: 12))
         document.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Share PDF"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Save PDF to Files"].exists)
         attach("Quick actions")
     }
 
@@ -70,6 +71,9 @@ final class PagefinUITests: XCTestCase {
             XCTAssertTrue(scan.isHittable)
             if label == "Tools" { attach("Tools") }
         }
+        let about = app.buttons["about"]
+        XCTAssertTrue(about.waitForExistence(timeout: 8))
+        XCTAssertFalse(about.frame.intersects(app.buttons["quickScan"].frame), "Scan covers About Pagefin")
         attach("Settings")
         app.buttons["quickScan"].tap()
         let first = app.buttons["sample1"]
