@@ -4,6 +4,10 @@ Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app an
 
 ## Simulator builds
 
+[The latest full suite](https://github.com/N3moStudio/Pagefin/actions/runs/51884762510) passed on iPhone 17 Simulator, iOS 26.2, Xcode 26.3. All 12 core and processing tests and six UI tests passed. The unsigned iPhone Release build compiled successfully. This run also checks that Scan leaves About unobstructed and that both PDF actions appear in the Library menu. The [previous full suite](https://github.com/N3moStudio/Pagefin/actions/runs/51883637793) passed before the Settings layout adjustment.
+
+[Guided capture, crop and book adjustment](../design/native/cleanup.png) · [Text review, spreadsheets and Word](../design/native/recognition.png)
+
 [Direct Share and page checks](https://github.com/N3moStudio/Pagefin/actions/runs/51878991539) passed 11 tests. The UI test opened the system share sheet and checked for Copy. The screenshot shows the generated PDF and Save to Files. The test stopped before sending any document.
 
 [The iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/51877010197) used iOS 26.5 and Xcode 26.6. All six unit tests and three UI tests passed. It used generated pages and checked file output on the simulator. Hardware camera checks and delivery through external apps remain open.

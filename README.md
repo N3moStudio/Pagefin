@@ -32,9 +32,11 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 
 ![A missing page, retake comparison and PDF output in the native app](design/native/review.png)
 
-[See Appearance and About](design/native/preferences.png) · [See Word export](design/native/word.png)
+[Capture and cleanup](design/native/cleanup.png) · [OCR, Excel and Word](design/native/recognition.png) · [Sharing](design/native/sharing.png) · [Appearance and About](design/native/preferences.png)
 
 ## Test automation
+
+[18 tests passed on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/51884762510). The same workflow compiled the unsigned iPhone Release configuration.
 
 [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) runs the shared scheme on a macOS runner when app, project or test files change on main or in a pull request. You can also run it manually. Run `bash scripts/test-ios.sh` on a Mac for the same checks. Set `SIMULATOR_ID` to select a specific installed device. Results include the Xcode log, test bundle and screenshots from synthetic scans. The UI tests use a separate library. See [test coverage and device checks](docs/TESTING.md).
 
