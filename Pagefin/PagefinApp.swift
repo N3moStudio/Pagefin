@@ -114,7 +114,7 @@ struct Home: View {
                         } label: {
                             Label("Import", systemImage: "square.and.arrow.down")
                         }
-                        .accessibilityIdentifier("import")
+                        .labelStyle(.titleAndIcon).accessibilityIdentifier("import")
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { scanButton }
                 }
@@ -199,6 +199,7 @@ struct ToolSource: View {
 struct DocumentList: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
+    @State private var quick = QuickShare()
     @Binding var query: String
     var open: (Scan) -> Void
     var append: ((Scan) -> Void)?
@@ -207,7 +208,8 @@ struct DocumentList: View {
 
     private var matches: [Scan] {
         library.scans.filter { scan in
-            query.isEmpty || scan.title.localizedCaseInsensitiveContains(query)
+            query.isEmpty || scan.category.rawValue.localizedCaseInsensitiveContains(query)
+                || scan.title.localizedCaseInsensitiveContains(query)
                 || scan.pages.contains { $0.text.localizedCaseInsensitiveContains(query) }
         }
     }
@@ -246,7 +248,7 @@ struct DocumentList: View {
                                             .system(size: 15 + CGFloat(look.step), weight: .semibold, design: .default)
                                         ).lineLimit(2)
                                         Text(
-                                            "\(scan.pages.count) \(scan.pages.count == 1 ? "page" : "pages") · \(scan.modified.formatted(date: .abbreviated, time: .omitted))"
+                                            "\(scan.category.rawValue) · \(scan.pages.count) \(scan.pages.count == 1 ? "page" : "pages") · \(scan.modified.formatted(date: .abbreviated, time: .omitted))"
                                         )
                                         .font(.footnote).foregroundStyle(look.muted)
                                     }
@@ -256,6 +258,14 @@ struct DocumentList: View {
                             }.buttonStyle(.plain)
                                 .accessibilityIdentifier(draft ? "draft" : "document")
                                 .contextMenu {
+                                    if let storage = library.archive {
+                                        Button("Share PDF", systemImage: "square.and.arrow.up") {
+                                            quick.start(scan, in: storage)
+                                        }
+                                        Button("Save PDF to Files", systemImage: "folder") {
+                                            quick.start(scan, in: storage, saveOnly: true)
+                                        }
+                                    }
                                     if let append {
                                         Button {
                                             append(scan)
@@ -276,6 +286,7 @@ struct DocumentList: View {
                 }
             }
         }.scrollContentBackground(.hidden).background(look.background)
+            .modifier(QuickSharePresenter(share: quick))
             .searchable(
                 text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
     }

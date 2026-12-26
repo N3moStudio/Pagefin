@@ -9,6 +9,7 @@ struct Editor: View {
     @AppStorage("detectGaps") private var detectGaps = true
     @Bindable var session: Session
     @State private var photos = [PhotosPickerItem]()
+    @State private var quick = QuickShare()
     @State private var files = false
     @State private var camera = false
     @State private var confirmDelete = false
@@ -67,6 +68,7 @@ struct Editor: View {
                 }
             }
         }
+        .modifier(QuickSharePresenter(share: quick))
         .disabled(session.progress != nil)
         .overlay {
             if let progress = session.progress {
@@ -239,17 +241,8 @@ struct Editor: View {
                 }
             }.font(.subheadline).frame(minHeight: 44)
             PageStrip(session: session)
-            if detectGaps, let gap = document.gap {
-                HStack {
-                    Text("Missing page \(gap.missing)?").bold()
-                    Spacer()
-                    Button("Insert here") {
-                        session.insertion = gap.after + 1
-                        session.route = .choose
-                    }
-                    Button("Ignore") { session.commit { $0.ignoredGaps.insert(gap.key) } }
-                }.font(.footnote).padding(.horizontal, 12).frame(minHeight: 48)
-                    .background(.orange.opacity(0.17), in: .rect(cornerRadius: 16))
+            if detectGaps, let issue = document.pageIssue {
+                SequenceWarning(session: session, issue: issue)
             }
             if session.undo != nil { Button("Undo retake") { session.undoRetake() } }
             HStack {
@@ -260,6 +253,20 @@ struct Editor: View {
                 }
                 Spacer()
                 Menu {
+                    Button("Save PDF to Files", systemImage: "folder") {
+                        quick.start(document, in: session.archive, saveOnly: true)
+                    }
+                    Menu("Category", systemImage: "tag") {
+                        Button(
+                            "Automatic · "
+                                + Category.guess(document.pages.prefix(2).map(\.text).joined(separator: " ")).rawValue
+                        ) {
+                            session.commit { $0.categoryOverride = nil }
+                        }
+                        ForEach(Category.allCases, id: \.self) { item in
+                            Button(item.rawValue) { session.commit { $0.categoryOverride = item } }
+                        }
+                    }
                     Menu("Document tools", systemImage: "square.grid.2x2") {
                         ForEach(Tool.allCases) { tool in
                             Button(tool.rawValue, systemImage: tool.symbol) {
@@ -285,9 +292,15 @@ struct Editor: View {
                     session.format = .pdf
                     session.panel = .export
                 } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    Label("Export", systemImage: "doc.badge.gearshape")
                 }
-            }.font(.subheadline.bold()).padding(.horizontal, 20).frame(height: 56)
+                Spacer()
+                Button {
+                    quick.start(document, in: session.archive)
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            }.font(.subheadline.bold()).padding(.horizontal, 14).frame(minHeight: 56)
                 .modifier(ControlSurface())
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }

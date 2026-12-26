@@ -5,7 +5,7 @@ import XCTest
 final class PagefinTests: XCTestCase {
     private func page(_ value: String) -> Sheet { Sheet(lines: [TextLine(value: value, box: .zero)]) }
 
-    func testMissingPageInsertIgnoreAndMove() {
+    func testMissingPageInsertIgnoreAndMove() throws {
         var scan = Scan()
         let one = page("Receipt\nPage 1 of 3")
         let two = page("2 / 3")
@@ -14,13 +14,14 @@ final class PagefinTests: XCTestCase {
         scan.insert(three, at: 1)
         XCTAssertEqual(scan.gap?.missing, 2)
         var ignored = scan
-        ignored.ignoredGaps.insert(scan.gap!.key)
+        ignored.ignoredGaps.insert(try XCTUnwrap(scan.gap).key)
         XCTAssertNil(ignored.gap)
         scan.insert(two, at: 1)
         XCTAssertNil(scan.gap)
         scan.move(two.id, to: three.id)
         XCTAssertEqual(scan.pages.map(\.id), [one.id, three.id, two.id])
-        XCTAssertEqual(scan.gap?.missing, 2)
+        XCTAssertNil(scan.gap)
+        XCTAssertEqual(scan.pageIssue?.kind, .order(2, 1))
         XCTAssertNil(Scan(pages: [page("3"), page("5")]).gap)
         XCTAssertNil(Scan(pages: [one, page("Page 3 of 4")]).gap)
     }
@@ -76,5 +77,25 @@ final class PagefinTests: XCTestCase {
         }
         try Data("not JSON".utf8).write(to: url.appendingPathComponent("scans.json"))
         XCTAssertThrowsError(try archive.load())
+    }
+
+    func testStackAuditAndCatalogMigration() throws {
+        let stack = { (names: [String]) in Scan(pages: names.map(self.page)) }
+        let range = stack(["Page 1 of 4", "Page 4 of 4"])
+        XCTAssertEqual(range.gap?.missing, 2)
+        XCTAssertEqual(range.gap?.end, 3)
+        XCTAssertEqual(stack(["Page 1", "Page 2", "Page 2", "Page 3"]).pageIssue?.kind, .duplicate(1, 2))
+        XCTAssertEqual(stack(["1", "3", "2"]).pageIssue?.kind, .order(2, 1))
+        XCTAssertNil(stack(["3/12", "5/12"]).pageIssue)
+        XCTAssertNil(stack(["Page 1", "Unnumbered", "Page 3"]).gap)
+        XCTAssertNil(stack(["Page 1", "Page 2", "Page 3"]).pageIssue)
+        XCTAssertEqual(stack(["INVOICE"]).category, .invoice)
+        XCTAssertEqual(stack(["Sales tax and subtotal"]).category, .receipt)
+        XCTAssertEqual(stack(["Rental Agreement"]).category, .contract)
+        let previous = """
+            {"id":"886C5CEE-D037-4D1C-8C99-ABB9F4585A55","title":"Old","modified":10,"draft":true,
+            "pages":[{"id":"38C55822-AC47-491F-AC2A-75A72E2DC544","image":"E52458FB-E3D5-4C2F-B540-4713954B6B80","lines":[]}],"ignoredGaps":[]}
+            """
+        XCTAssertEqual(try JSONDecoder().decode(Scan.self, from: Data(previous.utf8)).pages.count, 1)
     }
 }

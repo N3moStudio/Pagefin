@@ -4,6 +4,9 @@ struct TextLine: Codable, Equatable, Sendable {
     var value: String
     // Normalized Vision coordinates, measured from the lower left.
     var box: CGRect
+    var confidence: Float?
+    var alternatives: [String]?
+    var uncertainWords: [String]?
 }
 
 struct Sheet: Codable, Identifiable, Equatable, Sendable {
@@ -11,31 +14,18 @@ struct Sheet: Codable, Identifiable, Equatable, Sendable {
     var image = UUID()
     var lines: [TextLine]
     var correction: String?
+    // Optional additions keep catalogs from earlier builds readable.
+    var recognition: Recognition?
+    var quality: [QualityIssue]?
+    var original: UUID?
+    var signature: String?
+    var tables: [TableData]?
     var text: String { correction ?? lines.map(\.value).joined(separator: "\n") }
 
     var printedPage: (number: Int, total: Int?)? {
-        // Only consider explicit folios near the top or bottom of the page.
-        let rows = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        for row in (Array(rows.suffix(2).reversed()) + Array(rows.prefix(2))) {
-            let words = row.lowercased().replacingOccurrences(of: "/", with: " of ")
-                .split(whereSeparator: \.isWhitespace)
-            let labeled = words.first == "page"
-            let parts = Array(words.dropFirst(labeled ? 1 : 0))
-            guard let first = parts.first, let number = Int(first), (1...999).contains(number) else { continue }
-            if parts.count == 1 && labeled { return (number, nil) }
-            if parts.count == 3, parts[1] == "of", let total = Int(parts[2]), (number...999).contains(total) {
-                return (number, total)
-            }
-        }
-        return nil
+        guard let folio else { return nil }
+        return (folio.number, folio.total)
     }
-}
-
-struct PageGap: Equatable {
-    let after: Int
-    let missing: Int
-    let key: String
 }
 
 struct Scan: Codable, Identifiable, Equatable, Sendable {
@@ -46,17 +36,9 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
     var pages: [Sheet] = []
     var ignoredGaps: Set<String> = []
 
-    var gap: PageGap? {
-        for (i, pair) in zip(pages, pages.dropFirst()).enumerated() {
-            guard let left = pair.0.printedPage, let right = pair.1.printedPage,
-                left.total == right.total, right.number == left.number + 2
-            else { continue }
-            let key = "\(pair.0.image)-\(pair.1.image)-\(left.number)"
-            if !ignoredGaps.contains(key) {
-                return PageGap(after: i, missing: left.number + 1, key: key)
-            }
-        }
-        return nil
+    var categoryOverride: Category?
+    var category: Category {
+        categoryOverride ?? Category.guess(pages.prefix(2).map(\.text).joined(separator: "\n"))
     }
 
     mutating func replace(at index: Int, with replacement: Sheet) -> Sheet {

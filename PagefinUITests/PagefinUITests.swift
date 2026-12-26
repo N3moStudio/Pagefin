@@ -119,6 +119,22 @@ final class PagefinUITests: XCTestCase {
     }
 
     @MainActor
+    func testSharePDF() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        app.buttons["sample1"].tap()
+        XCTAssertTrue(app.buttons["Review"].waitForExistence(timeout: 60))
+        app.buttons["Review"].tap()
+        app.buttons["Share"].tap()
+        let copy = app.descendants(matching: .any)["Copy"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 18))
+        attach("Share sheet")
+    }
+
+    @MainActor
     private func attach(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
