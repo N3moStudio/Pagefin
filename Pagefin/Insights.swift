@@ -132,7 +132,8 @@ struct Insights: View {
                 let result = await Task.detached {
                     let code = NLLanguageRecognizer.dominantLanguage(for: String(raw.prefix(10000)))?.rawValue ?? ""
                     let suspect = source.filter { line in
-                        line.value.contains(where: \.isNumber)
+                        if !line.disputedReadings.isEmpty { return true }
+                        return line.value.contains(where: \.isNumber)
                             && ((line.confidence ?? 1) < 0.8
                                 || line.uncertainWords?.contains(where: { $0.contains(where: \.isNumber) }) == true
                                 || line.value.range(of: #"\d[OoIl]\d"#, options: .regularExpression) != nil)
@@ -154,7 +155,7 @@ struct MatchOverlay: View {
         Canvas { ctx, size in
             let query = term.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !query.isEmpty else { return }
-            for line in page.lines where line.value.localizedCaseInsensitiveContains(query) {
+            for line in page.searchableLines where line.value.localizedCaseInsensitiveContains(query) {
                 let b = line.box
                 let rect = CGRect(
                     x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width,

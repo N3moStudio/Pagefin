@@ -182,6 +182,10 @@ struct ExportView: View {
     @State private var last = 1
     @State private var job: Task<Void, Never>?
 
+    private var selectedPages: ArraySlice<Sheet> {
+        session.document.pages.dropFirst(first - 1).prefix(max(0, last - first + 1))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -206,6 +210,15 @@ struct ExportView: View {
                 Section("Pages") {
                     Stepper("First page · \(first)", value: $first, in: 1...last)
                     Stepper("Last page · \(last)", value: $last, in: first...max(first, session.document.pages.count))
+                    if format != .jpeg, format != .png,
+                        let index = selectedPages.firstIndex(where: \.hasDisputedNumbers)
+                    {
+                        Label(
+                            "Check numbers on page \(index + 1) in Text before sharing.",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.footnote)
+                    }
                 }
                 if format == .jpeg || format == .png {
                     let count = last - first + 1
@@ -224,8 +237,8 @@ struct ExportView: View {
                         Slider(value: $quality, in: 35...100, step: 1).accessibilityLabel("Image quality")
                         Text("Pagefin may reduce image quality to meet your limit. The original is unchanged.")
                             .font(.footnote).foregroundStyle(.secondary)
-                        if session.document.pages.contains(where: { $0.correction != nil }) {
-                            Text("PDF search uses the original recognition. Text edits apply to Word and plain text.")
+                        if selectedPages.contains(where: { $0.correction != nil }) {
+                            Text("PDF search uses your corrected text. The visible scan stays the same.")
                                 .font(.footnote)
                         }
                     }

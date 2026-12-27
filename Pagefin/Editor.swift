@@ -199,6 +199,14 @@ struct Editor: View {
                         }.accessibilityIdentifier("sample\(number)")
                     }
                 }.controlSize(.regular).buttonStyle(.bordered)
+                if ProcessInfo.processInfo.arguments.contains("-NumberConflictFixture") {
+                    Button("Check sample reference") {
+                        session.work {
+                            session.accept(try await session.processor.disputedFixture())
+                            session.review()
+                        }
+                    }.accessibilityIdentifier("sampleConflict")
+                }
                 if session.initialTool == .tables {
                     Button("Sample invoice") {
                         session.work {
@@ -291,6 +299,12 @@ struct Editor: View {
                         session.commit { $0.pages[index].quality = [] }
                     }
                 }.font(.footnote.bold()).padding(12).background(.orange.opacity(0.17), in: .rect(cornerRadius: 16))
+            }
+            if let index = document.pageForNumberReview(prefer: session.selected) {
+                Button("Check numbers · Page \(index + 1)", systemImage: "exclamationmark.triangle") {
+                    session.selected = index
+                    session.panel = .text
+                }.font(.footnote.bold()).frame(minHeight: 44).accessibilityIdentifier("checkNumbers")
             }
             if session.current?.recognition == .failed {
                 Button("Text recognition failed · Retry") { session.panel = .text }.font(.footnote.bold())
@@ -397,7 +411,9 @@ struct PageStrip: View {
                                         .padding(4).background(.black.opacity(0.75), in: .rect(cornerRadius: 5))
                                 }
                                 .overlay(alignment: .topTrailing) {
-                                    if item.quality?.isEmpty == false || item.recognition == .failed {
+                                    if item.quality?.isEmpty == false || item.recognition == .failed
+                                        || item.hasDisputedNumbers
+                                    {
                                         Image(systemName: "exclamationmark.circle.fill").foregroundStyle(
                                             .black, .yellow
                                         ).font(.caption)

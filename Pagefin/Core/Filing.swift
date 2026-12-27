@@ -64,7 +64,7 @@ struct ExportFavorite: Identifiable, Codable, Equatable, Sendable {
             !scan.pages.isEmpty, scan.pageIssue == nil
         else { return nil }
         for page in scan.pages {
-            guard page.awaitingOCR != true,
+            guard page.awaitingOCR != true, !page.hasDisputedNumbers,
                 let recognition = page.recognition, recognition != .failed, recognition != .empty,
                 !page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 page.quality?.isEmpty != false

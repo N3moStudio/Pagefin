@@ -323,6 +323,10 @@ extension Session {
                 message = "This favorite is unavailable. The scan is still here."
                 return
             }
+            if document.pages.contains(where: \.hasDisputedNumbers) {
+                suggestions = [item]
+                return
+            }
             await exportFavorite(item)
             return
         }

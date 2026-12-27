@@ -65,6 +65,18 @@ On a device with both targets signed, try both widget sizes and Lock Screen laun
 
 The experimental-camera UI test checks Apple’s default, persists the Pagefin choice across relaunch, turns on both recording switches, captures a generated page automatically, captures manually, undoes the last shot and submits two pages. It verifies Review and the presence of crop and OCR events, then switches back to Apple. This uses generated camera buffers. The standard Apple UI fixture exercises the completion callback. Real focus, rotation, torch, thermal performance and permissions remain hardware checks.
 
+## OCR number review on `fix/ocr-number-conflicts`
+
+A retry could replace `$12.34` with `$1234` because the digits matched. The [regression cases](../PagefinTests/TextRecoveryTests.swift) also reproduced automatic filing despite a disagreement and a dropped minus sign in copied receipt details. They now cover dates, identifiers, accounting signs, multiple currencies and digit groupings, conflicting high-confidence results, repeated rows, existing edits, stale choices and preview bounds.
+
+On this branch, **Check numbers** opens the affected page. **Compare numbers** shows the printed line with its candidate readings. Apply previews the choices in Text. Undo restores the previous transcript and Done saves the changes. A dispute pauses automatic and preselected filing. Use the favorite manually after checking. Two readings can agree and still be wrong. A manual export remains available.
+
+Linux passed 38 Swift tests. An additional local stress check applied 2,500 choices out of order to 100 synthetic pages, reloading each change and checking repeated amounts, line endings, search boxes and image IDs. In an isolated copy with the library recovery (`36e235d`), redaction (`3acf444`) and backup (`d7717d3`) changes, all 58 portable Swift tests passed. The shared core type-checked and Swift sources parsed for the iOS 26 simulator and device targets.
+
+The full portable run also passed 2,500 stack edits, the 183 visible corner cases and four shutter tests. Across 694 camera scenes, 331 targets were captured correctly, 342 controls stayed idle and 21 targets were skipped. No wrong or duplicate captures occurred. The lowest contrast group still missed five of twelve pale cards.
+
+The [iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) on the Build 9 base remains blocked before runner startup by the account billing or spending limit. This branch still needs an Xcode build and the simulator tests. `testReviewConflictingNumberAndUndo` exercises selection, Undo and reopening the transcript. `testReviewedNumberReachesPDFWithoutChangingOriginalScan` checks the PDFKit text and original bytes. Both use a synthetic booking reference with fixed OCR candidates so a Vision update cannot change the test input.
+
 ## OCR checks in build 6
 
 - [Text recovery](../PagefinTests/TextRecoveryTests.swift) checks that a second reading can fill gaps without duplicating lines, dropping embedded text, combining table cells or overwriting a disputed number. It covers insertions, replacements, deletions and an empty transcript.
