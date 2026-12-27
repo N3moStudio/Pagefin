@@ -8,7 +8,9 @@ from urllib.request import urlretrieve
 
 import cv2 as cv
 import numpy as np
+
 from capture_profiles import Shutter, detect
+from card_recovery import CardRecovery
 
 REVISION = "ebb4b9942af3e7ba064cc0b357e40baf9cc9ec37"
 ROOT = f"https://raw.githubusercontent.com/opencv/opencv_extra/{REVISION}/testdata"
@@ -52,13 +54,18 @@ def frames(path):
             raise ValueError(f"Decoding failed for {path}")
 
 
-def run(path, scene):
+def run(path, scene, recover=False):
+    recovery = CardRecovery() if recover else None
     shutters = {profile: Shutter(profile) for profile in ("card", "wide")}
     row = {"clip": path.name, "scene": scene, "frames": 0}
     for n, im in enumerate(frames(path), 1):
         row["frames"] = n
         for profile, h in shutters.items():
-            if h.observe(detect(im, profile)) == "capture":
+            if recovery is not None and profile == "card":
+                _, decision = recovery.read(im)
+            else:
+                decision = h.observe(detect(im, profile))
+            if decision == "capture":
                 row.setdefault(profile + "_first", n)
     if not row["frames"]:
         raise ValueError(f"No frames in {path}")
@@ -73,6 +80,7 @@ def main():
         "--download", action="store_true", help="Fetch missing samples from opencv_extra"
     )
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--recover", action="store_true", help="Enable extra card recovery checks")
     args = parser.parse_args()
     with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(
@@ -84,7 +92,7 @@ def main():
             if args.download and not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 urlretrieve(f"{ROOT}/{source}", path)
-            row = run(path, scene)
+            row = run(path, scene, args.recover)
             writer.writerow(row)
             print(row, flush=True)
 

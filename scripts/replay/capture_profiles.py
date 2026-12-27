@@ -217,7 +217,7 @@ def features(im, q):
 TRACKING_FLOOR = {"card": 4.6, "wide": 4.8}
 
 
-def detect(im, profile):
+def detect(im, profile, *, minimum_score=None):
     """Rank candidate outlines. The score is relative, not a probability."""
     if profile not in ("card", "wide"):
         raise ValueError(profile)
@@ -267,7 +267,8 @@ def detect(im, profile):
         score += 1.5 * area - 1.5 * center - 0.8 * texture - 2 * np.clip(0.13 - area, 0, 1)
     idx = score.argmax()
     # Below the tracking floor, an observation cannot contribute to a shutter.
-    if score[idx] < TRACKING_FLOOR[profile]:
+    floor = TRACKING_FLOOR[profile] if minimum_score is None else minimum_score
+    if score[idx] < floor:
         return None
     p = q[idx]
     return Outline(

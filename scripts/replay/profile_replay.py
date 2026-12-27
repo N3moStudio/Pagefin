@@ -9,10 +9,12 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+from PIL import Image
+
 from capture_profiles import Shutter, detect, quality
+from card_recovery import CardRecovery
 from experiment import SIZE
 from external import normalize, prepare, score
-from PIL import Image
 
 FIELDS = [
     "source",
@@ -31,9 +33,12 @@ FIELDS = [
 ]
 
 
-def replay(clip, profile, observations):
+def replay(clip, profile, observations, *, recover=False):
     """Grade the first trigger, then keep counting subsequent eligible frames for audit."""
     h = Shutter(profile)
+    recovery = CardRecovery() if recover else None
+    if recover and profile != "card":
+        raise ValueError("Recovery applies only to card video")
     labeled = profile == "card"
     row = {
         "source": "MIDV-500" if labeled else "SmartDoc-2017",
@@ -45,8 +50,11 @@ def replay(clip, profile, observations):
     }
     if labeled:
         row.update(poor_eligible=0, partial_eligible=0, partial_frames=0)
-    for n, (outline, truth) in enumerate(observations, 1):
-        decision = h.observe(outline)
+    for n, (sample, truth) in enumerate(observations, 1):
+        if recovery is not None:
+            outline, decision = recovery.read(sample)
+        else:
+            outline, decision = sample, h.observe(sample)
         if labeled != (truth is not None):
             raise ValueError(f"Unexpected annotation availability in {clip}, frame {n}")
         row["frames"] = n
@@ -73,15 +81,24 @@ def frame(im):
     return np.frombuffer(prepare(im), np.uint8).reshape(SIZE[1], SIZE[0], 3)
 
 
-def card_observations(clip):
+def card_frames(clip):
     for n, path in enumerate(sorted(clip.glob("*.tif")), 1):
         if int(path.stem.split("_")[-1]) != n:
             raise ValueError(f"Missing frame before {path}")
         with Image.open(path) as image:
             size = image.size
-            observation = detect(frame(image), "card")
+            rgb = frame(image)
         label = clip.parents[1] / "ground_truth" / clip.name / path.with_suffix(".json").name
-        yield observation, normalize(json.loads(label.read_text())["quad"], size)
+        yield rgb, normalize(json.loads(label.read_text())["quad"], size)
+
+
+def card_observations(clip):
+    for rgb, truth in card_frames(clip):
+        yield detect(rgb, "card"), truth
+
+
+def recovered_midv(clip):
+    return replay(f"{clip.parents[1].name}/{clip.name}", "card", card_frames(clip), recover=True)
 
 
 def midv(clip):
@@ -148,9 +165,14 @@ def main():
     parser.add_argument("--ids", nargs="+", type=int, default=[1, 6, 11, 21, 26, 31, 41])
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--recover", action="store_true", help="Check card motion and detail on missed frames"
+    )
     args = parser.parse_args()
+    if args.recover and args.source != "midv":
+        parser.error("--recover is available for MIDV only")
     if args.source == "midv":
-        fn = midv
+        fn = recovered_midv if args.recover else midv
         clips = [
             p
             for i in sorted(args.ids)
