@@ -51,8 +51,12 @@ def evaluate(points, row):
     return iou, error
 
 
-def replay(command, dataset, clip, split, rows, start_fraction=0.):
+def replay(command, dataset, clip, split, rows, start_fraction=0., motion=False):
     # A separate process and empty history for every clip. Only pixels go to C++.
+    shutter = None
+    if motion:
+        from motion import Shutter
+        shutter = Shutter()
     history = deque(maxlen=4)
     records = []
     first = None
@@ -73,7 +77,7 @@ def replay(command, dataset, clip, split, rows, start_fraction=0.):
                 history.append(points)
             else:
                 history.clear()
-            eligible = steady(history)
+            eligible = shutter.update(points, mode, rgb) if shutter else steady(history)
             fired = eligible and first is None
             if fired:
                 first = index
@@ -99,6 +103,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("color.csv"))
     parser.add_argument("--summary", type=Path, default=Path("captures.csv"))
     parser.add_argument("--split", choices=["all", "dev", "holdout"], default="all")
+    parser.add_argument("--motion", action="store_true", help="Include tracking, quality and motion checks")
     parser.add_argument("--track", action="store_true", help="Use bounded single-corner tracking")
     parser.add_argument("--start-fraction", type=float, default=0.,
                         help="Skip this fraction of every clip before starting with empty history")
@@ -128,8 +133,8 @@ def main():
         writer.writeheader()
         table = csv.writer(report, lineterminator="\n")
         table.writerow(SUMMARY)
-        command = [binary, "--track"] if args.track else [binary]
-        futures = [pool.submit(replay, command, dataset, clip, split, rows, args.start_fraction)
+        command = [binary, "--track"] if args.track or args.motion else [binary]
+        futures = [pool.submit(replay, command, dataset, clip, split, rows, args.start_fraction, args.motion)
                    for (clip, split), rows in sorted(clips.items())]
         for i, future in enumerate(futures, 1):
             records, summary = future.result()
