@@ -4,6 +4,13 @@ Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app an
 
 ## Simulator builds
 
+[Build 5](https://github.com/N3moStudio/Pagefin/actions/runs/52049056403) passed 27 unit and processing tests and 12 UI tests on iPhone 17 Simulator with iOS 26.2 and Xcode 26.3. The separate dark mode run passed. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52050192994) published the [unsigned iPhone build](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.5) from commit d287d35. The SHA-256 checksum of the 1,290,040-byte IPA is 6e2f7f99d3aa84766d96e650b20e261c0bb25744e8cfb12ec4fecb331ece1a3f.
+
+- The suite replays ten real SmartDoc frames. Before the update, the photo import detector returned one incorrect crop. Afterward, it found four precise outlines and preserved the other six full frames. The test fails if a returned outline misses a labeled corner by more than 0.05 in normalized coordinates. This is a small regression sample. The [full offline comparison](../scripts/replay/README.md) isolates the detectors on a much larger set.
+- Covered local checks include QR decoding from an image, combining two ID sides, rejecting a two-page passport layout, signing and restoring, noise reduction, folder and scan access after relaunch, retaining protected images during cleanup, PDF password verification, comments in review copies, Office text extraction and print rendering of local HTML.
+- The UI suite opens the Files and Photos pickers, waits for Photos to replace its loading view and verifies that dismissal returns to the originating tool. It also creates a folder and opens the signature pad after the simulated camera handoff. See [the screenshots](../design/native/build5.png).
+- Live document capture, automatic shutter behavior, focus, QR camera access, printing to hardware and third-party share delivery remain physical-device checks. The simulator used sample QR and document images. Legacy Office previews vary with the OS. Modern Office conversion preserves text only.
+
 [Build 4](https://github.com/N3moStudio/Pagefin/actions/runs/52000253638) passed 19 unit and processing tests and 11 UI tests on iPhone 17 Simulator with iOS 26.2 and Xcode 26.3. The dark appearance rerun also passed. The source checks cover the positions, labels and available actions on all six tool screens. The picker tests open the system interfaces. Separate tests exercise image export from a saved two-page scan and a generated PDF. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52001696011) published the verified device package from commit `ec34c80`.
 
 [Tool explanations and input buttons](../design/native/tools.png) · [PDF to images](../design/native/images.png)
