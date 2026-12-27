@@ -1,5 +1,7 @@
 # Replaying document detection
 
+[Motion checks and independent footage](FIELD_TESTS.md) covers the ten recovered late starts and 117 new videos. The updated shutter is available with `--motion`. The iPhone app continues to use VisionKit.
+
 The 10 unmodified test JPEGs and normalized corner coordinates in PagefinTests/Replay come from [SmartDoc 2015 Challenge 1 v2](https://github.com/jchazalon/smartdoc15-ch1-dataset/releases/tag/v2.0.0) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are frames 15 and 45 of datasheet001 on each background. Original images remain the property of their respective authors.
 
 Jean-Christophe Burie, Joseph Chazalon, Mickaël Coustaty, Sébastien Eskenazi, Muhammad Muzzamil Luqman, Maroua Mehri, Nibal Nayef, Jean-Marc OGIER, Sophea Prum and Marçal Rusinol. “ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc)”, ICDAR 2015.
