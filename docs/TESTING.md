@@ -20,7 +20,15 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
+## Build 10 private web
+
+[Private web setup and simulator screenshots](PRIVATE-WEB.md) · [Five focused checks on iPhone 17](https://github.com/N3moStudio/Pagefin/actions/runs/52179227026)
+
+The Linux suite passed 78 tests. The iPhone run used a local page and synthetic cookies. It cannot confirm live service availability, real sign-in challenges, camera permissions or the app switcher thumbnail on a physical device.
+
 ## Build 9 verification
+
+The [main iPhone workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52177009357) passed the same 132 tests and the separate dark appearance run at `cd6987b`. The [unsigned prerelease](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.9) contains the iPhone app, share extension and widget. Its SHA-256 is `c67a02bd7fb33498e411af49bb5815debee94e370d15a7360e75e814e76c1a43`.
 
 The [integrated iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52166157068) at `4482825` compiled the iPhone Release target with Xcode 26.3 and passed 114 unit and processing tests and 18 UI tests. The separate dark appearance run also passed. This includes the library, redaction, backup, OCR, camera, retake and filing fixes described below. The earlier pending notes describe each branch before integration. The main workflow repeats the suite before packaging an unsigned device build.
 

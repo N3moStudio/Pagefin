@@ -25,3 +25,9 @@ The source and these instructions are public. Include this entry point, the PIN 
 The GitHub Actions iPhone workflow can run **private-web** checks on a feature branch. The tests use isolated profiles and a local HTML fixture in the debug simulator. They exercise both entry points, setup, an incorrect PIN, account switching, cookie separation, loss of focus, backgrounding and manual close. They never use a real Instagram account. The full suite remains mandatory on main.
 
 For a device check, use a test account on a personal iPhone. Check login, two-factor authentication, both profiles, sign-out, video playback and the app-switcher thumbnail. Confirm that returning shows Library and reopening requires the PIN. Keep real credentials and screenshots out of Actions.
+
+## iPhone 17 simulator
+
+The [build 10 feature run](https://github.com/N3moStudio/Pagefin/actions/runs/52179227026) compiled the Release target with Xcode 26.6. Four tests and one UI walkthrough passed. The walkthrough opened the browser with both the lock and the icon, entered a test PIN, switched profiles and returned to Library after Home. Separate tests checked Keychain persistence, cookie isolation, navigation rules and immediate hiding on deactivation. The screenshots below show the blank PIN prompt and the screen after returning to Pagefin.
+
+<img src="../design/native/private-pin.png" width="250" alt="Pagefin PIN prompt with circular glass number keys"> <img src="../design/native/return-to-library.png" width="250" alt="Library after returning to the app">
