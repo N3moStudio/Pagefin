@@ -1,30 +1,20 @@
 import PDFKit
 import SwiftUI
 
-struct PageMark: Sendable, Identifiable {
-    enum Kind: String, CaseIterable, Sendable {
-        case redact = "Redact"
-        case highlight = "Highlight"
-        case underline = "Underline"
-        case pen = "Draw"
-        case type = "Type"
-        var icon: String {
-            switch self {
-            case .redact: "rectangle.fill"
-            case .highlight: "highlighter"
-            case .underline: "underline"
-            case .pen: "pencil.tip"
-            case .type: "textformat"
-            }
+extension PageMark.Kind {
+    var icon: String {
+        switch self {
+        case .redact: "rectangle.fill"
+        case .highlight: "highlighter"
+        case .underline: "underline"
+        case .pen: "pencil.tip"
+        case .type: "textformat"
         }
     }
-    let id = UUID()
-    let kind: Kind
-    var points: [CGPoint]
-    var text = ""
-    var width: CGFloat = 0.006
+}
 
-    func draw(_ context: CGContext, size: CGSize) {
+extension PageMark {
+    func draw(_ context: CGContext, size: CGSize, surface: RedactionRegion.Surface) {
         let pixels = points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
         guard let start = pixels.first, let end = pixels.last else { return }
         context.saveGState()
@@ -33,9 +23,12 @@ struct PageMark: Sendable, Identifiable {
             x: min(start.x, end.x), y: min(start.y, end.y), width: abs(start.x - end.x), height: abs(start.y - end.y))
         switch kind {
         case .redact:
+            guard let redaction else { return }
+            let cover = redaction.rect(in: size, on: surface)
+            guard !cover.isEmpty else { return }
             context.setShouldAntialias(false)
             context.setFillColor(UIColor.black.cgColor)
-            context.fill(rect.insetBy(dx: -size.width * 0.002, dy: -size.width * 0.002).integral)
+            context.fill(cover)
         case .highlight:
             context.setBlendMode(.multiply)
             context.setFillColor(UIColor.systemYellow.withAlphaComponent(0.55).cgColor)
@@ -59,15 +52,12 @@ struct PageMark: Sendable, Identifiable {
     }
 }
 
-struct MarkupPlan: Sendable {
-    var marks = [Int: [PageMark]]()
-    var watermark = ""
-    var numbers = false
-    func draw(_ context: CGContext, size: CGSize, index: Int, count: Int) {
+extension MarkupPlan {
+    func draw(_ context: CGContext, size: CGSize, index: Int, count: Int, surface: RedactionRegion.Surface) {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
         let items = marks[index] ?? []
-        for mark in items where mark.kind != .redact { mark.draw(context, size: size) }
+        for mark in items where mark.kind != .redact { mark.draw(context, size: size, surface: surface) }
         if !watermark.isEmpty {
             context.saveGState()
             context.translateBy(x: size.width / 2, y: size.height / 2)
@@ -93,7 +83,7 @@ struct MarkupPlan: Sendable {
                 at: CGPoint(x: (size.width - rect.width) / 2, y: size.height - rect.height * 1.25),
                 withAttributes: attrs)
         }
-        for mark in items where mark.kind == .redact { mark.draw(context, size: size) }
+        for mark in items where mark.kind == .redact { mark.draw(context, size: size, surface: surface) }
     }
     func flatten(_ image: UIImage, index: Int, count: Int) -> UIImage {
         let f = UIGraphicsImageRendererFormat()
@@ -101,13 +91,14 @@ struct MarkupPlan: Sendable {
         f.opaque = true
         return UIGraphicsImageRenderer(size: image.size, format: f).image { renderer in
             image.draw(at: .zero)
-            draw(renderer.cgContext, size: image.size, index: index, count: count)
+            draw(renderer.cgContext, size: image.size, index: index, count: count, surface: .bitmap)
         }
     }
     // Never draw a cover on an existing PDF. Only the already composited bitmap
     // enters a new PDF context. No metadata, source text or annotations are copied.
     func export(_ scan: Scan, archive: Archive) throws -> URL {
         guard !scan.pages.isEmpty else { throw ScannerError.unreadable }
+        try validate(for: scan)
         let folder = URL.temporaryDirectory.appendingPathComponent("PagefinExports").appendingPathComponent(
             UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -169,13 +160,16 @@ struct ReviewFile: Identifiable {
 struct MarkupEditor: View {
     let session: Session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.displayScale) private var displayScale
     @State private var index: Int
-    @State private var plan = MarkupPlan()
+    @State private var plan: MarkupPlan
     @State private var tool = PageMark.Kind.redact
     @State private var text = ""
     @State private var thickness = 0.006
     @State private var image: UIImage?
     @State private var drawing: PageMark?
+    @GestureState private var liveRedaction: PageMark? = nil
+    @State private var confirmClose = false
     @State private var busy = false
     @State private var message: String?
     @State private var copy: ReviewFile?
@@ -185,6 +179,7 @@ struct MarkupEditor: View {
     init(session: Session) {
         self.session = session
         _index = State(initialValue: session.selected)
+        _plan = State(initialValue: MarkupPlan(for: session.document))
     }
     private var count: Int { session.document.pages.count }
     private var hasMarks: Bool { plan.numbers || !plan.watermark.isEmpty || plan.marks.values.contains { !$0.isEmpty } }
@@ -194,7 +189,9 @@ struct MarkupEditor: View {
                 if let copy {
                     PDFCanvas(pdf: copy.pdf)
                     Text(
-                        "Inspect every page. This image-only copy omits OCR and notes. The original remains in Library if saved."
+                        plan.hasRedactions
+                            ? "Check every box before sharing. Only this edited PDF hides the covered content. The original still shows it."
+                            : "Inspect every page. This image-only copy omits OCR and notes. The original remains in Library if saved."
                     ).font(.footnote)
                     Button("Share edited PDF", systemImage: "square.and.arrow.up") {
                         share = FavoriteShare(files: [copy.url])
@@ -233,34 +230,34 @@ struct MarkupEditor: View {
                     if tool == .type { TextField("Text to place", text: $text).textFieldStyle(.roundedBorder) }
                     Text(
                         tool == .redact
-                            ? "Drag over private text. Cover all edges. Only the edited PDF removes covered pixels and hidden text."
+                            ? "Drag diagonally to cover the entire item. Only the edited PDF removes covered pixels and hidden text."
                             : tool == .type ? "Tap the page to place your text." : "Drag on the page to mark it."
                     ).font(.footnote).foregroundStyle(.secondary)
                 }
-                if let message { Text(message).foregroundStyle(.red) }
             }.padding().navigationTitle(copy == nil ? "Markup & redact" : "Check edited copy")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }.accessibilityIdentifier("closeMarkup")
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(copy == nil ? "Preview" : "Edit") {
-                            if copy != nil { copy = nil } else { render() }
-                        }.disabled(!hasMarks)
-                    }
-                }
-        }.disabled(busy).interactiveDismissDisabled(busy).overlay {
+                .toolbar { markupToolbar }
+        }.disabled(busy).interactiveDismissDisabled(busy || plan.hasRedactions).overlay {
             if busy {
                 ProgressView("Creating a clean PDF…").padding().background(
                     .regularMaterial, in: .rect(cornerRadius: 16))
             }
         }
+        .alert("Markup & redact", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(message ?? "")
+        }
         .task(id: index) {
             do {
-                let result = try await session.processor.preview(session.document.pages[index])
+                let scan = session.document
+                try plan.validate(for: scan)
+                guard scan.pages.indices.contains(index) else { throw ScannerError.unreadable }
+                let result = try await session.processor.preview(scan.pages[index])
                 if !Task.isCancelled { image = result }
-            } catch { message = error.localizedDescription }
+            } catch {
+                if !Task.isCancelled { message = error.localizedDescription }
+            }
         }
         .sheet(item: $share) { FavoriteActivity(copy: $0) }
         .sheet(isPresented: $options) {
@@ -276,6 +273,30 @@ struct MarkupEditor: View {
             }.presentationDetents([.medium, .large])
         }
     }
+    @ToolbarContentBuilder
+    private var markupToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Close") {
+                if plan.hasRedactions { confirmClose = true } else { dismiss() }
+            }.accessibilityIdentifier("closeMarkup")
+                .confirmationDialog(
+                    "Discard redactions?", isPresented: $confirmClose, titleVisibility: .visible
+                ) {
+                    Button("Discard edits", role: .destructive) { dismiss() }
+                    Button("Keep editing", role: .cancel) {}
+                } message: {
+                    Text(
+                        "The original still shows the covered content. Use Share edited PDF in Preview to keep a redacted copy."
+                    )
+                }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button(copy == nil ? "Preview" : "Edit") {
+                if copy != nil { copy = nil } else { render() }
+            }.accessibilityIdentifier("previewMarkup").disabled(!hasMarks || liveRedaction != nil || drawing != nil)
+        }
+    }
+
     private func move(_ step: Int) {
         image = nil
         drawing = nil
@@ -285,25 +306,49 @@ struct MarkupEditor: View {
         GeometryReader { proxy in
             Canvas { ctx, size in
                 var live = plan
-                if let drawing { live.marks[index, default: []].append(drawing) }
-                ctx.withCGContext { live.draw($0, size: size, index: index, count: count) }
-            }.contentShape(.rect).gesture(
-                DragGesture(minimumDistance: 0).onChanged { value in
-                    let p = CGPoint(
-                        x: min(1, max(0, value.location.x / max(1, proxy.size.width))),
-                        y: min(1, max(0, value.location.y / max(1, proxy.size.height))))
-                    if drawing == nil {
-                        drawing = PageMark(kind: tool, points: [p], text: text, width: thickness)
-                    } else if tool != .type {
-                        drawing?.points.append(p)
-                    }
-                }.onEnded { _ in
-                    if let drawing, tool == .type ? !text.isEmpty : drawing.points.count > 1 {
-                        plan.marks[index, default: []].append(drawing)
-                    }
-                    drawing = nil
-                })
+                if let mark = liveRedaction ?? drawing { live.marks[index, default: []].append(mark) }
+                ctx.withCGContext {
+                    live.draw($0, size: size, index: index, count: count, surface: .editor(scale: displayScale))
+                }
+            }.contentShape(.rect)
+                .gesture(markGesture(in: proxy.size))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Markup page \(index + 1)")
+                .accessibilityIdentifier("markupPage")
         }
+    }
+
+    private func markGesture(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($liveRedaction) { value, mark, _ in
+                if tool == .redact {
+                    mark = PageMark.redactionDrag(from: value.startLocation, to: value.location, in: size)
+                }
+            }
+            .onChanged { value in
+                guard tool != .redact else { return }
+                let p = CGPoint(
+                    x: min(1, max(0, value.location.x / max(1, size.width))),
+                    y: min(1, max(0, value.location.y / max(1, size.height))))
+                if drawing == nil {
+                    drawing = PageMark(kind: tool, points: [p], text: text, width: thickness)
+                } else if tool != .type {
+                    drawing?.points.append(p)
+                }
+            }
+            .onEnded { value in
+                defer { drawing = nil }
+                if tool == .redact {
+                    guard let mark = PageMark.redactionDrag(from: value.startLocation, to: value.location, in: size)
+                    else {
+                        message = "No redaction was added. Drag diagonally to draw a box around the entire item."
+                        return
+                    }
+                    plan.marks[index, default: []].append(mark)
+                } else if let drawing, tool == .type ? !text.isEmpty : drawing.points.count > 1 {
+                    plan.marks[index, default: []].append(drawing)
+                }
+            }
     }
     private func render() {
         let work = plan

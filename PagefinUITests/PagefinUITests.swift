@@ -35,6 +35,42 @@ final class PagefinUITests: XCTestCase {
         attach("Batch export")
     }
 
+    @MainActor func testRedactionPreviewAndDiscardProtection() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        let scan = app.buttons["Return one page"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        scan.tap()
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        app.buttons["Edit"].tap()
+        app.buttons["Markup & redact"].tap()
+        let page = app.descendants(matching: .any)["markupPage"]
+        XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        let preview = app.buttons["previewMarkup"]
+        XCTAssertFalse(preview.isEnabled)
+        page.tap()
+        let ok = app.alerts.buttons["OK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 5))
+        ok.tap()
+        XCTAssertFalse(preview.isEnabled)
+        let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.36))
+        let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.12))
+        start.press(forDuration: 0.15, thenDragTo: end)
+        XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        preview.tap()
+        XCTAssertTrue(app.buttons["Share edited PDF"].waitForExistence(timeout: 20))
+        attach("Redacted copy")
+        let close = app.buttons["closeMarkup"]
+        close.tap()
+        let discard = app.buttons["Discard edits"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+    }
+
     @MainActor func testCardAndSignature() {
         continueAfterFailure = false
         let app = XCUIApplication()

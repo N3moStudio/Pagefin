@@ -43,6 +43,14 @@ bash scripts/test-portable.sh
 
 The script starts with the core tests, then verifies 2,500 deterministic stack operations including page moves, retakes, undo, extraction and saving and reopening a 25–75 page catalog. Each step checks page identity and text order. The camera checks write CSV files to build/portable. It tests 430 scenes, 144 shaded scenes and 120 additional noise cases. The recordings used for the large video replay are separate. See [replay instructions](../scripts/replay/live/BUILD9.md#reproduce).
 
+### Redaction checks on `fix/redaction-coverage`
+
+This branch is separate from the pending Build 9 release. The previous editor rounded black rectangles outward in screen points. On a 320 × 480 canvas mapped to a 1,600 × 2,400 bitmap, the old math showed four extra pixels covered at the top of the test selection. The editor now rounds inward on the display pixel grid. The output bitmap rounds outward with a safety margin. A quick drag uses the touch-down and lift locations. A tap or a stroke under two points in either direction produces a warning. Export stops if a marked box is invalid or if the image sequence has changed since the editor opened.
+
+- **Portable coverage** — a clean `swift test` passed 36 tests including six [redaction tests](../PagefinTests/RedactionTests.swift). The geometry sweep checked 3,600 combinations of boxes, page shapes, editor sizes and display scales. A separate seeded sample of 100,000 drags using the Swift model produced 94,036 boxes with complete coverage and rejected 5,964 outside or undersized selections. These checks measure geometry only.
+- **Other regressions** — `bash scripts/test-portable.sh` passed 2,500 stack operations, 183 fully visible corner cases and four shutter tests. The 694 camera scenes yielded 331 correct captures, 342 idle controls, 21 skips and zero wrong or duplicate shots. An isolated Linux test combining the core changes here with the library recovery changes from `36e235d` passed all 44 tests.
+- **Pending iPhone verification** — run the existing full-page redaction test, `testPartialRedactionsStayOnTheirOwnPagesAndRejectStaleExport` and `testRedactionPreviewAndDiscardProtection` in the simulator. The latter tests exercise two-page PDF rendering, a rejected tap, a reverse drag, Preview and the discard dialog. Check the actual PDF before sharing. Only **Share edited PDF** sends the redacted copy. The original remains unchanged.
+
 ### Physical testing
 
 Check camera focus, motion, book turns, glare, real Live Activities, App Group signing, app-to-app delivery, form saving, and interrupted multi-device sync using test documents. Keep the original until you have reviewed every page of the resulting file. Local and simulated tests cannot validate those real-world conditions.
