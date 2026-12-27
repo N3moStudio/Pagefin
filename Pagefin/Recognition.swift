@@ -2,7 +2,30 @@ import CoreImage
 import PDFKit
 import Vision
 
+struct ReadingOptions: Sendable, Equatable {
+    var language = ""
+    var correctWords = true
+    static func name(_ code: String) -> String {
+        code.isEmpty ? "Automatic" : Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+
+    func request() -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.automaticallyDetectsLanguage = language.isEmpty
+        if !language.isEmpty { request.recognitionLanguages = [language] }
+        request.usesLanguageCorrection = correctWords
+        return request
+    }
+}
+
 extension Processor {
+    func supportedLanguages() -> [String] {
+        let languages = (try? ReadingOptions().request().supportedRecognitionLanguages()) ?? []
+        return Array(Set(languages)).sorted {
+            ReadingOptions.name($0).localizedStandardCompare(ReadingOptions.name($1)) == .orderedAscending
+        }
+    }
     static func embeddedLines(_ page: PDFPage) -> [TextLine] {
         let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
         guard page.numberOfCharacters > 0, let ref = page.pageRef,
@@ -19,10 +42,12 @@ extension Processor {
         }
     }
 
-    static func recognize(_ cg: CGImage, handwriting: Bool, thorough: Bool = false) throws -> [TextLine] {
+    static func recognize(_ cg: CGImage, handwriting: Bool, thorough: Bool = false, options: ReadingOptions = .init())
+        throws -> [TextLine]
+    {
         let start = Trace.now
         let source = CIImage(cgImage: cg)
-        let primary = try readLines(source, minimumHeight: handwriting ? 0.005 : 0.008)
+        let primary = try readLines(source, minimumHeight: handwriting ? 0.005 : 0.008, options: options)
         var lines = primary
         let retry = thorough || handwriting || TextRecovery.needsRetry(primary)
         if retry {
@@ -37,7 +62,7 @@ extension Processor {
                 ]
             ).applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.45])
             do {
-                let additional = try readLines(enhanced, minimumHeight: 0.004)
+                let additional = try readLines(enhanced, minimumHeight: 0.004, options: options)
                 lines = TextRecovery.combine(primary, with: additional)
                 if primary.isEmpty && lines.isEmpty { lines = additional }
             } catch {
@@ -58,11 +83,9 @@ extension Processor {
         return lines
     }
 
-    private static func readLines(_ source: CIImage, minimumHeight: Float) throws -> [TextLine] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.automaticallyDetectsLanguage = true
-        request.usesLanguageCorrection = true
+    private static func readLines(_ source: CIImage, minimumHeight: Float, options: ReadingOptions) throws -> [TextLine]
+    {
+        let request = options.request()
         request.minimumTextHeight = minimumHeight
         try VNImageRequestHandler(ciImage: source, options: [:]).perform([request])
         let lines: [TextLine] = (request.results ?? []).compactMap { observation in
@@ -83,12 +106,12 @@ extension Processor {
         return lines
     }
 
-    func retry(_ page: Sheet, handwriting: Bool) throws -> Sheet {
+    func retry(_ page: Sheet, handwriting: Bool, options: ReadingOptions = .init()) throws -> Sheet {
         Trace.log("ocr.retry", ["handwriting": handwriting ? 1 : 0])
         let data = try Data(contentsOf: archive.image(page.image))
         guard let cg = try Self.decoded(data).cgImage else { throw ScannerError.unreadable }
         var result = page
-        result.lines = try Self.recognize(cg, handwriting: handwriting, thorough: true)
+        result.lines = try Self.recognize(cg, handwriting: handwriting, thorough: true, options: options)
         result.quality = Self.inspect(cg, lines: result.lines)
         guard !result.lines.isEmpty else { throw ScannerError.noText }
         result.correction = nil

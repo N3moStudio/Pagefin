@@ -192,8 +192,9 @@ struct Organizer: View {
                     name = ""
                     merge = true
                 }.disabled(chosen.count < 2 || chosen.contains(where: \.hasUnprocessedPages))
-                Button("Export", systemImage: "square.and.arrow.up") { batch = true }.disabled(
-                    chosen.contains(where: \.hasUnprocessedPages))
+                Button("Export", systemImage: "square.and.arrow.up") { batch = true }
+                    .accessibilityIdentifier("batchExport").disabled(
+                        chosen.contains(where: \.hasUnprocessedPages))
             }
             Button("Delete", systemImage: "trash", role: .destructive) { confirm = true }
         }.font(.subheadline.bold()).labelStyle(.titleOnly).padding().glassEffect().padding(.bottom, 6)
@@ -210,7 +211,7 @@ struct Organizer: View {
                     }
                 }
                 Text("Exports one document per scan, or one image per page. Copies have no password.")
-                Button("Prepare \(chosen.count) scans") {
+                Button(chosen.count == 1 ? "Prepare 1 scan" : "Prepare \(chosen.count) scans") {
                     batch = false
                     export()
                 }

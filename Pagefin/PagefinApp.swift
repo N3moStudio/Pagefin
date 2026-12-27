@@ -118,6 +118,7 @@ struct Home: View {
                 "camera": action == .camera ? 1 : 0, "pages": scan.pages.count,
                 "tool": tool.flatMap { Tool.allCases.firstIndex(of: $0) } ?? -1,
             ])
+        library.editingID = scan.id
         active = Session(scan: scan, store: library, archive: storage, route: action, tool: tool)
     }
 
@@ -180,13 +181,14 @@ struct Home: View {
                         query: $query,
                         open: { scan in
                             begin(scan, .review)
-                            if !query.isEmpty {
-                                active?.findText = query
-                                if let match = scan.pages.firstIndex(where: {
-                                    $0.text.localizedCaseInsensitiveContains(query)
-                                }) {
-                                    active?.selected = match
-                                }
+                            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !term.isEmpty,
+                                let match = scan.pages.firstIndex(where: {
+                                    $0.text.localizedCaseInsensitiveContains(term)
+                                })
+                            {
+                                active?.findText = term
+                                active?.selected = match
                             }
                         }, append: { begin($0) },
                         delete: { pendingDelete = $0 }
@@ -345,6 +347,7 @@ struct Home: View {
         .fullScreenCover(
             item: $active,
             onDismiss: {
+                library.editingID = nil
                 library.clean()
             }
         ) { session in Editor(session: session) }

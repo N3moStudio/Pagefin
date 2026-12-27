@@ -188,15 +188,27 @@ final class Session: Identifiable {
                 for index in 0..<total {
                     progress = "Saving page \(index + 1) of \(total)…"
                     let image: UIImage
+                    var originalLayout: UIImage?
                     if let layout {
                         let first = index * batch
                         let images = try (first..<min(first + batch, count)).map { try page($0) }
                         image = try layout.compose(images)
+                        if originals.count == count
+                            && originals[first..<min(first + batch, count)].contains(where: { $0 != nil })
+                        {
+                            // Recover both sides in their original order, including a side
+                            // the user captured manually without a crop.
+                            let frames = try images.enumerated().map { i, rendered in
+                                guard let raw = originals[first + i] else { return rendered }
+                                return try Processor.decoded(Data(contentsOf: raw), maxEdge: 1900)
+                            }
+                            originalLayout = try layout.compose(frames)
+                        }
                     } else {
                         image = try page(index)
                     }
                     let original = layout == nil && originals.indices.contains(index) ? originals[index] : nil
-                    let staged = try await processor.stage(image, original: original)
+                    let staged = try await processor.stage(image, original: original, originalLayout: originalLayout)
                     if retaking {
                         progress = "Reading replacement page…"
                         accept(try await processor.read(staged))

@@ -13,19 +13,24 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
         app.buttons["Edit"].tap()
         app.buttons["Markup & redact"].tap()
-        let close = app.navigationBars.buttons["Close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        let close = app.buttons["closeMarkup"]
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 10))
         attach("Markup")
         close.tap()
-        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        let save = app.navigationBars.buttons["Save"]
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        save.tap()
         let manage = app.buttons["manageScans"]
         XCTAssertTrue(manage.wait(for: \.isHittable, toEqual: true, timeout: 10))
         manage.tap()
         let row = app.buttons["selectScan"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
+        let batch = app.buttons["batchExport"]
+        XCTAssertTrue(batch.wait(for: \.isHittable, toEqual: true, timeout: 10))
         attach("Manage scans")
-        app.buttons["Export"].tap()
+        batch.tap()
         XCTAssertTrue(app.navigationBars["Batch export"].waitForExistence(timeout: 10))
         attach("Batch export")
     }
@@ -136,6 +141,12 @@ final class PagefinUITests: XCTestCase {
         reviewText.tap()
         let retry = app.buttons["retryOCR"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        app.buttons["readingOptions"].tap()
+        let options = app.navigationBars["OCR options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 8))
+        attach("OCR options")
+        options.buttons["Close"].tap()
+        XCTAssertTrue(retry.wait(for: \.isHittable, toEqual: true, timeout: 8))
         retry.tap()
         XCTAssertTrue(app.buttons["undoOCR"].waitForExistence(timeout: 40))
         attach("Read text")

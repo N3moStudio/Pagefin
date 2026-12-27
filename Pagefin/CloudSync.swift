@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -19,7 +20,9 @@ struct ScanSnapshot: Codable, Sendable {
                 throw ScannerError.tooLarge
             }
             let bytes = try Data(contentsOf: url)
+            guard bytes.count == size else { throw ScannerError.unreadable }
             budget -= bytes.count
+            scan.pages[i].signature = SHA256.hash(data: bytes).description
             images.append(bytes)
             scan.pages[i].original = nil
             scan.pages[i].beforeEdits = nil
@@ -30,19 +33,34 @@ struct ScanSnapshot: Codable, Sendable {
             Set(scan.pages.map(\.id)).count == images.count
         else { throw ScannerError.unreadable }
         var result = scan
+        var created = [URL]()
+        var success = false
+        defer {
+            if !success {
+                for url in created { try? FileManager.default.removeItem(at: url) }
+            }
+        }
+        var budget = 90_000_000
         for (i, bytes) in images.enumerated() {
             try autoreleasepool {
-                guard bytes.starts(with: [0xff, 0xd8]) else { throw ScannerError.unreadable }
+                guard bytes.count <= budget, bytes.starts(with: [0xff, 0xd8]),
+                    SHA256.hash(data: bytes).description == scan.pages[i].signature
+                else { throw ScannerError.unreadable }
+                budget -= bytes.count
                 let id = UUID()
                 let thumb = try Processor.decoded(bytes, maxEdge: 220)
                 result.pages[i].image = id
                 result.pages[i].original = nil
                 result.pages[i].beforeEdits = nil
                 try bytes.write(to: archive.image(id), options: [.atomic, .completeFileProtection])
-                try thumb.jpegData(compressionQuality: 0.8)?.write(
-                    to: archive.image(id, thumbnail: true), options: [.atomic, .completeFileProtection])
+                created.append(archive.image(id))
+                let preview = archive.image(id, thumbnail: true)
+                guard let jpeg = thumb.jpegData(compressionQuality: 0.8) else { throw ScannerError.unreadable }
+                try jpeg.write(to: preview, options: [.atomic, .completeFileProtection])
+                created.append(preview)
             }
         }
+        success = true
         return result
     }
 }
@@ -135,7 +153,11 @@ actor SnapshotFolder {
     func sync(_ library: Library, restore: Bool = false) async {
         guard !running, let storage = library.archive, let data = prefs.data(forKey: "cloudFolder") else { return }
         running = true
-        defer { running = false }
+        library.beginBackup()
+        defer {
+            library.endBackup()
+            running = false
+        }
         var saved = 0
         var received = 0
         var failures = 0
@@ -146,7 +168,9 @@ actor SnapshotFolder {
             let local = library.syncable
             let ids = Set(local.map(\.id)).union(remote.keys)
             for (i, id) in ids.enumerated() {
-                guard prefs.data(forKey: "cloudFolder") == data, UIApplication.shared.applicationState == .active else {
+                guard !Task.isCancelled, prefs.data(forKey: "cloudFolder") == data,
+                    UIApplication.shared.applicationState == .active
+                else {
                     break
                 }
                 status = "Checking \(i+1) of \(ids.count)…"
@@ -158,6 +182,10 @@ actor SnapshotFolder {
                         let stamp = SnapshotFolder.stamp(current)
                         if let item = remote[id], item.time > stamp {
                             let newer = try await directory.download(item)
+                            guard !Task.isCancelled, library.syncable.contains(current) else {
+                                library.clean()
+                                continue
+                            }
                             try library.applySync(newer, replacing: current, keepLocal: old != stamp)
                             received += 1
                             known[key] = NSNumber(value: item.time)
@@ -165,6 +193,10 @@ actor SnapshotFolder {
                             if remote[id]?.time != stamp {
                                 if let item = remote[id], old != item.time {
                                     let conflict = try await directory.download(item)
+                                    guard !Task.isCancelled, library.syncable.contains(current) else {
+                                        library.clean()
+                                        continue
+                                    }
                                     try library.keepConflict(conflict)
                                 }
                                 guard library.syncable.contains(current) else { continue }
@@ -175,13 +207,19 @@ actor SnapshotFolder {
                         }
                     } else if let item = remote[id], !library.contains(id), restore || old == nil {
                         let scan = try await directory.download(item)
-                        guard !library.contains(id) else { continue }
+                        guard !Task.isCancelled, !library.contains(id) else {
+                            library.clean()
+                            continue
+                        }
                         try library.insertCopies([scan])
                         received += 1
                         known[key] = NSNumber(value: item.time)
                     }
                     prefs.set(known, forKey: "cloudRevisions")
-                } catch { failures += 1 }
+                } catch {
+                    failures += 1
+                    library.clean()
+                }
             }
             status = "\(saved) backed up · \(received) downloaded · \(failures) failed"
             if failures > 0 {

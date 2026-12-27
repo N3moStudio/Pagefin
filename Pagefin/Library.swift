@@ -15,9 +15,20 @@ final class Library {
         return visible.sorted { ranks[$0.id, default: -1] < ranks[$1.id, default: -1] }
     }
     var trash: [Scan] { catalog.filter { $0.deletedAt != nil && !isLocked($0.id) } }
+    // A scan may open while a coordinated provider read is waiting for iCloud.
+    // Never let a late download replace the copy in the editor.
+    var editingID: UUID?
+    private var stagingBackup = false
+    private var cleanupPending = false
+    func beginBackup() { stagingBackup = true }
+    func endBackup() {
+        stagingBackup = false
+        if cleanupPending { clean() }
+    }
     var syncable: [Scan] {
         scans.filter {
-            $0.canSync && index.keys[$0.id] == nil && index.membership[$0.id].map { index.keys[$0] == nil } != false
+            $0.id != editingID && $0.canSync && index.keys[$0.id] == nil
+                && index.membership[$0.id].map { index.keys[$0] == nil } != false
         }
     }
     func lockedScans(in folder: UUID?) -> [UUID] {
@@ -33,7 +44,14 @@ final class Library {
         generation += 1
         unlocked.removeAll()
     }
-    func clean() { try? archive?.removeUnusedImages(in: catalog) }
+    func clean() {
+        guard editingID == nil, !stagingBackup else {
+            cleanupPending = true
+            return
+        }
+        cleanupPending = false
+        try? archive?.removeUnusedImages(in: catalog)
+    }
     func edit(_ change: (inout LibraryIndex) -> Void) {
         var next = index
         change(&next)
@@ -137,9 +155,11 @@ final class Library {
         try insertCopies([copy])
     }
     func applySync(_ scan: Scan, replacing prior: Scan, keepLocal: Bool) throws {
-        guard scan.id == prior.id, syncable.contains(prior) else { throw ScannerError.storage }
+        guard scan.id == prior.id, scan.canSync, syncable.contains(prior) else { throw ScannerError.storage }
         var next = catalog.filter { $0.id != scan.id }
-        if keepLocal {
+        // Backups omit private originals. A remote replacement cannot be the
+        // only surviving copy of the local image before cropping.
+        if keepLocal || prior.pages.contains(where: { $0.original != nil }) {
             var conflict = prior
             conflict.id = UUID()
             conflict.title += " · Conflict"
@@ -165,7 +185,7 @@ final class Library {
             }
             state.order.removeAll { ids.contains($0) }
         }
-        try archive?.removeUnusedImages(in: catalog)
+        clean()
     }
     func label(_ ids: Set<UUID>, text: String) throws {
         guard ids.isSubset(of: Set(scans.map(\.id))) else { throw ScannerError.locked }

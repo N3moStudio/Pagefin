@@ -418,16 +418,72 @@ extension PagefinTests {
         XCTAssertEqual(details.total, "$13.20")
         XCTAssertNil(ReceiptDetails("Subtotal 42.00").total)
     }
+    func testSeparatedReceiptLabelsAndFalseTotals() {
+        let receipt = ReceiptDetails(
+            "West Pier\nSubtotal\n1.020,00 €\nVAT 20%\n204,00 €\nGratuity 6,00 €\nGrand total:\nEUR 1.230,00\nTotal savings 3,00\nTotal items 18"
+        )
+        XCTAssertEqual(receipt.subtotal, "1.020,00 €")
+        XCTAssertEqual(receipt.tax, "204,00 €")
+        XCTAssertEqual(receipt.tip, "6,00 €")
+        XCTAssertEqual(receipt.total, "EUR 1.230,00")
+        XCTAssertNil(ReceiptDetails("Tax ID 1234567\nTotal discounts 200").tax)
+        XCTAssertNil(ReceiptDetails("Total points 200\nTotal items 4").total)
+        let copied = ReceiptDetails("=SUM(1,2)\nTotal $14.00").table
+        XCTAssertTrue(copied.contains("\n'=SUM(1,2)\t"))
+    }
     func testBookModeRejectsTransientDisruptionsAndSamePrint() {
-        let a = [Int](repeating: 5, count: 384)
-        let b = [Int](repeating: 37, count: 384)
+        let a = (0..<384).map { $0.isMultiple(of: 3) ? 6 : 56 }
+        let b = (0..<384).map { $0.isMultiple(of: 7) ? 54 : 3 }
         var turn = PageTurn(reference: a)
         for _ in 0..<5 { XCTAssertFalse(turn.update(b, disrupted: false)) }
         for _ in 0..<3 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
         for _ in 0..<7 { XCTAssertFalse(turn.update(a, disrupted: false)) }
+        // The old page returned, so a new interruption is required.
+        for _ in 0..<5 { XCTAssertFalse(turn.update(b, disrupted: false)) }
+        for _ in 0..<2 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
         for _ in 0..<3 { XCTAssertFalse(turn.update(b, disrupted: false)) }
         XCTAssertTrue(turn.update(b, disrupted: false))
         XCTAssertFalse(turn.update(b, disrupted: false))
+    }
+    func testBookModeGuardsAgainstExposureAndLongBlankInterruptions() {
+        let page = (0..<384).map { $0.isMultiple(of: 4) ? 6 : 56 }
+        let darker = page.map { $0 / 2 }
+        let next = (0..<384).map { $0.isMultiple(of: 7) ? 54 : 3 }
+        var turn = PageTurn(reference: page)
+        var shutter = LiveShutter()
+        shutter.saved()
+        for i in 1...20 {
+            XCTAssertFalse(shutter.update(LiveFrame(), at: Double(i) / 10, auto: true, waitForNewPrint: true))
+            XCTAssertEqual(shutter.guide, .turn)
+            XCTAssertFalse(turn.update(nil, disrupted: true))
+        }
+        for _ in 1...7 { XCTAssertFalse(turn.update(darker, disrupted: false)) }
+        for _ in 1...4 {
+            XCTAssertFalse(turn.update(nil, disrupted: true))
+            XCTAssertFalse(turn.update(next, disrupted: false))
+        }
+        for _ in 1...5 { XCTAssertFalse(turn.update(next, disrupted: false)) }
+    }
+    func testAutoCaptureDefersSmallOffAxisAndAmbiguousLandscapeRegions() {
+        func frame(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> LiveFrame {
+            LiveFrame(
+                corners: [
+                    CGPoint(x: x, y: y), CGPoint(x: x + w, y: y), CGPoint(x: x + w, y: y + h), CGPoint(x: x, y: y + h),
+                ],
+                mode: 1, edgeScore: 65, light: 160, sharpness: 140, detail: 120)
+        }
+        let offAxis = frame(0.07, 0.30, 0.46, 0.4)
+        XCTAssertFalse(offAxis.trusted)
+        XCTAssertEqual(offAxis.problem, .center)
+        XCTAssertTrue(frame(0.27, 0.30, 0.46, 0.4).trusted)
+        var landscape = frame(0.07, 0.32, 0.86, 0.36)
+        landscape.edgeScore = 62
+        XCTAssertFalse(landscape.trusted)
+        landscape.edgeScore = 70
+        XCTAssertTrue(landscape.trusted)
+        var card = frame(0.10, 0.36, 0.80, 0.28)
+        card.edgeScore = 62
+        XCTAssertTrue(card.trusted)
     }
     func testSharperFrameNeedsMatchingStableCorners() {
         var frame = LiveFrame(

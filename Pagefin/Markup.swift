@@ -241,7 +241,9 @@ struct MarkupEditor: View {
             }.padding().navigationTitle(copy == nil ? "Markup & redact" : "Check edited copy")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }.accessibilityIdentifier("closeMarkup")
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(copy == nil ? "Preview" : "Edit") {
                             if copy != nil { copy = nil } else { render() }

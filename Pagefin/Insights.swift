@@ -102,16 +102,13 @@ struct Insights: View {
                     if let value = details.date { LabeledContent("Date", value: value) }
                     if let value = details.subtotal { LabeledContent("Subtotal", value: value) }
                     if let value = details.tax { LabeledContent("Tax", value: value) }
+                    if let value = details.tip { LabeledContent("Tip", value: value) }
                     if let value = details.total { LabeledContent("Total", value: value) }
                     if details.total == nil && details.subtotal == nil {
                         Text("No labeled totals found.").foregroundStyle(.secondary)
                     } else {
                         Button("Copy receipt details", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.string =
-                                ["Merchant", "Date", "Subtotal", "Tax", "Total"].joined(separator: "\t") + "\n"
-                                + [details.merchant, details.date, details.subtotal, details.tax, details.total].map {
-                                    $0 ?? ""
-                                }.joined(separator: "\t")
+                            UIPasteboard.general.string = details.table
                         }
                     }
                 } header: {

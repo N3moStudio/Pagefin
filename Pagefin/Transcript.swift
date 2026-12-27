@@ -5,6 +5,9 @@ struct Transcript: View {
     var handwriting = false
     @Environment(\.dismiss) private var dismiss
     @State private var details = false
+    @State private var settings = false
+    @State private var options = ReadingOptions()
+    @State private var languages = [String]()
     @State private var text = ""
     @State private var selection: TextSelection?
     @State private var proposed: Sheet?
@@ -54,7 +57,7 @@ struct Transcript: View {
                     } else if page?.recognition == .embedded {
                         Label("Text from the original PDF", systemImage: "doc.text")
                     } else {
-                        Label("Automatic language detection", systemImage: "globe")
+                        Label("Recognized text", systemImage: "text.viewfinder")
                     }
                 }.font(.footnote).foregroundStyle(.secondary)
                 if !suspects.isEmpty {
@@ -73,9 +76,22 @@ struct Transcript: View {
                         }
                     }
                 }
-                Button("Page details & actions", systemImage: "text.magnifyingglass") { details = true }
-                    .font(.subheadline).disabled(text.isEmpty || busy)
-                    .sheet(isPresented: $details) { Insights(text: text, lines: page?.lines ?? []) }
+                HStack {
+                    Button("Page details & actions", systemImage: "text.magnifyingglass") { details = true }
+                        .disabled(text.isEmpty)
+                        .sheet(isPresented: $details) { Insights(text: text, lines: page?.lines ?? []) }
+                    Spacer()
+                    Button {
+                        settings = true
+                    } label: {
+                        Label(
+                            "OCR options",
+                            systemImage: options == ReadingOptions() ? "slider.horizontal.3" : "checkmark.circle.fill"
+                        )
+                        .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                    }.accessibilityIdentifier("readingOptions")
+                }.font(.subheadline).disabled(busy)
+                    .sheet(isPresented: $settings) { readingOptions }
                 TextEditor(text: $text, selection: $selection).focused($focused).accessibilityLabel("Page text")
                     .disabled(busy)
                 HStack {
@@ -112,6 +128,38 @@ struct Transcript: View {
         }
     }
 
+    private var readingOptions: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Language", selection: $options.language) {
+                        Text("Automatic").tag("")
+                        ForEach(languages, id: \.self) { code in
+                            Text(ReadingOptions.name(code)).tag(code)
+                        }
+                    }.pickerStyle(.navigationLink)
+                    Toggle("Correct spelling", isOn: $options.correctWords)
+                } header: {
+                    Text("Next reading of this page")
+                } footer: {
+                    Text(
+                        "Pick the printed language if Pagefin gets it wrong. Try turning off spelling correction for serial numbers, names or ID codes. Always check the result against the image."
+                    )
+                }
+                Button("Retry OCR", systemImage: "arrow.clockwise") {
+                    settings = false
+                    read(false)
+                }
+                Button("Read handwriting", systemImage: "pencil") {
+                    settings = false
+                    read(true)
+                }
+            }.navigationTitle("OCR options").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Close") { settings = false } }
+                .task { languages = await session.processor.supportedLanguages() }
+        }.presentationDetents([.medium, .large])
+    }
+
     private func reset() {
         selection = nil
         proposed = nil
@@ -127,7 +175,7 @@ struct Transcript: View {
         Task {
             defer { busy = false }
             do {
-                let candidate = try await session.processor.retry(page, handwriting: ink)
+                let candidate = try await session.processor.retry(page, handwriting: ink, options: options)
                 if proposed == nil { beforeRetry = text }
                 proposed = candidate
                 selection = nil

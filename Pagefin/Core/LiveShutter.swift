@@ -28,6 +28,12 @@ struct LiveFrame: Sendable {
 
     // A card's printed box can look like an outer border. Weak edge fits
     // require dense interior print and a plausible sheet before we crop.
+    private var needsCentering: Bool {
+        guard coverage < 200, corners.count == 4 else { return false }
+        let center = corners.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
+        return hypot(center.x / 4 - 0.5, center.y / 4 - 0.5) > 0.15
+    }
+
     var trusted: Bool {
         guard corners.count == 4, margin >= 12, coverage >= 70, skew <= 75 else { return false }
         func side(_ i: Int) -> CGFloat {
@@ -38,6 +44,11 @@ struct LiveFrame: Sendable {
         let width = side(0) + side(2)
         let height = side(1) + side(3)
         guard min(width, height) >= 0.55 * max(width, height) else { return false }
+        // A small off-axis box can be an illustration inside a page.
+        if needsCentering { return false }
+        // A squat landscape rectangle near the edge can include the desk
+        // around a sheet. Require a strong fit or dense print for that shape.
+        if margin <= 100 && width > height && height > width * 0.72 && edgeScore < 64 && detail < 180 { return false }
         return edgeScore >= 64 || (edgeScore >= 54 && detail >= 180) || (edgeScore >= 60 && skew < 30 && detail >= 110)
     }
 
@@ -51,6 +62,7 @@ struct LiveFrame: Sendable {
         if glare { return .reflection }
         if skew > 75 { return .angle }
         if sharpness < 95 || detail < 4 || ink < 3 { return .focus }
+        if needsCentering { return .center }
         if !trusted { return .contrast }
         return nil
     }
@@ -74,7 +86,7 @@ struct LiveFrame: Sendable {
 
 struct LiveShutter {
     enum Guide: Int {
-        case searching, closer, back, dark, reflection, angle, focus, steady, ready, turn, contrast
+        case searching, closer, back, dark, reflection, angle, focus, steady, ready, turn, contrast, center
         var text: String {
             switch self {
             case .searching: "Fit the page inside the frame"
@@ -86,6 +98,7 @@ struct LiveShutter {
             case .focus: "Check focus or tap to capture"
             case .steady: "Hold steady"
             case .ready: "Page detected"
+            case .center: "Center the page in the frame"
             case .contrast: "Try a contrasting background"
             case .turn: "Move this page away or tap to capture"
             }
@@ -111,8 +124,13 @@ struct LiveShutter {
         jitter = 0
     }
 
-    mutating func update(_ frame: LiveFrame, at now: TimeInterval, auto: Bool) -> Bool {
+    mutating func update(_ frame: LiveFrame, at now: TimeInterval, auto: Bool, waitForNewPrint: Bool = false) -> Bool {
         if blocked {
+            if waitForNewPrint {
+                misses = 0
+                guide = .turn
+                return false
+            }
             // A missed outline alone can mean angled paper. Require a clear
             // view of low-detail background before another automatic shot.
             misses = frame.mode == 0 && frame.detail < 12 ? misses + 1 : 0
@@ -176,17 +194,54 @@ struct PageTurn {
     var settling = [Int]()
     var interrupted = 0
     var stable = 0
+
+    // Distinguish a new layout from a change in exposure or contrast. A
+    // uniformly brighter page can move most cells by the same amount.
+    private func changed(_ sample: [Int]) -> Bool {
+        var different = 0
+        var x = 0.0
+        var y = 0.0
+        var xx = 0.0
+        var yy = 0.0
+        var xy = 0.0
+        for (old, new) in zip(reference, sample) {
+            let a = Double(old)
+            let b = Double(new)
+            x += a
+            y += b
+            xx += a * a
+            yy += b * b
+            xy += a * b
+            if abs(old - new) > 16 { different += 1 }
+        }
+        guard different * 100 >= reference.count * 13 else { return false }
+        let n = Double(reference.count)
+        let varianceA = n * xx - x * x
+        let varianceB = n * yy - y * y
+        guard varianceA > n * n * 4, varianceB > n * n * 4 else { return false }
+        return (n * xy - x * y) < 0.9 * sqrt(varianceA * varianceB)
+    }
     mutating func update(_ pattern: [Int]?, disrupted: Bool) -> Bool {
         guard !reference.isEmpty else { return false }
         if disrupted {
-            interrupted += 1
+            interrupted = min(2, interrupted + 1)
             stable = 0
             settling = []
             return false
         }
-        guard interrupted >= 2, let pattern, pattern.count == reference.count else { return false }
-        let different = zip(reference, pattern).filter { abs($0 - $1) > 16 }.count
-        if different * 100 < reference.count * 13 {
+        // Require consecutive interruptions. A single dropped outline must
+        // not pair with another dropped outline minutes later.
+        guard interrupted >= 2 else {
+            interrupted = 0
+            return false
+        }
+        guard let pattern, pattern.count == reference.count else {
+            stable = 0
+            settling = []
+            return false
+        }
+        guard changed(pattern) else {
+            interrupted = 0
             stable = 0
             settling = []
             return false

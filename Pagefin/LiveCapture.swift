@@ -298,7 +298,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             lastDetection = now
         }
         let previous = shutter.guide
-        let fire = shutter.update(frame, at: now, auto: automatic)
+        let fire = shutter.update(frame, at: now, auto: automatic, waitForNewPrint: book && !turn.reference.isEmpty)
         let guide = shutter.guide
         send(.outline(frame.corners, guide))
         if measuring {

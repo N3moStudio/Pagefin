@@ -59,11 +59,18 @@ actor Processor {
 
     // VisionKit already cropped and corrected these pages. Save its results
     // first, then recognize one page at a time without re-encoding or re-cropping.
-    func stage(_ image: UIImage, original: URL? = nil) throws -> Sheet {
+    func stage(_ image: UIImage, original: URL? = nil, originalLayout: UIImage? = nil) throws -> Sheet {
         try autoreleasepool {
             guard let bytes = image.jpegData(compressionQuality: 0.97) else { throw ScannerError.unreadable }
             var page = Sheet(lines: [])
-            if let original {
+            if let originalLayout {
+                let id = UUID()
+                guard let data = originalLayout.jpegData(compressionQuality: 0.97) else {
+                    throw ScannerError.unreadable
+                }
+                try write(data, for: Sheet(image: id, lines: []))
+                page.original = id
+            } else if let original {
                 let id = UUID()
                 try FileManager.default.copyItem(at: original, to: archive.image(id))
                 let thumb = try Self.decoded(Data(contentsOf: original), maxEdge: 220)

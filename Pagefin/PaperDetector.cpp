@@ -555,19 +555,31 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
     if (coarse.score < 6.4) {
         for (int polarity : {1, -1}) {
             Fit other = detect(*image, polarity);
-            if (other.score < 6.4 || !valid(other.p))
+            if (other.score < 6.05 || !valid(other.p))
                 continue;
             auto shape = geometry(other.p);
             double aspect = min(shape.ratio, 1 / shape.ratio);
             if (abs(shape.skew) > .075 || aspect < .54 || aspect > .84)
                 continue;
+            // A landscape card generally spans the middle of the portrait
+            // preview. Loosen edge constraints only for that geometry.
+            double cx = 0, cy = 0;
+            for (auto p : other.p) {
+                cx += p.x / (4.0 * W);
+                cy += p.y / (4.0 * H);
+            }
+            const bool card = dist(other.p[0], other.p[1]) > dist(other.p[0], other.p[3]) &&
+                aspect >= .57 && aspect <= .71 && abs(cx - .5) <= .12 && abs(cy - .5) <= .12;
+            if (!card && other.score < 6.4)
+                continue;
+            const double rim = card ? .015 : .025;
             // Internal boxes and partial documents often touch the viewfinder
             // or sit entirely to one side. Require a centered, fully visible
             // target before accepting a luminance-only proposal.
             bool centered = true;
             for (int i = 0; i < 4; ++i) {
                 Point a = other.p[i], b = other.p[(i + 1) % 4];
-                if (a.x < W * .025 || a.x > W * .975 || a.y < H * .025 || a.y > H * .975 ||
+                if (a.x < W * rim || a.x > W * (1 - rim) || a.y < H * rim || a.y > H * (1 - rim) ||
                     (b.x - a.x) * (H * .5 - a.y) - (b.y - a.y) * (W * .5 - a.x) < .012 * W * H)
                     centered = false;
             }

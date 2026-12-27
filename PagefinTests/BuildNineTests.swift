@@ -1,4 +1,5 @@
 import PDFKit
+import Vision
 import XCTest
 
 @testable import Pagefin
@@ -79,6 +80,80 @@ final class BuildNineTests: XCTestCase {
         try await library.setPassword("skip-protected", for: local.id)
         XCTAssertTrue(library.syncable.isEmpty)
         XCTAssertThrowsError(try ScanSnapshot(Scan(pages: [page]), archive: archive))
+    }
+    @MainActor func testInterruptedBackupNeverOverwritesAnOpenScanOrKeepsPartialImages() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(folder: root)
+        let archive = try XCTUnwrap(library.archive)
+        let page = try await Processor(archive: archive).fixture(2)
+        try library.save(Scan.copy([page, page], title: "Local"))
+        let local = try XCTUnwrap(library.syncable.first)
+        var snapshot = try ScanSnapshot(local, archive: archive)
+        let before = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+        // A JPEG can be readable but differ from the one originally backed up.
+        snapshot.images[1].append(0)
+        XCTAssertThrowsError(try snapshot.restore(into: archive))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), before)
+        snapshot.images[1].removeLast()
+        library.beginBackup()
+        let remote = try snapshot.restore(into: archive)
+        let freshURL = archive.image(remote.pages[0].image)
+        library.editingID = local.id
+        XCTAssertTrue(library.syncable.isEmpty)
+        XCTAssertThrowsError(try library.applySync(remote, replacing: local, keepLocal: false))
+        library.clean()
+        library.endBackup()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: freshURL.path))
+        library.editingID = nil
+        library.clean()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: freshURL.path))
+        XCTAssertEqual(try archive.load(), [local])
+    }
+    @MainActor func testCombinedCardRestoresFrontAndBackTogether() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let processor = Processor(archive: archive)
+        func swatch(_ value: CGFloat) -> UIImage {
+            let rect = CGRect(x: 0, y: 0, width: 160, height: 100)
+            return UIGraphicsImageRenderer(size: rect.size).image { c in
+                UIColor(white: value, alpha: 1).setFill()
+                c.fill(rect)
+            }
+        }
+        let original = try CaptureStyle.idCard.compose([swatch(0.1), swatch(0.7)])
+        let captured = try CaptureStyle.idCard.compose([swatch(1), swatch(1)])
+        let page = try await processor.stage(captured, originalLayout: original)
+        let restored = try await processor.restore(page)
+        let frame = try await processor.preview(restored)
+        let (pixels, w, h) = Processor.grayscale(try XCTUnwrap(frame.cgImage))
+        XCTAssertLessThan(pixels[h / 4 * w + w / 2], 60)
+        XCTAssertGreaterThan(pixels[h * 3 / 4 * w + w / 2], 130)
+        XCTAssertLessThan(pixels[h * 3 / 4 * w + w / 2], 230)
+        XCTAssertNil(restored.original)
+    }
+    func testOCRLanguageAndLiteralRetryKeepTheOriginalImage() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let processor = Processor(archive: archive)
+        let languages = await processor.supportedLanguages()
+        let english = try XCTUnwrap(languages.first(where: { $0.hasPrefix("en") }))
+        let options = ReadingOptions(language: english, correctWords: false)
+        let request = options.request()
+        XCTAssertFalse(request.automaticallyDetectsLanguage)
+        XCTAssertFalse(request.usesLanguageCorrection)
+        XCTAssertEqual(request.recognitionLanguages, [english])
+        let original = try await processor.fixture(1)
+        let sourceURL = archive.image(original.image)
+        let before = try Data(contentsOf: sourceURL)
+        let result = try await processor.retry(original, handwriting: false, options: options)
+        XCTAssertFalse(result.lines.isEmpty)
+        XCTAssertEqual(result.image, original.image)
+        XCTAssertEqual(try Data(contentsOf: sourceURL), before)
+        XCTAssertTrue(ReadingOptions().request().automaticallyDetectsLanguage)
+        XCTAssertTrue(ReadingOptions().request().usesLanguageCorrection)
     }
     func testDetectionUsesExplicitActions() {
         let actions = TextAction.find("Email hello@example.com or phone +1 (415) 555-0123 on June 5, 2027.")

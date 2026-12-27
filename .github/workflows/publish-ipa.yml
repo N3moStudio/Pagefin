@@ -54,6 +54,16 @@ jobs:
               assert info["UIDeviceFamily"] == [1]
               assert archive.getinfo(root + "Pagefin").file_size > 0
               assert root + "embedded.mobileprovision" not in archive.namelist()
+              for name, suffix, kind in (
+                  ("PagefinWidgets", ".widgets", "com.apple.widgetkit-extension"),
+                  ("PagefinShare", ".share", "com.apple.share-services")
+              ):
+                  ext = root + "PlugIns/" + name + ".appex/"
+                  plug = plistlib.loads(archive.read(ext + "Info.plist"))
+                  assert plug["CFBundleIdentifier"] == info["CFBundleIdentifier"] + suffix
+                  assert plug["CFBundleVersion"] == info["CFBundleVersion"]
+                  assert plug["NSExtension"]["NSExtensionPointIdentifier"] == kind
+                  assert archive.getinfo(ext + name).file_size > 0
               assert root + "_CodeSignature/CodeResources" not in archive.namelist()
           version = info["CFBundleShortVersionString"]
           build = info["CFBundleVersion"]
@@ -76,7 +86,7 @@ jobs:
           cat > notes.md <<EOF
           **iPhone · iOS 26 or later · Unsigned build**
 
-          Download \`$IPA\` from Assets. Sign the app with an Apple signing identity and provisioning profile before installing it. This is a developer preview.
+          Download \`$IPA\` from Assets. Sign Pagefin, PagefinWidgets and PagefinShare with matching provisioning profiles before installing. For sharing into Pagefin, the app and PagefinShare require the same provisioned App Group. This is a developer preview.
 
           [Release build and simulator results]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN_ID)
 

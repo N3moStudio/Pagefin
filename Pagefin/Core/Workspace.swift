@@ -103,20 +103,24 @@ struct ReceiptDetails {
     var date: String?
     var subtotal: String?
     var tax: String?
+    var tip: String?
     var total: String?
 
     init(_ text: String) {
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter {
             !$0.isEmpty
         }
-        func amount(_ line: String) -> String? {
-            guard
-                let range = line.range(
-                    of: #"[-+]?(?:[$€£¥₹]\s*)?\d[\d., ]*(?:\s*[A-Z]{3})?\s*$"#, options: .regularExpression)
+        // OCR frequently emits the left and right columns as separate lines.
+        // Only combine adjacent rows if the entire second row is an amount.
+        let valuePattern =
+            #"(?i)(?:[-+]\s*)?(?:(?:[$€£¥₹]|USD|AUD|CAD|EUR|GBP|JPY|INR)\s*)?-?\d+(?:[.,' \u00a0]\d{3})*(?:[.,]\d{1,2})?(?:\s*(?:[$€£¥₹]|USD|AUD|CAD|EUR|GBP|JPY|INR))?$"#
+        func amount(_ line: String, entire: Bool = false) -> String? {
+            guard line.count <= 200, let range = line.range(of: valuePattern, options: .regularExpression),
+                !entire || range.lowerBound == line.startIndex
             else { return nil }
-            return String(line[range]).trimmingCharacters(in: .whitespaces)
+            return String(line[range])
         }
-        for line in lines {
+        for (i, line) in lines.enumerated() {
             let lower = line.lowercased()
             if date == nil,
                 let range = line.range(
@@ -125,19 +129,35 @@ struct ReceiptDetails {
             {
                 date = String(line[range])
             }
-            if let value = amount(line) {
-                if lower.range(of: #"\bsub[\s-]*total\b"#, options: .regularExpression) != nil {
-                    subtotal = value
-                    continue
-                }
-                if lower.range(of: #"\b(tax|vat|gst|hst)\b"#, options: .regularExpression) != nil {
-                    tax = value
-                    continue
-                }
-                if lower.range(of: #"\b(total|amount due|balance due)\b"#, options: .regularExpression) != nil {
-                    total = value
-                    continue
-                }
+            // Avoid mistaking loyalty, item counts, or tax registration
+            // numbers for money, even when printed below a grand total.
+            if lower.range(
+                of:
+                    #"\b(savings?|points?|items?|rewards?|registration|id|number|refunds?|tendered|discounts?|change)\b"#,
+                options: .regularExpression) != nil
+            {
+                continue
+            }
+            let measure: WritableKeyPath<Self, String?>?
+            if lower.range(of: #"^sub[\s-]*total\b"#, options: .regularExpression) != nil {
+                measure = \.subtotal
+            } else if lower.range(
+                of: #"^(?:(?:sales|total|state|city)\s+)?(?:tax|vat|gst|hst)\b"#, options: .regularExpression) != nil
+            {
+                measure = \.tax
+            } else if lower.range(of: #"^(?:tip|gratuity)\b"#, options: .regularExpression) != nil {
+                measure = \.tip
+            } else if lower.range(of: #"^(?:(?:grand\s+)?total|amount due|balance due)\b"#, options: .regularExpression)
+                != nil
+            {
+                measure = \.total
+            } else {
+                measure = nil
+            }
+            if let measure {
+                let next = lines.indices.contains(i + 1) ? amount(lines[i + 1], entire: true) : nil
+                if let value = amount(line) ?? next { self[keyPath: measure] = value }
+                continue
             }
             if merchant == nil && line.count <= 70 && line.contains(where: \.isLetter)
                 && !["receipt", "invoice", "date", "tel", "sale", "order", "www."].contains(where: lower.hasPrefix)
@@ -145,5 +165,15 @@ struct ReceiptDetails {
                 merchant = line
             }
         }
+    }
+
+    var table: String {
+        let cells = [merchant, date, subtotal, tax, tip, total].map { value -> String in
+            let raw = (value ?? "").components(separatedBy: .controlCharacters).joined(separator: " ")
+            // Prevent OCR text from becoming a formula when pasted into a sheet.
+            if let first = raw.trimmingCharacters(in: .whitespaces).first, "=+-@".contains(first) { return "'" + raw }
+            return raw
+        }
+        return "Merchant\tDate\tSubtotal\tTax\tTip\tTotal\n" + cells.joined(separator: "\t")
     }
 }
