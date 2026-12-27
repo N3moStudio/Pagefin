@@ -6,6 +6,46 @@ import XCTest
 
 #if targetEnvironment(simulator)
 final class BuildNineTests: XCTestCase {
+    @MainActor func testMissingLibraryMetadataCannotExposeOrDeleteProtectedPages() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(folder: root)
+        let archive = try XCTUnwrap(library.archive)
+        let page = try await Processor(archive: archive).fixture(1)
+        let scan = Scan(title: "Sample", draft: false, pages: [page])
+        try library.save(scan)
+        let folder = Folder(id: UUID(), name: "Personal")
+        library.edit {
+            $0.folders = [folder]
+            $0.membership[scan.id] = folder.id
+        }
+        XCTAssertEqual(library.syncable.map(\.id), [scan.id])
+        try await library.setPassword("test-only", for: folder.id)
+        let folders = root.appendingPathComponent("folders.json")
+        try FileManager.default.removeItem(at: folders)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("scans.json"))
+        let recovered = Library(folder: root)
+        XCTAssertNil(recovered.problem)
+        XCTAssertTrue(recovered.contains(scan.id))
+        XCTAssertTrue(recovered.isLocked(scan.id))
+        XCTAssertTrue(recovered.scans.isEmpty)
+        XCTAssertTrue(recovered.syncable.isEmpty)
+        let opened = try await recovered.verify("test-only", for: folder.id, remove: false)
+        XCTAssertTrue(opened)
+        XCTAssertEqual(recovered.scans.first?.id, scan.id)
+        XCTAssertTrue(recovered.syncable.isEmpty)
+
+        try FileManager.default.removeItem(at: folders)
+        try FileManager.default.removeItem(at: folders.appendingPathExtension("recovery"))
+        let blocked = Library(folder: root)
+        XCTAssertNotNil(blocked.problem)
+        XCTAssertNil(blocked.archive)
+        XCTAssertTrue(blocked.scans.isEmpty)
+        XCTAssertTrue(blocked.syncable.isEmpty)
+        XCTAssertThrowsError(try blocked.save(scan))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.image(page.image).path))
+    }
+
     @MainActor func testTrashSurvivesRestartAndOnlyPurgesUnreferencedPages() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

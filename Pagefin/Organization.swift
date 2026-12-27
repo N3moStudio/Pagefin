@@ -43,14 +43,3 @@ struct AccessKey: Codable, Sendable, Equatable {
         return Data(key)
     }
 }
-
-extension Archive {
-    private var indexURL: URL { folder.appendingPathComponent("folders.json") }
-    func loadIndex() throws -> LibraryIndex {
-        guard FileManager.default.fileExists(atPath: indexURL.path) else { return LibraryIndex() }
-        return try JSONDecoder().decode(LibraryIndex.self, from: Data(contentsOf: indexURL))
-    }
-    func storeIndex(_ index: LibraryIndex) throws {
-        try JSONEncoder().encode(index).write(to: indexURL, options: [.atomic, .completeFileProtection])
-    }
-}
