@@ -52,7 +52,7 @@ python3 -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow==11
 bash scripts/test-portable.sh
 ~~~
 
-The script starts with the core tests, then verifies 2,500 deterministic stack operations including page moves, retakes, undo, extraction and saving and reopening a 25–75 page catalog. Each step checks page identity and text order. The camera checks write CSV files to build/portable. It tests 430 scenes, 144 shaded scenes and 120 additional noise cases. The recordings used for the large video replay are separate. See [replay instructions](../scripts/replay/live/BUILD9.md#reproduce).
+The script starts with the core tests, then verifies 2,500 deterministic stack operations including page moves, retakes, undo, extraction and saving and reopening a 25–75 page catalog. Each step checks page identity and text order. The camera checks write CSV files to build/portable. It tests 430 scenes, 144 shaded scenes, 120 additional noise cases and 72 faint card cases. The recordings used for the large video replay are separate. See [replay instructions](../scripts/replay/live/BUILD9.md#reproduce).
 
 ### Redaction checks on `fix/redaction-coverage`
 
@@ -170,6 +170,28 @@ Verify the source buttons on an empty Library and with at least one saved scan. 
 Turn on **Settings → Diagnostics → Detailed logging** before reproducing an issue. Return to Diagnostics, turn logging off, then copy or share the report. Times are UTC. Durations use milliseconds. Confidence, crop coverage and JPEG quality use percentages. Boolean fields use 1 for true and 0 for false. A negative index means no selection. Numeric error codes omit the associated text. The recent list shows up to 60 events, newest first. The full report includes both rotating files in chronological order.
 
 For camera issues, compare the session opening, permission status and scanner completion or cancellation. Apple does not expose live edges or shutter decisions. For dropped pages, compare the page count returned, the number of staged images, batch progress and saved draft counts. Use OCR duration and confidence to distinguish slow recognition from an export problem. Clear the log after troubleshooting.
+
+## Faint card boundaries on `fix/faint-card-boundaries`
+
+Apple Scanner remains the default. The experimental camera could see all four edges on five very pale cards, but a borderline score kept resetting the shutter. For a centered card found with extra contrast, Pagefin now checks the original brightness change at three and six pixels on both sides of each edge. At least 24 of 32 positions on **each** edge must agree before this check can rescue a weak reading. The camera still requires print, focus, acceptable geometry and four steady frames. In optional camera measurements, `confirmedCard=1` means the extra border check passed. It says nothing about the identity or authenticity of a document.
+
+The [new regression](../scripts/replay/live/faint_cards.py) pairs a synthetic card with an empty card and a shaded panel inside a larger page. The last case has print outside the rectangle on one of four sides. Cropping to the panel would discard it. The detector now rejects a proposed card on a bright, even background if there are enough dark pixels beyond the border. This can also defer a real card lying next to other objects. A manual shot with no accepted outline keeps the full frame.
+
+Before the change, 19 of 24 panels caused a false capture and only 19 of 24 cards were captured. Afterward, all 24 cards passed the 90% overlap check, all 24 blank cards and all 24 panels stayed idle, and no extra shots fired. The lowest overlap on a captured card was 98.6%. These generated scenes share layouts with the [shaded desk test](../scripts/replay/live/contrast.py).
+
+The original 694-scene gate went from 331 to 336 correct captures. The five previously skipped cards at a brightness gap of 6/255 reached 98.77% to 99.52% overlap. With the 72 new scenes, the portable run recorded **360 correct captures, 390 idle controls and 16 skips**. No incorrect or duplicate shots occurred. The same run passed 2,500 stack edits, 183 fully visible corner cases and four shutter tests.
+
+After `bash scripts/test-portable.sh`, run the separate stress check with the same executable.
+
+~~~sh
+python3 scripts/replay/live/faint_cards.py build/portable/portrait --stress --out build/portable/faint-stress.csv
+~~~
+
+The 216 stress scenes include 48 correct captures at brightness gaps of 6, 12 and 24 levels out of 255, 128 idle controls and 24 interrupted sequences that each captured exactly once. All 16 targets at a gap of 5 were skipped. This last group measures the limit. A wrong or duplicate shot still fails the test.
+
+The [recording replays](../scripts/replay/live/README.md#reproduce) matched the [Build 9 first shots](../scripts/replay/live/build9-video.csv) on 62 of 120 MIDV-500 ID clips and 117 of 150 SmartDoc paper videos sampled every third frame. All five OpenCV videos stayed idle. Seven of 47 [stationary reference scenes](../scripts/replay/live/build9-reference.csv) passed and 40 were skipped. Across these 12,999 frame samples, no capture changed frame or overlap, and there were no wrong or extra shots. The [full-frame replay](../scripts/replay/live/build9-all-frames.csv) of the same 150 paper videos also matched Build 9 across 24,889 samples, with 122 correct captures, 28 skips and no wrong or duplicate shots. The synthetic gains have yet to be demonstrated on an iPhone.
+
+Linux passed 31 Swift tests on this branch and 59 in an isolated copy with the library recovery, redaction, backup and OCR number review changes. AddressSanitizer and UndefinedBehaviorSanitizer found no errors comparing 72 generated frames with 144 padded and double-resolution buffers. The Swift camera adapter and shared core type-checked. The [Build 9 simulator job](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) remains blocked before startup by the account billing or spending limit. This branch still needs Xcode and device verification.
 
 ## Repeatable geometry checks
 

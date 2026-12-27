@@ -667,6 +667,46 @@ extension PagefinTests {
         card.edgeScore = 62
         XCTAssertTrue(card.trusted)
     }
+    func testFaintCardNeedsIndependentEdgesPrintAndFourSteadyFrames() {
+        var card = LiveFrame(
+            corners: [
+                CGPoint(x: 0.15, y: 0.38), CGPoint(x: 0.85, y: 0.38),
+                CGPoint(x: 0.85, y: 0.62), CGPoint(x: 0.15, y: 0.62),
+            ], mode: 1, edgeScore: 62, light: 209, sharpness: 190, detail: 45, skew: 26, ink: 18)
+        XCTAssertFalse(card.trusted)
+        XCTAssertEqual(card.problem, .contrast)
+        card.confirmedCard = true
+        XCTAssertTrue(card.trusted)
+        XCTAssertEqual(card.metrics["confirmedCard"], 1)
+        XCTAssertEqual(card.metrics["edgeScore"], 62)
+        var shutter = LiveShutter()
+        for i in 0..<3 { XCTAssertFalse(shutter.update(card, at: Double(i) / 8, auto: true)) }
+        var weak = card
+        weak.confirmedCard = false
+        XCTAssertFalse(shutter.update(weak, at: 0.375, auto: true))
+        XCTAssertEqual(shutter.guide, .contrast)
+        for i in 4..<8 { XCTAssertEqual(shutter.update(card, at: Double(i) / 8, auto: true), i == 7) }
+        shutter.saved()
+        for i in 8..<18 { XCTAssertFalse(shutter.update(card, at: Double(i) / 8, auto: true)) }
+        XCTAssertEqual(shutter.guide, .turn)
+        weak = card
+        weak.ink = 0
+        XCTAssertFalse(weak.trusted)
+        XCTAssertEqual(weak.problem, .focus)
+        weak = card
+        weak.detail = 10
+        XCTAssertFalse(weak.trusted)
+        weak = card
+        weak.mode = 3
+        XCTAssertFalse(weak.trusted)
+        weak = card
+        weak.edgeScore = 59
+        XCTAssertFalse(weak.trusted)
+        weak = card
+        weak.glare = true
+        XCTAssertEqual(weak.problem, .reflection)
+    }
+
     func testSharperFrameNeedsMatchingStableCorners() {
         var frame = LiveFrame(
             corners: [
