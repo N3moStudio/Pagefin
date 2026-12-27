@@ -48,7 +48,7 @@ Each changed saved scan creates a versioned .pagefin copy with visible images, t
 
 For a signed device build, configure the Pagefin, PagefinWidgets and PagefinShare targets under one team. The host and share extension use the same App Group, group.studio.n3mo.Pagefin. If you change it, update Shared.entitlements and both calls to containerURL. Keep the extension identifiers prefixed with the app bundle ID. The widget target also hosts OCR Live Activities.
 
-The automatic [camera regression workflow](../.github/workflows/scanner.yml) evaluates 120 generated upright documents, 90 card targets, 210 blank or patterned controls and 10 labeled SmartDoc stills. It reports first shots, skips, duplicate and incorrect shots and runner timing. These tests are separate from the full video replays. They cannot predict camera focus or shutter timing on a phone.
+The automatic [camera regression workflow](../.github/workflows/scanner.yml) evaluates 120 generated upright documents, 90 card targets, 210 blank or patterned controls, 10 labeled SmartDoc stills and 144 shaded scenes with paired blanks. It reports first shots, skips, duplicate and incorrect shots and runner timing. These tests are separate from the full video replays. They cannot predict camera focus or shutter timing on a phone.
 
 ### Further checks
 
