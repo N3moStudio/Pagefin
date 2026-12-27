@@ -1,0 +1,548 @@
+// Two-pass paper outline estimator for replay experiments only.
+#include "detector.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <vector>
+namespace {
+using namespace std;
+constexpr int W = PF_WIDTH / 2, H = PF_HEIGHT / 2;
+struct Point {
+    double x, y;
+};
+struct Line {
+    double m, c, weight;
+    double at(double t) const { return m * t + c; }
+};
+using Quad = array<Point, 4>;
+struct Vote {
+    float t, r, w;
+};
+// First pass at half resolution. Keep the sign of each transition so we can
+// distinguish light paper from, for instance, a dark display on a bright desk.
+// Horizontal scans vote for left/right, vertical scans for top/bottom.
+struct Image {
+    unsigned char rgb[W * H * 3];
+    int gray[W * H], tone[W * H];
+    vector<Vote> edges[4];
+    void scan(int side) {
+        int width = side == 0 ? W : H, height = side == 0 ? H : W;
+        int step = side == 0 ? 1 : W;
+        for (int y = 3; y < height - 3; ++y) {
+            float prev = 0, before = 0;
+            for (int x = 3; x < width - 2; ++x) {
+                int i = (side == 0 ? y * W + x : x * W + y);
+                float diff =
+                    (tone[i + step] + tone[i + 2 * step] - tone[i - step] - tone[i - 2 * step]) * .5;
+                if (abs(prev) >= 11 && abs(prev) > abs(before) && abs(prev) >= abs(diff)) {
+                    int sign = prev > 0 ? 1 : -1;
+                    int inner = gray[i - step + sign * 2 * step],
+                        outer = gray[i - step - sign * 2 * step];
+                    if (inner > 90 && inner >= outer - 36) {
+                        float weight = min(1.f, abs(prev) / 24.f);
+                        if (outer < 80)
+                            weight *= .22;
+                        edges[side + (sign < 0 ? 2 : 0)].push_back(
+                            {y + .5f, x - .5f + .5f * (before - diff) / (before - 2 * prev + diff),
+                             weight});
+                    }
+                }
+                before = prev;
+                prev = diff;
+            }
+        }
+    }
+    void prepare() {
+        for (auto &e : edges)
+            e.clear();
+        for (int i = 0; i < W * H; i++) {
+            int r = rgb[3 * i], g = rgb[3 * i + 1], b = rgb[3 * i + 2];
+            gray[i] = (r + g * 2 + b) / 4;
+            // Paper and a warm tabletop can have the same brightness.
+            // A blue-minus-red channel preserves this difference. The gray
+            // component also lets achromatic images produce usable edges.
+            tone[i] = b - r + gray[i] * 3 / 8;
+        }
+        scan(0);
+        scan(1);
+    }
+};
+// Hough accumulator over slope and intercept at the center of the image.
+// Suppress near duplicates and refit each peak against the original votes.
+vector<Line> peaks(const vector<Vote> &edges, int side) {
+    constexpr int S = 34, B = 640;
+    int dim = side % 2 ? H : W, center = (side % 2 ? W : H) / 2;
+    vector<Line> found;
+    float votes[B];
+    for (int s = -S; s <= S; ++s) {
+        float m = s * .022f;
+        fill(votes, votes + B, 0);
+        for (auto &e : edges) {
+            int index = int(e.r - (e.t - center) * m + 120);
+            if (index >= 0 && index < B)
+                votes[index] += e.w;
+        }
+        for (int j = 75; j <= dim + 165; j++) {
+            float w = votes[j - 1] + votes[j] + votes[j + 1];
+            if (w >= 12 && votes[j + 1] >= votes[j - 2] && votes[j - 1] > votes[j + 2])
+                found.push_back({m, j + .5 - 120 - m * center, w});
+        }
+    }
+    sort(found.begin(), found.end(), [](const Line &a, const Line &b) {
+        return a.weight != b.weight ? a.weight > b.weight : (a.m != b.m ? a.m < b.m : a.c < b.c);
+    });
+    vector<Line> best;
+    for (auto l : found) {
+        auto duplicate = [&]() {
+            for (auto &v : best)
+                if (abs(v.at(center) - l.at(center)) < 5.5 && abs(v.m - l.m) < .125)
+                    return true;
+            return false;
+        };
+        if (duplicate())
+            continue;
+        for (double tolerance : {3., 1.9}) {
+            double n = 0, t = 0, r = 0, tt = 0, tr = 0;
+            for (auto &e : edges) {
+                if (abs(e.r - l.at(e.t)) > tolerance)
+                    continue;
+                double w = e.w;
+                n += w;
+                t += w * e.t;
+                r += w * e.r;
+                tt += w * e.t * e.t;
+                tr += w * e.t * e.r;
+            }
+            if (n * tt - t * t < 1)
+                break;
+            l.m = (n * tr - t * r) / (n * tt - t * t);
+            l.c = (r - l.m * t) / n;
+        }
+        if (!duplicate())
+            best.push_back(l);
+        if (best.size() == 10)
+            break;
+    }
+    return best;
+}
+Point hit(Line x, Line y) {
+    double u = (x.c + x.m * y.c) / (1 - x.m * y.m);
+    return {u, y.at(u)};
+}
+struct Fit {
+    Quad p;
+    double score = -1;
+};
+double support(const Image &im, Point a, Point b) {
+    double dx = b.x - a.x, dy = b.y - a.y, d = hypot(dx, dy);
+    double mx = -dy * 2.6 / d, my = dx * 2.6 / d;
+    double total = 0;
+    for (int i = 0; i < 25; ++i) {
+        double t = (i + .5) / 25;
+        double x = a.x + dx * t, y = a.y + dy * t;
+        int u = int(x + mx) + W * int(y + my), v = int(x - mx) + W * int(y - my);
+        int diff = im.tone[u] - im.tone[v];
+        if (diff >= 6 && im.gray[u] > 90 && im.gray[u] > im.gray[v] - 45)
+            total += min(1., diff / 20.) * (im.gray[v] < 80 ? .25 : 1.);
+    }
+    return total / 25;
+}
+
+double dist(Point p, Point q) { return hypot(p.x - q.x, p.y - q.y); }
+// A margin should terminate near each proposed corner. Sample both arms
+// in a small neighborhood to allow for blur and quantization.
+double corner(const Image &im, Point p, Point a, Point b) {
+    double da = dist(p, a), db = dist(p, b);
+    double x = (a.x - p.x) / da, y = (a.y - p.y) / da, u = (b.x - p.x) / db, v = (b.y - p.y) / db;
+    double best = 0;
+    for (int ix = -2; ix <= 2; ix += 2)
+        for (int iy = -2; iy <= 2; iy += 2) {
+            double votes = 0;
+            for (int t : {3, 6, 10, 15}) {
+                auto pixel = [&](int i, int j) {
+                    int X = int(p.x + (i + ix) * x + (j + iy) * u),
+                        Y = int(p.y + (i + ix) * y + (j + iy) * v);
+                    return clamp(X, 0, W - 1) + W * clamp(Y, 0, H - 1);
+                };
+                auto contrast = [&](int i, int j, bool first) {
+                    int u = pixel(i, j), v = pixel(first ? -3 : i, first ? j : -3);
+                    if (im.gray[u] < 100 || im.gray[u] < im.gray[v] - 32)
+                        return .0;
+                    return clamp((im.tone[u] - im.tone[v] - 4.) / 16., 0., 1.) *
+                           (im.gray[v] < 80 ? .35 : 1.);
+                };
+                votes += contrast(3, t, true) + contrast(t, 3, false);
+            }
+            best = max(best, votes / 8. - .03 * (abs(ix) + abs(iy)));
+        }
+    return best;
+}
+Fit detect(Image &im) {
+    im.prepare();
+    vector<Line> L[4];
+    for (int i = 0; i < 4; ++i)
+        L[i] = peaks(im.edges[i], i);
+    Fit best{};
+    for (auto l : L[0])
+        for (auto r : L[2]) {
+            if (abs(l.m - r.m) > .49 || r.at(H / 2) - l.at(H / 2) < 40)
+                continue;
+            for (auto t : L[1])
+                for (auto b : L[3]) {
+                    if (abs(t.m - b.m) > .49 || b.at(W / 2) - t.at(W / 2) < 35)
+                        continue;
+                    double skew = abs(l.m + r.m + t.m + b.m) / 2;
+                    if (skew > .49)
+                        continue;
+                    Quad p = {hit(l, t), hit(r, t), hit(r, b), hit(l, b)};
+                    bool valid = true;
+                    for (auto &a : p)
+                        if (!(a.x >= 3 && a.x < W - 3 && a.y >= 3 && a.y < H - 3))
+                            valid = false;
+                    if (!valid)
+                        continue;
+                    double w = (p[1].x + p[2].x - p[0].x - p[3].x) / 2;
+                    double h = (p[3].y + p[2].y - p[0].y - p[1].y) / 2;
+                    if (w * h < .057 * W * H || min(w, h) < .35 * max(w, h))
+                        continue;
+                    if (min(p[1].x - p[0].x, p[2].x - p[3].x) < w * .62 ||
+                        min(p[3].y - p[0].y, p[2].y - p[1].y) < h * .62)
+                        continue;
+                    double s = 0, weak = 1;
+                    Fit result;
+                    result.p = p;
+                    for (int i = 0; i < 4; i++) {
+                        double q = support(im, p[i], p[(i + 1) % 4]);
+
+                        weak = min(weak, q);
+                        s += q;
+                        if (weak < .07)
+                            break;
+                    }
+                    if (weak < .07 || s < 1.14)
+                        continue;
+
+                    double aspect = min(w, h) / max(w, h);
+                    double base = s + .25 * weak - 1.2 * skew - .3 * (abs(l.m - r.m) + abs(t.m - b.m)) -
+                                  .85 * abs(aspect - .73) + .5 * log(w * h / (W * H));
+                    if (base + 3.6 < best.score)
+                        continue;
+                    double corners = 0;
+                    for (int i = 0; i < 4; ++i)
+                        corners += corner(im, p[i], p[(i + 3) % 4], p[(i + 1) % 4]);
+                    result.score = base + .9 * corners;
+                    if (result.score > best.score)
+                        best = result;
+                }
+        }
+    return best;
+}
+
+// Use the full input for small print and for hairline shadows between pages.
+struct Camera {
+    static constexpr int X = 2 * W, Y = 2 * H;
+    const uint8_t *rgb;
+    void downsample(Image &im) const {
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                const unsigned char *a = rgb + 3 * (2 * x + 2 * y * X);
+                for (int j = 0; j < 3; ++j)
+                    im.rgb[3 * (x + y * W) + j] =
+                        (a[j] + a[3 + j] + a[3 * X + j] + a[3 * X + 3 + j] + 2) / 4;
+            }
+    }
+};
+// Homography mapping a 200 by 280 working rectangle back onto the scene.
+// This normalization makes the rotation search independent of sheet size.
+struct Plane {
+    double a, b, c, d, e, f, g, h;
+    explicit Plane(Quad p) {
+        double u = p[1].x - p[2].x, v = p[3].x - p[2].x;
+        double r = p[1].y - p[2].y, s = p[3].y - p[2].y;
+        double dx = p[0].x - p[1].x + p[2].x - p[3].x;
+        double dy = p[0].y - p[1].y + p[2].y - p[3].y;
+        double det = u * s - v * r;
+        g = (dx * s - v * dy) / det;
+        h = (u * dy - r * dx) / det;
+        c = p[0].x;
+        f = p[0].y;
+        a = p[1].x * (1 + g) - c;
+        b = p[3].x * (1 + h) - c;
+        d = p[1].y * (1 + g) - f;
+        e = p[3].y * (1 + h) - f;
+    }
+    Point map(double x, double y) const {
+        x = x / 200 + .5;
+        y = y / 280 + .5;
+        double t = 1 / (1 + g * x + h * y);
+        return {(a * x + b * y + c) * t, (d * x + e * y + f) * t};
+    }
+};
+struct Tone {
+    float y, c;
+};
+Tone sample(const Camera &im, Point p) {
+    double u = p.x * 2 - .5, v = p.y * 2 - .5;
+    if (!(u >= 0 && v >= 0 && u < Camera::X - 1 && v < Camera::Y - 1))
+        return {0, 0};
+    int i = int(u) + int(v) * Camera::X;
+    float a = u - int(u), b = v - int(v);
+    auto channel = [&](int j) {
+        auto q = im.rgb + 3 * i + j;
+        float top = q[0] + a * (q[3] - q[0]);
+        q += Camera::X * 3;
+        return top + b * (q[0] + a * (q[3] - q[0]) - top);
+    };
+    float r = channel(0), g = channel(1), blue = channel(2);
+    return {.3f * r + .6f * g + .1f * blue, blue - r};
+}
+// Parallel type generates strong peaks when the high-frequency detail
+// is projected onto the normal to its baselines. Reduce contributions
+// from solid objects by checking the wider local brightness first.
+struct Align {
+    double degrees, quality;
+};
+Align angle(const Camera &cam, const Plane &plane) {
+    constexpr int X = 186, Y = 254;
+    float gray[X * Y];
+    for (int y = 0; y < Y; y++)
+        for (int x = 0; x < X; x++)
+            gray[x + y * X] = sample(cam, plane.map(x - X / 2, y - Y / 2)).y;
+    vector<Vote> strokes;
+    for (int y = 5; y < Y - 5; y++)
+        for (int x = 5; x < X - 5; x++) {
+            int i = y * X + x;
+            float small = 0, broad = 0;
+            for (int j : {-1, 0, 1}) {
+                small += gray[i + j * X - 1] + gray[i + j * X] + gray[i + j * X + 1];
+                broad += gray[i + 4 * j * X - 4] + gray[i + 4 * j * X] + gray[i + 4 * j * X + 4];
+            }
+            float v = clamp(small / 9 - gray[i], -12.f, 12.f) * clamp((broad / 9 - 112) / 34, 0.f, 1.f);
+            if (abs(v) > 1.8)
+                strokes.push_back({float(x - X / 2), float(y - Y / 2), v});
+        }
+    if (strokes.size() < 90)
+        return {0, 0};
+    array<double, 53> energy = {};
+    for (int step = -26; step <= 26; ++step) {
+        float slope = tan(step * .01745329252);
+        float hist[400] = {};
+        for (auto stroke : strokes) {
+            float t = 200.f + stroke.r - slope * stroke.t;
+            int i = int(t);
+            float f = (t - i) * stroke.w;
+            hist[i] += stroke.w - f;
+            hist[i + 1] += f;
+        }
+        double sum = 0;
+        for (int j = 1; j < 400; ++j) {
+            float v = hist[j] + hist[j - 1];
+            sum += v * v;
+        }
+        energy[step + 26] = sum;
+    }
+    int j = max_element(energy.begin(), energy.end()) - energy.begin();
+    double a = j - 26;
+    if (j > 0 && j < 52) {
+        double q = energy[j - 1] - 2 * energy[j] + energy[j + 1];
+        if (q < 0)
+            a += .5 * (energy[j - 1] - energy[j + 1]) / q;
+    }
+    double peak = energy[j];
+    nth_element(energy.begin(), energy.begin() + 26, energy.end());
+    return {a, sqrt(peak / max(energy[26], 1.0))};
+}
+struct Side {
+    double radius, tilt, quality;
+};
+struct Unrotate {
+    const Plane &plane;
+    double c, s;
+    Point at(double x, double y) const { return plane.map(c * x - s * y, s * x + c * y); }
+};
+vector<Side> refineSide(const Camera &cam, const Unrotate &m, int side) {
+    int w = side % 2 ? 140 : 100, h = side % 2 ? 100 : 140;
+    double sign = side < 2 ? -1. : 1.;
+    constexpr int K = 44, Count = 81;
+    // Search for the edge along the outward normal. A thin shadow on
+    // otherwise similar paper is often the only trace of an overlap.
+    double energy[Count][2 * K + 1] = {};
+    for (int j = 0; j < Count; ++j) {
+        double t = (j - 40) * (.92 * h / 40.);
+        Tone strip[2 * K + 1];
+        for (int i = 0; i <= 2 * K; ++i) {
+            double x = sign * (w + i - K);
+            strip[i] = sample(cam, side % 2 ? m.at(t, x) : m.at(x, t));
+        }
+        for (int i = 4; i <= 2 * K - 4; ++i) {
+            auto a = strip[i - 3], b = strip[i + 3];
+            if (a.y < 100 || b.y < 60 || a.y < b.y - 32)
+                continue;
+            double chroma = (a.c - b.c);
+            double brightness = a.y - b.y;
+            double seam = std::min(a.y, b.y) - min(strip[i].y, min(strip[i - 1].y, strip[i + 1].y));
+            double score = clamp((chroma + .35 * brightness - 3.) / 17., 0., 1.);
+            if (a.y > 132 && b.y > 132 && abs(a.c - b.c) < 16 && abs(brightness) < 26 && i >= 7 &&
+                i <= 2 * K - 7 && abs(a.y - strip[i - 6].y) < 8 && abs(b.y - strip[i + 6].y) < 12 &&
+                abs(a.c - strip[i - 6].c) < 12 && abs(b.c - strip[i + 6].c) < 14)
+                score += 1.65 * clamp((seam - 3.) / 9., 0., 1.);
+            if (abs(chroma) > 13 && a.y > 135 && b.y > 135 && abs(brightness) < 75)
+                score *= 1.25;
+            if (a.y < 126 || b.y < 100 || brightness > 75)
+                score *= .1;
+            if (score > 0)
+                energy[j][i] = score;
+        }
+    }
+    vector<Side> candidates;
+    for (int q = -8; q <= 8; ++q) {
+        double slope = q * .016;
+        for (int shift = -23; shift <= 20; ++shift) {
+            double sum = 0;
+            for (int j = 0; j < Count; ++j) {
+                double t = (j - 40) * (.92 * h / 40.);
+                double y = shift + K + slope * t;
+                int u = int(y);
+                sum += energy[j][u] + (energy[j][u + 1] - energy[j][u]) * (y - u);
+            }
+            double score = sum / Count - .039 * abs(q) - .00029 * (shift + 4) * (shift + 4);
+            candidates.push_back({double(w + shift), slope * sign, score});
+        }
+    }
+    vector<Side> best;
+    sort(candidates.begin(), candidates.end(), [](auto a, auto b) {
+        return a.quality != b.quality ? a.quality > b.quality
+                                      : (a.tilt != b.tilt ? a.tilt < b.tilt : a.radius < b.radius);
+    });
+    for (auto &c : candidates) {
+        bool similar = false;
+        for (auto &b : best)
+            if (abs(c.radius - b.radius) < 4 && abs(c.tilt - b.tilt) < .04)
+                similar = true;
+        if (similar)
+            continue;
+        if (best.size() >= 10)
+            break;
+        best.push_back(c);
+    }
+    return best;
+}
+struct Refined {
+    Quad p;
+    Align angle;
+    Side sides[4];
+};
+// Soft priors for documents on a plane. Penalize nonorthogonal axes in
+// camera space and departures from A-series proportions. The assumed
+// focal length is an approximation, not iPhone camera calibration.
+struct Geometry {
+    double skew, ratio;
+    double penalty() const { return 2.4 * (abs(skew) + abs(ratio - .7071)); }
+    bool plausible() const {
+        // A sheet seen through a calibrated lens should have perpendicular
+        // axes. Allow about five degrees of error in the estimated plane.
+        return abs(skew) <= .0872 && penalty() < .48;
+    }
+};
+Geometry geometry(const Quad &p) {
+    Plane m(p);
+    constexpr double f = W * .86;
+    double ax = m.a - W * .5 * m.g, ay = m.d - H * .5 * m.g, az = f * m.g;
+    double bx = m.b - W * .5 * m.h, by = m.e - H * .5 * m.h, bz = f * m.h;
+    double x = sqrt(ax * ax + ay * ay + az * az), y = sqrt(bx * bx + by * by + bz * bz);
+    double skew = (ax * bx + ay * by + az * bz) / (x * y);
+    double ratio = x / y;
+    return {skew, ratio};
+}
+Refined alignPaper(const Camera &cam, Fit fit) {
+    Plane plane(fit.p);
+    Align rot = angle(cam, plane);
+    double a = rot.degrees * .01745329252;
+    Unrotate m{plane, cos(a), sin(a)};
+    Refined result{};
+    result.angle = rot;
+    if (rot.quality < 1.25)
+        return result;
+    vector<Side> all[4];
+    for (int i = 0; i < 4; i++)
+        all[i] = refineSide(cam, m, i);
+    // Rank joint fits. Opposing edges should agree with printed lines in
+    // the rectified view, allowing some convergence under perspective.
+    double best = -1e9;
+    for (auto l : all[0])
+        for (auto t : all[1])
+            for (auto r : all[2])
+                for (auto b : all[3]) {
+                    double raw = l.quality + t.quality + r.quality + b.quality;
+                    if (raw < best)
+                        continue;
+                    Line lines[4] = {{l.tilt, -l.radius, 0},
+                                     {t.tilt, -t.radius, 0},
+                                     {r.tilt, r.radius, 0},
+                                     {b.tilt, b.radius, 0}};
+                    Quad rect;
+                    for (int i = 0; i < 4; i++) {
+                        auto q = hit(lines[i == 0 || i == 3 ? 0 : 2], lines[i < 2 ? 1 : 3]);
+                        rect[i] = m.at(q.x, q.y);
+                    }
+                    double score = raw - geometry(rect).penalty() - 4 * abs(t.tilt + b.tilt) -
+                                   1.4 * abs(l.tilt + r.tilt);
+                    if (score > best) {
+                        best = score;
+                        result.p = rect;
+                        result.sides[0] = l;
+                        result.sides[1] = t;
+                        result.sides[2] = r;
+                        result.sides[3] = b;
+                    }
+                }
+    return result;
+}
+
+bool valid(const Quad &p) {
+    for (int i = 0; i < 4; ++i) {
+        Point a = p[i], b = p[(i + 1) % 4], c = p[(i + 2) % 4];
+        if (!(a.x >= 1 && a.x < W - 1 && a.y >= 1 && a.y < H - 1))
+            return false;
+        if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < W * H * .015)
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
+int pf_detect(const uint8_t *rgb, size_t size, double corners[8]) {
+    if (!rgb || !corners || size != PF_BYTES)
+        return 0;
+    const Camera camera{rgb};
+    auto image = std::make_unique<Image>();
+    camera.downsample(*image);
+    auto coarse = detect(*image);
+    if (coarse.score < 3.4 || !valid(coarse.p))
+        return 0;
+    int mode = 1;
+    auto outline = coarse.p;
+    // Scores are heuristic votes, not calibrated probabilities. Do not
+    // compensate a weak fit when the print has no clear orientation.
+    if (coarse.score < 6.0) {
+        auto refined = alignPaper(camera, coarse);
+        double evidence = 0;
+        for (const auto &edge : refined.sides)
+            evidence += edge.quality;
+        if (refined.angle.quality > 1.25 && evidence > 1.75 && valid(refined.p) &&
+            geometry(refined.p).plausible()) {
+            outline = refined.p;
+            mode = 2;
+        } else if (coarse.score < 5.4 || std::abs(refined.angle.degrees) >= 4) {
+            return 0;
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        corners[2 * i] = outline[i].x / W;
+        corners[2 * i + 1] = outline[i].y / H;
+    }
+    return mode;
+}

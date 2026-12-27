@@ -6,7 +6,8 @@ import math
 import pathlib
 import subprocess
 from collections import defaultdict, deque
-from PIL import Image, ImageDraw
+from PIL import Image
+from metrics import mask, steady
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--opencv",action="store_true")
@@ -26,21 +27,6 @@ if args.opencv:
 else:
     subprocess.run(["swiftc", "-O", root / "Pagefin/Core/PaperEdges.swift",
                 root / "scripts/replay/main.swift", "-o", binary], check=True)
-
-# IoU on a raster in the camera coordinate space. This is not the official
-# competition score, which first projects both polygons into page coordinates.
-def mask(points):
-    image = Image.new("1", (768, 432))
-    ImageDraw.Draw(image).polygon([(round(x*768), round(y*432)) for x,y in points], 1)
-    return int.from_bytes(image.tobytes(), "big")
-
-def steady(buffer):
-    """Use only previous predictions. Never use ground truth to pick the shutter frame."""
-    if len(buffer) < 4:
-        return False
-    return all(math.hypot((x-u)*384, (y-v)*216) <= 6
-               for previous in list(buffer)[:-1]
-               for (x,y),(u,v) in zip(previous,buffer[-1]))
 
 history = defaultdict(lambda: deque(maxlen=4))
 shutter = {}

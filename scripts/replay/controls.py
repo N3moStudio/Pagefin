@@ -1,8 +1,10 @@
-"""Positive controls and synthetic non-paper scenarios for both replay back ends."""
+"""Positive controls and synthetic non-paper scenarios for the replay detectors."""
 from pathlib import Path
 import subprocess
 from collections import Counter
+import cv2
 import numpy as np
+from experiment import compile_detector, predict
 from contours import detect, width, height
 
 rng = np.random.default_rng(33)
@@ -34,12 +36,24 @@ with tempfile.TemporaryDirectory() as temp:
     frames = b"".join(a.tobytes() for _,a in cases)
     results = subprocess.check_output([dest], input=frames).splitlines()
     contour = subprocess.check_output([dest, "--contour"], input=frames).splitlines()
-assert len(results) == len(cases)
+    binary = compile_detector(temp)
+    color = []
+    with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        for _, frame in cases:
+            rgb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_GRAY2RGB), (768, 432))
+            color.append(bool(predict(proc, rgb.tobytes())[0]))
+        proc.stdin.close()
+        if proc.wait():
+            raise RuntimeError("Color detector failed")
+assert len(results) == len(contour) == len(color) == len(cases)
 for name,flags in [
     ("Swift", [s!=b"-" for s in results]),
     ("Swift contour", [s!=b"-" for s in contour]),
+    ("Color", color),
     ("OpenCV", [detect(a) is not None for _,a in cases])]:
     counts = Counter(k for (k,_),flag in zip(cases,flags) if flag)
     print(name, "outlines per 40 frames:", {k:counts[k] for k in sorted(set(k for k,_ in cases))})
     assert counts["paper"] == 40
     assert counts["plain"] == 0
+    if name == "Color":
+        assert sum(counts.values()) == 40, "Unexpected outline in a negative control"
