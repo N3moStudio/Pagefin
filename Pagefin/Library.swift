@@ -146,6 +146,9 @@ final class Library {
         else { throw ScannerError.storage }
         try replaceCatalog(copies + catalog)
     }
+    // Include drafts, trash and locked scans. A deletion during a provider wait
+    // must not turn an existing document into a candidate for restore.
+    var documentIDs: Set<UUID> { Set(catalog.map(\.id)) }
     func contains(_ id: UUID) -> Bool { catalog.contains { $0.id == id } }
     func keepConflict(_ scan: Scan) throws {
         var copy = scan

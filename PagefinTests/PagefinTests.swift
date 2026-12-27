@@ -500,3 +500,161 @@ extension PagefinTests {
         XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
     }
 }
+
+final class SnapshotHistoryTests: XCTestCase {
+    func testExplicitRestoreCanRecoverTheNewestIntactBackupAsADraft() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let id = UUID()
+        for time in [2, 4, 1, 3] {
+            let file = root.appendingPathComponent("\(id)_\(time * 1000).pagefin")
+            try Data([UInt8(time)]).write(to: file)
+        }
+        let history = try XCTUnwrap(SnapshotHistory.list(in: root)[id])
+        var attempted = [Int64]()
+        func load(_ item: SnapshotRevision) throws -> Scan {
+            attempted.append(item.time)
+            let bytes = try Data(contentsOf: item.url)
+            guard bytes[0] <= 2 else { throw SnapshotError.damaged }
+            return Scan(
+                id: id, title: "Example", modified: Date(timeIntervalSince1970: Double(bytes[0])),
+                draft: false, pages: [Sheet(lines: [])])
+        }
+        XCTAssertThrowsError(try history.restoreMissing(allowEarlier: false, load: load))
+        XCTAssertEqual(attempted, [4000])
+        attempted.removeAll()
+        let result = try history.restoreMissing(allowEarlier: true, load: load)
+        XCTAssertTrue(result.recovered)
+        XCTAssertEqual(attempted, [4000, 3000, 2000])
+        XCTAssertEqual(result.scan.id, id)
+        XCTAssertEqual(SnapshotRevision.stamp(result.scan), 2000)
+        XCTAssertTrue(result.scan.draft)
+        XCTAssertFalse(result.scan.canSync)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 4)
+    }
+
+    private func fixture(_ id: UUID, seconds: Int, in root: URL) throws -> SnapshotRevision {
+        let scan = Scan(
+            id: id, title: "Example", modified: Date(timeIntervalSince1970: Double(seconds)),
+            draft: false, pages: [Sheet(lines: [])])
+        let item = SnapshotRevision(
+            id: id, time: Int64(seconds * 1000),
+            url: root.appendingPathComponent("\(id)_\(seconds * 1000).pagefin"))
+        // The portable checks cover the container and selection logic. The simulator
+        // checks image decoding and hashes with actual JPEGs.
+        let snapshot = ScanSnapshot(version: 1, scan: scan, images: [Data([0xff, 0xd8, 0xff, 0xd9])])
+        try PropertyListEncoder().encode(snapshot).write(to: item.url)
+        return item
+    }
+
+    func testTruncatedPlistAndMismatchedIdentityRecoverOnlyTheirOwnDocument() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let id = UUID()
+        let first = try fixture(id, seconds: 2, in: root)
+        let wrong = try fixture(UUID(), seconds: 3, in: root)
+        let mismatched = root.appendingPathComponent("\(id)_3000.pagefin")
+        try FileManager.default.copyItem(at: wrong.url, to: mismatched)
+        let truncated = try fixture(id, seconds: 12, in: root)
+        try Data("bplist00".utf8).write(to: truncated.url)
+        let groups = try SnapshotHistory.list(in: root)
+        XCTAssertEqual(groups.count, 2)
+        let history = try XCTUnwrap(groups[id])
+        XCTAssertEqual(history.latest.time, 12000)
+        func load(_ item: SnapshotRevision) throws -> Scan { try ScanSnapshot.read(item.url, matching: item).scan }
+        XCTAssertThrowsError(try history.restoreMissing(allowEarlier: false, load: load))
+        let recovered = try history.restoreMissing(allowEarlier: true, load: load)
+        XCTAssertTrue(recovered.recovered)
+        XCTAssertEqual(recovered.scan.modified, try load(first).modified)
+        XCTAssertEqual(recovered.scan.id, id)
+        XCTAssertTrue(recovered.scan.title.contains("Recovered"))
+        let intact = try XCTUnwrap(groups[wrong.id]).restoreMissing(allowEarlier: true, load: load)
+        XCTAssertFalse(intact.recovered)
+        XCTAssertEqual(intact.scan, try load(wrong))
+        XCTAssertTrue(intact.scan.canSync)
+        try Data().write(to: first.url)
+        XCTAssertThrowsError(try history.restoreMissing(allowEarlier: true, load: load))
+    }
+
+    func testNoRollbackOnUnsupportedFormatOfflineProviderOrCancellation() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let id = UUID()
+        _ = try fixture(id, seconds: 1, in: root)
+        let latest = try fixture(id, seconds: 2, in: root)
+        try PropertyListEncoder().encode(["version": 9]).write(to: latest.url)
+        let history = try XCTUnwrap(SnapshotHistory.list(in: root)[id])
+        XCTAssertThrowsError(
+            try history.restoreMissing(allowEarlier: true) { item in
+                try ScanSnapshot.read(item.url, matching: item).scan
+            }
+        ) { error in
+            guard case SnapshotError.unsupportedVersion = error else { return XCTFail("Expected version error") }
+        }
+        let failures: [Error] = [
+            CocoaError(.fileReadNoPermission), CocoaError(.fileWriteOutOfSpace),
+            SnapshotError.unavailable, SnapshotError.tooLarge, CancellationError(),
+        ]
+        for failure in failures {
+            var count = 0
+            XCTAssertThrowsError(
+                try history.restoreMissing(allowEarlier: true) { _ in
+                    count += 1
+                    throw failure
+                })
+            XCTAssertEqual(count, 1)
+        }
+    }
+
+    func testBackupHistoryIgnoresDirectoriesLinksAndIncompleteWrites() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let id = UUID()
+        let latest = try fixture(id, seconds: 1, in: root)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("\(id)_2000.pagefin"),
+            withDestinationURL: latest.url)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("\(id)_3000.pagefin"),
+            withIntermediateDirectories: false)
+        for name in ["\(id)_4000.pagefin.partial", "\(id)_no.pagefin", "other.pagefin", "\(id)_0.pagefin"] {
+            try Data([1]).write(to: root.appendingPathComponent(name))
+        }
+        let groups = try SnapshotHistory.list(in: root)
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups[id]?.latest.time, latest.time)
+    }
+
+    func testPublishingDoesNotReplaceAnExistingBackupOrLeaveStagingFiles() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let item = try fixture(UUID(), seconds: 3, in: root)
+        let data = try Data(contentsOf: item.url)
+        try FileManager.default.removeItem(at: item.url)
+        try SnapshotPublication.publish(data, to: item.url)
+        XCTAssertEqual(try ScanSnapshot.read(item.url, matching: item).scan.id, item.id)
+        XCTAssertThrowsError(try SnapshotPublication.publish(Data([3]), to: item.url))
+        XCTAssertEqual(try Data(contentsOf: item.url), data)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [item.url.lastPathComponent])
+    }
+
+    func testVerifyStagedBackupDetectsTruncationBitChangesAndExtraBytes() throws {
+        let file = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let data = Data(repeating: 0x4b, count: 600_000)
+        try data.write(to: file)
+        XCTAssertNoThrow(try SnapshotPublication.verify(file, against: data))
+        for offset in [0, 262143, 262144, data.count - 1] {
+            var changed = data
+            changed[offset] = 0
+            XCTAssertThrowsError(try SnapshotPublication.verify(file, against: changed))
+        }
+        XCTAssertThrowsError(try SnapshotPublication.verify(file, against: data.dropLast()))
+        XCTAssertThrowsError(try SnapshotPublication.verify(file, against: data + Data([1])))
+    }
+}
