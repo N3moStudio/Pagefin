@@ -277,7 +277,6 @@ struct CleanupView: View {
                 }
                 let index = session.selected
                 session.commit { _ = $0.replace(at: index, with: result) }
-                session.undo = nil
                 dismiss()
             } catch { message = error.localizedDescription }
         }

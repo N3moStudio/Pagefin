@@ -26,6 +26,203 @@ final class PagefinTests: XCTestCase {
         XCTAssertNil(Scan(pages: [one, page("Page 3 of 4")]).gap)
     }
 
+    func testRetakePreservesDiscussionAndUndoRespectsDeletedNotes() throws {
+        let first = PageNote(author: "A", body: "Check subtotal")
+        let added = PageNote(author: "B", body: "Check date")
+        var original = page("Before")
+        original.comments = [first]
+        var scan = Scan(pages: [original])
+        let candidate = page("After")
+        var history = RetakeHistory()
+        let change = RetakeEdit(current: original, incoming: candidate)
+        XCTAssertEqual(history.apply(change, to: &scan), 0)
+        XCTAssertEqual(scan.pages[0].comments, [first])
+        scan.pages[0].comments = [added]
+        let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertEqual(history.apply(undo, to: &scan), 0)
+        XCTAssertEqual(scan.pages[0].image, original.image)
+        XCTAssertEqual(scan.pages[0].comments, [added])
+    }
+
+    func testUndoRetakeCannotSilentlyDiscardLaterEdits() throws {
+        let original = page("Before")
+        var scan = Scan(pages: [original])
+        var history = RetakeHistory()
+        let change = RetakeEdit(current: original, incoming: page("After"))
+        XCTAssertEqual(history.apply(change, to: &scan), 0)
+        scan.pages[0].correction = "Reviewed text"
+        scan.pages[0].tables = [TableData(rows: [["Total", "41.50"]])]
+        let edited = scan
+        let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertTrue(undo.needsConfirmation)
+        XCTAssertNil(history.apply(undo, to: &scan))
+        XCTAssertEqual(scan, edited)
+        XCTAssertEqual(history.apply(undo, to: &scan, choice: .keepBoth), 0)
+        XCTAssertEqual(scan.pages[0], original)
+        XCTAssertEqual(scan.pages[1].text, edited.pages[0].text)
+        XCTAssertEqual(scan.pages[1].tables, edited.pages[0].tables)
+        XCTAssertNotEqual(scan.pages[0].id, scan.pages[1].id)
+    }
+
+    func testRetakeProtectsEditsAndSavedOriginalsBeforeReplacing() throws {
+        let original = page("First reading")
+        var candidate = page("Second reading")
+        candidate.recognition = .automatic
+        let edits: [(inout Sheet) -> Void] = [
+            { $0.correction = "" },
+            { $0.tables = [TableData(rows: [["1", "2"]])] },
+            { $0.original = UUID() },
+            { $0.beforeEdits = PageReading(original) },
+            { $0.recognition = .handwriting },
+        ]
+        for edit in edits {
+            var source = original
+            edit(&source)
+            var history = RetakeHistory()
+            var scan = Scan(pages: [source])
+            let change = RetakeEdit(current: source, incoming: candidate)
+            XCTAssertTrue(change.needsConfirmation)
+            XCTAssertNil(history.apply(change, to: &scan))
+            XCTAssertEqual(scan.pages, [source])
+            XCTAssertNil(history.undo(for: source))
+            XCTAssertEqual(history.apply(change, to: &scan, choice: .replace), 0)
+            XCTAssertEqual(scan.pages[0].text, candidate.text)
+            XCTAssertNil(scan.pages[0].tables)
+            XCTAssertNil(scan.pages[0].original)
+            XCTAssertEqual(scan.pages[0].id, source.id)
+            let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+            XCTAssertEqual(history.apply(undo, to: &scan), 0)
+            XCTAssertEqual(scan.pages, [source])
+            XCTAssertNil(history.apply(undo, to: &scan, choice: .replace))
+        }
+    }
+
+    func testRetakeKeepsIndependentHistoryAcrossReorderingAndRepeatedShots() throws {
+        let first = page("A")
+        let second = page("B")
+        var scan = Scan(pages: [first, second])
+        var history = RetakeHistory()
+        let a = RetakeEdit(current: first, incoming: page("A2"))
+        let b = RetakeEdit(current: second, incoming: page("B2"))
+        XCTAssertEqual(history.apply(a, to: &scan), 0)
+        let a2 = scan.pages[0]
+        let again = RetakeEdit(current: a2, incoming: page("A3"))
+        XCTAssertEqual(history.apply(again, to: &scan), 0)
+        let undoA = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        scan.move(first.id, to: second.id)
+        XCTAssertEqual(history.apply(b, to: &scan), 0)
+        XCTAssertEqual(history.apply(undoA, to: &scan), 1)
+        XCTAssertEqual(scan.pages[1], a2)
+        XCTAssertEqual(scan.pages[0].text, "B2")
+        let undoB = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertEqual(history.apply(undoB, to: &scan), 0)
+        let final = try XCTUnwrap(history.undo(for: scan.pages[1]))
+        XCTAssertEqual(history.apply(final, to: &scan), 1)
+        XCTAssertEqual(scan.pages, [second, first])
+        XCTAssertNil(history.undo(for: first))
+        XCTAssertNil(history.undo(for: second))
+    }
+
+    func testRetakeRefusesStaleConfirmationsAndRemovedTargets() throws {
+        let source = page("A")
+        var scan = Scan(pages: [source, page("B")])
+        var history = RetakeHistory()
+        let change = RetakeEdit(current: source, incoming: page("A2"))
+        scan.pages[0].correction = "A corrected"
+        for choice in [RetakeEdit.Choice.replace, .keepBoth, .automatic] {
+            XCTAssertNil(history.apply(change, to: &scan, choice: choice))
+        }
+        XCTAssertEqual(scan.pages.map(\.text), ["A corrected", "B"])
+        scan.pages[0] = source
+        _ = history.apply(change, to: &scan)
+        let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        scan.pages[0].comments = [PageNote(author: "A", body: "Review")]
+        XCTAssertNil(history.apply(undo, to: &scan, choice: .replace))
+        let latest = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        scan.pages.removeFirst()
+        XCTAssertNil(history.apply(latest, to: &scan, choice: .keepBoth))
+        history.remove(source.id)
+        XCTAssertNil(history.undo(for: latest.current))
+        XCTAssertEqual(scan.pages.map(\.text), ["B"])
+    }
+
+    func testRetakeSeparatesImportedNotesAndKeepsNewRepliesOnEditedVersion() throws {
+        let first = PageNote(author: "Reviewer", body: "Original note")
+        let second = PageNote(author: "Other", body: "Imported note")
+        let reply = PageNote(author: "Me", body: "Confirmed", replyTo: second.body)
+        var original = page("Original")
+        original.comments = [first]
+        var next = page("Replacement")
+        next.comments = [first, second]
+        var scan = Scan(pages: [original])
+        var history = RetakeHistory()
+        let change = RetakeEdit(current: original, incoming: next)
+        XCTAssertEqual(history.apply(change, to: &scan), 0)
+        XCTAssertEqual(scan.pages[0].comments, [first, second])
+        let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertTrue(undo.needsConfirmation)
+        var discarded = scan
+        var copy = history
+        XCTAssertEqual(copy.apply(undo, to: &discarded, choice: .replace), 0)
+        XCTAssertEqual(discarded.pages, [original])
+
+        scan.pages[0].comments?.append(reply)
+        let separate = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertEqual(history.apply(separate, to: &scan, choice: .keepBoth), 0)
+        XCTAssertEqual(scan.pages[0], original)
+        XCTAssertEqual(scan.pages[1].comments, [second, reply])
+        XCTAssertEqual(scan.pages[1].image, next.image)
+    }
+
+    func testRetakeKeepsBothAcrossDraftRecoveryAndImageCleanup() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        var original = page("Original")
+        original.original = UUID()
+        original.correction = "Corrected source"
+        var retake = page("New image")
+        retake.id = original.id
+        var scan = Scan(pages: [original, page("End")])
+        var history = RetakeHistory()
+        let change = RetakeEdit(current: original, incoming: retake)
+        XCTAssertEqual(history.apply(change, to: &scan, choice: .keepBoth), 1)
+        XCTAssertEqual(scan.pages[0], original)
+        XCTAssertEqual(scan.pages.map(\.text), ["Corrected source", "New image", "End"])
+        XCTAssertNil(history.undo(for: scan.pages[1]))
+        XCTAssertEqual(Set(scan.pages.map(\.id)).count, 3)
+        let images = scan.pages.map(\.image) + [try XCTUnwrap(original.original)]
+        for (i, id) in images.enumerated() { try Data([UInt8(i)]).write(to: archive.image(id)) }
+        try archive.save([scan])
+        let saved = try archive.load()
+        XCTAssertEqual(saved, [scan])
+        try archive.removeUnusedImages(in: saved)
+        for (i, id) in images.enumerated() {
+            XCTAssertEqual(try Data(contentsOf: archive.image(id)), Data([UInt8(i)]))
+        }
+    }
+
+    func testUndoRetakeProtectsSignedImageAndAcceptsDismissedQualityWarnings() throws {
+        let source = page("A")
+        var retake = page("A2")
+        retake.quality = [.shadow]
+        var history = RetakeHistory()
+        var scan = Scan(pages: [source])
+        _ = history.apply(RetakeEdit(current: source, incoming: retake), to: &scan)
+        scan.pages[0].quality = []
+        XCTAssertFalse(try XCTUnwrap(history.undo(for: scan.pages[0])).needsConfirmation)
+        let signedImage = UUID()
+        scan.pages[0].image = signedImage
+        scan.pages[0].original = retake.image
+        let undo = try XCTUnwrap(history.undo(for: scan.pages[0]))
+        XCTAssertNil(history.apply(undo, to: &scan))
+        XCTAssertEqual(scan.pages[0].image, signedImage)
+        XCTAssertEqual(history.apply(undo, to: &scan, choice: .keepBoth), 0)
+        XCTAssertEqual(scan.pages[0], source)
+        XCTAssertEqual(scan.pages[1].image, signedImage)
+        XCTAssertEqual(scan.pages[1].original, retake.image)
+    }
+
     func testRetakeUndoAndDraftRecovery() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

@@ -280,6 +280,51 @@ final class BuildNineTests: XCTestCase {
         XCTAssertTrue(ReadingOptions().request().automaticallyDetectsLanguage)
         XCTAssertTrue(ReadingOptions().request().usesLanguageCorrection)
     }
+    @MainActor func testKeepBothAfterSigningRetakeSurvivesLibraryReopen() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(folder: root)
+        let archive = try XCTUnwrap(library.archive)
+        let processor = Processor(archive: archive)
+        let note = PageNote(author: "A", body: "Compare this line")
+        var original = try await processor.fixture(1)
+        original.comments = [note]
+        original.correction = "Reviewed original"
+        let doc = Scan(title: "Retake test", draft: false, pages: [original])
+        try library.save(doc)
+        library.editingID = doc.id
+        let session = Session(scan: doc, store: library, archive: archive, route: .review, tool: nil)
+        session.retaking = true
+        let replacement = try await processor.fixture(2)
+        session.accept(replacement)
+        let change = try XCTUnwrap(session.pending)
+        XCTAssertFalse(session.applyRetake(change))
+        XCTAssertEqual(session.document.pages, [original])
+        XCTAssertTrue(session.applyRetake(change, choice: .replace))
+        let current = try XCTUnwrap(session.current)
+        XCTAssertEqual(current.comments, [note])
+        let ink = Ink(strokes: [[CGPoint(x: 0.1, y: 0.7), CGPoint(x: 0.8, y: 0.2)]])
+        let signed = try await processor.sign(current, with: ink)
+        session.commit { _ = $0.replace(at: 0, with: signed) }
+        let undo = try XCTUnwrap(session.undoRetake)
+        XCTAssertFalse(session.applyRetake(undo))
+        XCTAssertEqual(session.current?.image, signed.image)
+        XCTAssertTrue(session.applyRetake(undo, choice: .keepBoth))
+        XCTAssertEqual(session.selected, 0)
+        XCTAssertNil(session.undoRetake)
+        try session.finish()
+        library.editingID = nil
+        library.clean()
+        let saved = try XCTUnwrap(Library(folder: root).scans.first)
+        XCTAssertEqual(saved.pages.map(\.image), [original.image, signed.image])
+        XCTAssertEqual(saved.pages.first?.text, original.text)
+        XCTAssertEqual(saved.pages.first?.comments, [note])
+        XCTAssertEqual(saved.pages.last?.original, replacement.image)
+        for image in [original.image, signed.image, replacement.image] {
+            XCTAssertNoThrow(try Processor.decoded(Data(contentsOf: archive.image(image))))
+        }
+    }
+
     func testDetectionUsesExplicitActions() {
         let actions = TextAction.find("Email hello@example.com or phone +1 (415) 555-0123 on June 5, 2027.")
         XCTAssertTrue(actions.contains { $0.url?.scheme == "tel" })

@@ -298,6 +298,43 @@ final class PagefinUITests: XCTestCase {
     }
 
     @MainActor
+    func testUndoRetakeOffersToKeepTheCorrectedVersion() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        func tap(_ button: String, timeout: TimeInterval = 10) {
+            let item = app.buttons[button]
+            XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: timeout))
+            item.tap()
+        }
+        tap("quickScan")
+        tap("Return one page")
+        tap("Retake", timeout: 60)
+        tap("sample2")
+        tap("Use retake", timeout: 60)
+        tap("reviewText")
+        let text = app.textViews.firstMatch
+        XCTAssertTrue(text.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        text.tap()
+        text.typeText("742016")
+        let done = app.navigationBars.buttons["Done"]
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        done.tap()
+        tap("Undo retake")
+        XCTAssertTrue(app.buttons["Discard retake"].waitForExistence(timeout: 10))
+        attach("Protect edited retake")
+        tap("Keep both pages")
+        XCTAssertTrue(app.staticTexts["Page 1 of 2"].waitForExistence(timeout: 10))
+        tap("Page 2")
+        tap("reviewText")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        let corrected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", "742016"), object: text)
+        wait(for: [corrected], timeout: 10)
+    }
+
+    @MainActor
     func testInsertCompareAndExport() {
         continueAfterFailure = false
         let app = XCUIApplication()
