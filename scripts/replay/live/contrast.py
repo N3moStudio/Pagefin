@@ -93,7 +93,7 @@ def main():
                             counts[gap, "clear"] += int(row["captures"] == 0)
                         elif row["result"] == "good":
                             counts[gap, group] += 1
-                        elif name in known:
+                        elif name in known or (card and gap == 6):
                             lost.append(name)
     lines = ["## Pale desks with an illumination gradient", "",
              "| Brightness gap | Cards correct | Pages correct | Blanks ignored |",
@@ -102,14 +102,14 @@ def main():
         lines.append(f"| {gap}/255 | {counts[gap, 'card']}/12 | {counts[gap, 'page']}/12 | "
                      f"{counts[gap, 'clear']}/24 |")
     lines.extend(["", f"{failed} scenes with wrong or extra captures. "
-                  f"{len(lost)} prior correct captures missed."])
+                  f"{len(lost)} required captures missed."])
     report = "\n".join(lines) + "\n"
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write("\n" + report)
     if lost:
-        raise SystemExit("Lost previous captures in " + ", ".join(lost))
+        raise SystemExit("Missing required captures in " + ", ".join(lost))
     if failed:
         raise SystemExit(f"Check {failed} scenes with incorrect or extra captures.")
 

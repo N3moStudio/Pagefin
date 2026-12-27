@@ -11,6 +11,7 @@ struct LiveFrame: Sendable {
     var detail = 0
     var skew = 0
     var ink = 10
+    var confirmedCard = false
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -49,6 +50,11 @@ struct LiveFrame: Sendable {
         // A squat landscape rectangle near the edge can include the desk
         // around a sheet. Require a strong fit or dense print for that shape.
         if margin <= 100 && width > height && height > width * 0.72 && edgeScore < 64 && detail < 180 { return false }
+        // The detector checks all four sides of a faint, centered card in
+        // the unamplified frame. Keep the same focus and stability window.
+        if confirmedCard && mode == 1 && edgeScore >= 60 && width > height && detail >= 24 && ink >= 6 {
+            return true
+        }
         return edgeScore >= 64 || (edgeScore >= 54 && detail >= 180) || (edgeScore >= 60 && skew < 30 && detail >= 110)
     }
 
@@ -70,7 +76,7 @@ struct LiveFrame: Sendable {
         [
             "fit": mode, "edgeScore": edgeScore, "luma": light, "sharpness": sharpness,
             "clipped": highlights, "glare": glare ? 1 : 0, "ink": ink, "detail": detail, "skew": skew,
-            "area": coverage, "margin": margin,
+            "area": coverage, "margin": margin, "confirmedCard": confirmedCard ? 1 : 0,
         ]
     }
     var vertices: [String: Int] {

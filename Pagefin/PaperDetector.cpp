@@ -532,6 +532,67 @@ Refined alignPaper(const Camera &cam, Fit fit) {
     return result;
 }
 
+#ifndef PF_LANDSCAPE_REPLAY
+// A pale rectangle can be a printed panel on a larger page. On bright
+// backgrounds, look for ink beyond the proposed card before trusting it.
+// Use unamplified, downsampled pixels, with a 3-pixel allowance for the rim.
+bool exteriorInk(const Image &image, const Quad &p) {
+    double slack[4];
+    for (int i = 0; i < 4; ++i)
+        slack[i] = -3 * dist(p[i], p[(i + 1) % 4]);
+    int dark = 0;
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const auto pixel = image.rgb + 3 * (y * W + x);
+            if (pixel[0] + 2 * pixel[1] + pixel[2] >= 4 * 140)
+                continue;
+            for (int i = 0; i < 4; ++i) {
+                Point a = p[i], b = p[(i + 1) % 4];
+                if ((b.x - a.x) * (y + .5 - a.y) - (b.y - a.y) * (x + .5 - a.x) < slack[i]) {
+                    if (++dark >= 12)
+                        return true;
+                    break;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// A weak Hough score alone is insufficient. In the original camera buffer,
+// check for a sustained step of the same sign at two distances across each
+// edge. A printed rule that returns to the desk tone should fail the far test.
+bool faintCardEdges(const Camera &camera, const Quad &p, int sign) {
+    for (int i = 0; i < 4; ++i) {
+        Point a = p[i], b = p[(i + 1) % 4];
+        double length = dist(a, b);
+        double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+        int supported = 0;
+        for (int j = 0; j < 32; ++j) {
+            double t = (j + .5) * length / 32;
+            auto band = [&](double offset) {
+                double sum = 0;
+                for (int k = -1; k <= 1; ++k) {
+                    Point q{a.x + (t + k) * dx - offset * dy, a.y + (t + k) * dy + offset * dx};
+                    sum += sample(camera, q).y;
+                }
+                return sum / 3;
+            };
+            auto step = [&](double offset) {
+                double inner = band(offset), outer = band(-offset);
+                double gap = sign * (inner - outer);
+                return min(inner, outer) > 145 && gap >= 3 && gap <= 18;
+            };
+            if (step(1.5) && step(3))
+                ++supported;
+        }
+        if (supported < 24)
+            return false;
+    }
+    return true;
+}
+#endif
+
 bool valid(const Quad &p) {
     for (int i = 0; i < 4; ++i) {
         Point a = p[i], b = p[(i + 1) % 4], c = p[(i + 2) % 4];
@@ -545,7 +606,10 @@ bool valid(const Quad &p) {
 
 } // namespace
 
-static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &score) {
+static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &score,
+                     bool *confirmedCard = nullptr) {
+    if (confirmedCard)
+        *confirmedCard = false;
     if (!rgb || !corners || size != PF_BYTES)
         return 0;
     const Camera camera{rgb};
@@ -565,6 +629,7 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                         ++desk;
                     ++total;
                 }
+        int cardPolarity = 0;
         for (int polarity : {1, -1, 2, -2}) {
             if (abs(polarity) == 2 && (coarse.score >= 5.4 || desk != total))
                 break;
@@ -597,8 +662,16 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                     (b.x - a.x) * (H * .5 - a.y) - (b.y - a.y) * (W * .5 - a.x) < .012 * W * H)
                     centered = false;
             }
-            if (centered && other.score > coarse.score)
+            if (centered && other.score > coarse.score) {
                 coarse = other;
+                cardPolarity = card ? polarity : 0;
+            }
+        }
+        if (cardPolarity && desk == total) {
+            if (exteriorInk(*image, coarse.p))
+                return 0;
+            if (confirmedCard && abs(cardPolarity) == 2 && coarse.score < 6.4)
+                *confirmedCard = faintCardEdges(camera, coarse.p, cardPolarity > 0 ? 1 : -1);
         }
     }
 #endif
@@ -790,9 +863,11 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
         }
     }
     int score = 0;
-    int mode = detectRGB(rgb.data(), rgb.size(), corners, score);
+    bool confirmedCard = false;
+    int mode = detectRGB(rgb.data(), rgb.size(), corners, score, &confirmedCard);
     out.mode = pf_track(tracker, mode, corners);
     out.edgeScore = out.mode ? score : 0;
+    out.confirmedCard = out.mode == 1 && confirmedCard;
     if (out.mode) {
         auto q = fromNormalized(corners);
         out.skew = int(std::abs(geometry(q).skew) * 1000);

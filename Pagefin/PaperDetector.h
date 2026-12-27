@@ -31,6 +31,7 @@ int pf_track(PFTracker *state, int mode, double corners[8]);
 #ifndef PF_LANDSCAPE_REPLAY
 typedef struct {
     int mode, edgeScore, light, sharpness, highlights, glare, detail, skew, ink;
+    int confirmedCard; // Faint card with four independently verified luminance steps.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).
