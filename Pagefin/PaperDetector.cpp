@@ -87,7 +87,8 @@ struct Image {
             int gain = 1;
 #ifndef PF_LANDSCAPE_REPLAY
             if (dark == 0)
-                gain = 2;
+                gain = abs(polarity) == 2 ? 4 : 2;
+            polarity = polarity > 0 ? 1 : -1;
 #endif
             for (int i = 0; i < W * H; ++i) {
                 int y = (rgb[3 * i] + rgb[3 * i + 1] * 2 + rgb[3 * i + 2]) / 4;
@@ -553,7 +554,20 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
     auto coarse = detect(*image);
 #ifndef PF_LANDSCAPE_REPLAY
     if (coarse.score < 6.4) {
-        for (int polarity : {1, -1}) {
+        // Extremely faint boundaries need more gain. Require an even,
+        // bright desk and an unsuccessful ordinary fit before trying this.
+        int desk = 0, total = 0;
+        for (int y = 0; y < H; y += 4)
+            for (int x = 0; x < W; x += 4)
+                if (x < 6 || x > W - 7 || y < 6 || y > H - 7) {
+                    int val = image->gray[y * W + x];
+                    if (val > 160 && val < 250)
+                        ++desk;
+                    ++total;
+                }
+        for (int polarity : {1, -1, 2, -2}) {
+            if (abs(polarity) == 2 && (coarse.score >= 5.4 || desk != total))
+                break;
             Fit other = detect(*image, polarity);
             if (other.score < 6.05 || !valid(other.p))
                 continue;
