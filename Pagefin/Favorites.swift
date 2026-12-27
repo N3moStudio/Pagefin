@@ -152,7 +152,7 @@ struct FavoritesView: View {
                     "Add keywords to a favorite. Pagefin checks the recognized text after you finish a new scan or import.",
                     systemImage: "text.viewfinder")
                 Label(
-                    "If several rules match, choose one in Review. Pagefin never picks a destination at random.",
+                    "Each file or photo must clearly match the same favorite. If a match is uncertain or several rules apply, choose in Review.",
                     systemImage: "arrow.triangle.branch")
             }.font(.subheadline)
         }.scrollContentBackground(.hidden).background(look.background)
@@ -243,7 +243,7 @@ private struct FavoriteEditor: View {
                     Text("Match any keyword or phrase")
                 } footer: {
                     Text(
-                        "Separate with commas. Leave empty to use manually. Automatic filing pauses if a page needs review. Folder copies have no PDF password."
+                        "Separate with commas. Leave empty to use manually. Automatic filing pauses if a page needs review or a file lacks a clear match. Folder copies have no PDF password."
                     )
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
@@ -312,11 +312,11 @@ struct FavoriteActivity: UIViewControllerRepresentable {
 }
 
 extension Session {
-    func reviewBatch() async {
+    func reviewBatch(sourcePageCounts: [Int]) async {
         review()
         defer { canFileNewBatch = false }
         guard canFileNewBatch, !document.pages.isEmpty, !transient, !unsaved else { return }
-        let options = Favorites.shared.items
+        let options = favorites.items
         if let selected = selectedFavorite {
             selectedFavorite = nil
             guard let item = options.first(where: { $0.id == selected }) else {
@@ -332,7 +332,7 @@ extension Session {
         }
         let matches = ExportFavorite.matching(options, pages: document.pages)
         suggestions = matches
-        if let item = ExportFavorite.automaticDestination(matches, scan: document) {
+        if let item = ExportFavorite.automaticDestination(matches, scan: document, sourcePageCounts: sourcePageCounts) {
             await exportFavorite(item)
         }
     }
@@ -368,6 +368,16 @@ extension Session {
 struct FilingNotice: View {
     @Bindable var session: Session
     @Environment(\.look) private var look
+    @State private var folderChoice: ExportFavorite?
+
+    private func select(_ item: ExportFavorite) {
+        if item.bookmark != nil {
+            folderChoice = item
+        } else {
+            session.chooseFavorite(item)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             if let filed = session.filed {
@@ -376,14 +386,18 @@ struct FilingNotice: View {
                 if session.suggestions.count > 1 {
                     Menu("Choose a matching favorite", systemImage: "star") {
                         ForEach(session.suggestions) { item in
-                            Button("\(item.name) · \(item.destination)") { session.chooseFavorite(item) }
+                            Button("\(item.name) · \(item.destination)") { select(item) }
                         }
                     }
                 } else {
                     Button {
-                        session.chooseFavorite(first)
+                        select(first)
                     } label: {
-                        Label("\(first.name) · \(first.format) → \(first.destination)", systemImage: "star.fill")
+                        if first.automatic {
+                            Label("Review before filing · \(first.name)", systemImage: "folder")
+                        } else {
+                            Label("\(first.name) · \(first.format) → \(first.destination)", systemImage: "star.fill")
+                        }
                     }.accessibilityIdentifier("fileSuggestion")
                 }
             }
@@ -396,5 +410,20 @@ struct FilingNotice: View {
             }.accessibilityLabel("Dismiss filing notice")
         }.font(.subheadline.weight(.medium)).padding(.leading, 12).padding(.trailing, 4)
             .background(look.paper, in: .rect(cornerRadius: 16))
+            .confirmationDialog(
+                "Save to \(folderChoice?.destination ?? "")?",
+                isPresented: Binding(get: { folderChoice != nil }, set: { if !$0 { folderChoice = nil } }),
+                titleVisibility: .visible, presenting: folderChoice
+            ) { item in
+                let count = session.document.pages.count
+                Button(count == 1 ? "Save 1 page" : "Save all \(count) pages") {
+                    session.chooseFavorite(item)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text(
+                    "Check that every page belongs here. Pagefin will save a \(item.format) copy without a password. This folder may sync to another service."
+                )
+            }
     }
 }

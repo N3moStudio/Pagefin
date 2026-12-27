@@ -13,6 +13,7 @@ final class Session: Identifiable {
     let store: Library
     let archive: Archive
     let processor: Processor
+    let favorites: Favorites
     var document: Scan
     var route: Route {
         didSet { Trace.log("session.route", ["camera": route == .camera ? 1 : 0, "review": route == .review ? 1 : 0]) }
@@ -41,7 +42,8 @@ final class Session: Identifiable {
     var reviewOffice = false
     var favoriteShare: FavoriteShare?
 
-    init(scan: Scan, store: Library, archive: Archive, route: Route, tool: Tool?) {
+    init(scan: Scan, store: Library, archive: Archive, route: Route, tool: Tool?, favorites: Favorites? = nil) {
+        self.favorites = favorites ?? .shared
         canFileNewBatch = scan.pages.isEmpty && tool == nil
         self.store = store
         self.archive = archive
@@ -223,7 +225,7 @@ final class Session: Identifiable {
                 throw error
             }
             await recognizePending()
-            await reviewBatch()
+            await reviewBatch(sourcePageCounts: [total])
         }
     }
 
@@ -232,7 +234,7 @@ final class Session: Identifiable {
         Trace.log("ocr.resume")
         work { [self] in
             await recognizePending()
-            await reviewBatch()
+            await reviewBatch(sourcePageCounts: [document.pages.count])
         }
     }
 
@@ -263,6 +265,7 @@ final class Session: Identifiable {
         work { [self] in
             if inbox != nil { canFileNewBatch = false }
             Trace.log("import.files", ["count": urls.count])
+            var sourcePageCounts = [Int]()
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -278,18 +281,20 @@ final class Session: Identifiable {
                 defer { if url != source { try? FileManager.default.removeItem(at: url) } }
                 if url.pathExtension.lowercased() == "pdf" {
                     let count = try await processor.pdfCount(url)
+                    sourcePageCounts.append(count)
                     Trace.log("import.pdf", ["pages": count])
                     for i in 0..<(retaking ? 1 : count) {
                         progress = "Reading page \(i+1) of \(count)…"
                         accept(try await processor.pdfPage(url, index: i))
                     }
                 } else {
+                    sourcePageCounts.append(1)
                     let data = try await Task.detached { try Data(contentsOf: url, options: .mappedIfSafe) }.value
                     accept(try await processor.capture(data, autoCrop: true))
                 }
             }
             if let inbox, !unsaved { try? FileManager.default.removeItem(at: inbox) }
-            await reviewBatch()
+            await reviewBatch(sourcePageCounts: sourcePageCounts)
         }
     }
 
@@ -301,7 +306,7 @@ final class Session: Identifiable {
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }
                 accept(try await processor.capture(data, autoCrop: true))
             }
-            await reviewBatch()
+            await reviewBatch(sourcePageCounts: Array(repeating: 1, count: items.count))
         }
     }
 }

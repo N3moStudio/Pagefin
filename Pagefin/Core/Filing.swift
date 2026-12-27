@@ -42,24 +42,49 @@ struct ExportFavorite: Identifiable, Codable, Equatable, Sendable {
         return Scan(title: title).filename
     }
 
-    static func matching(_ list: [Self], pages: [Sheet]) -> [Self] {
-        guard !list.isEmpty else { return [] }
-        // Match complete words or phrases. "Tax" must not route "Taxi".
-        func normalize(_ input: String) -> String {
-            let folded = input.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
-        }
-        let texts = pages.map { " " + normalize($0.text) + " " }
-        return list.filter { option in
-            option.terms.contains { term in
-                let word = normalize(term)
-                return !word.isEmpty && texts.contains { $0.contains(" " + word + " ") }
-            }
+    private static func words(_ input: String) -> [Substring] {
+        let folded = input.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+    }
+
+    // Pad both sides to match whole words. "Tax" must not route "Taxi".
+    private var phrases: [String] {
+        terms.compactMap { term in
+            let phrase = Self.words(term).joined(separator: " ")
+            return phrase.isEmpty ? nil : " " + phrase + " "
         }
     }
 
-    // A confident match on one page cannot vouch for the rest of the batch.
-    static func automaticDestination(_ matches: [Self], scan: Scan) -> Self? {
+    static func matching(_ list: [Self], pages: [Sheet]) -> [Self] {
+        guard !list.isEmpty else { return [] }
+        let texts = pages.map { " " + words($0.text).joined(separator: " ") + " " }
+        return list.filter { option in
+            option.phrases.contains { phrase in texts.contains { $0.contains(phrase) } }
+        }
+    }
+
+    // Keep doubtful words in place as barriers. Dropping them can create a phrase
+    // that was never on the page. The separator cannot occur in a normalized rule.
+    private static func reliableWords(_ line: TextLine) -> String {
+        if let confidence = line.confidence, !(0.65...1).contains(confidence) { return "|" }
+        let best = words(line.value)
+        let alternatives = (line.alternatives ?? []).map(words)
+        guard alternatives.allSatisfy({ $0.count == best.count }) else { return "|" }
+        let uncertain = Set((line.uncertainWords ?? []).flatMap(words))
+        return best.enumerated().map { index, word in
+            if uncertain.contains(word) || alternatives.contains(where: { $0[index] != word }) { return "|" }
+            return String(word)
+        }.joined(separator: " ")
+    }
+
+    private static func reliableText(_ page: Sheet) -> String {
+        if let correction = page.correction { return words(correction).joined(separator: " ") }
+        return page.lines.map(reliableWords).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    // Each selected file or photo needs its own evidence. A single scan or PDF
+    // may have continuation pages with no repeated heading.
+    static func automaticDestination(_ matches: [Self], scan: Scan, sourcePageCounts: [Int]? = nil) -> Self? {
         guard matches.count == 1, let item = matches.first, item.automatic, item.bookmark != nil,
             !scan.pages.isEmpty, scan.pageIssue == nil
         else { return nil }
@@ -70,7 +95,18 @@ struct ExportFavorite: Identifiable, Codable, Equatable, Sendable {
                 page.quality?.isEmpty != false
             else { return nil }
         }
-        return item
+        let phrases = item.phrases
+        var remaining = scan.pages[...]
+        for count in sourcePageCounts ?? [scan.pages.count] {
+            guard count > 0, count <= remaining.count,
+                remaining.prefix(count).contains(where: { page in
+                    let text = " " + reliableText(page) + " "
+                    return phrases.contains { text.contains($0) }
+                })
+            else { return nil }
+            remaining = remaining.dropFirst(count)
+        }
+        return remaining.isEmpty ? item : nil
     }
 
     /// Keep the original files if a provider fails partway through writing a batch.

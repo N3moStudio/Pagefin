@@ -699,6 +699,94 @@ extension PagefinTests {
 }
 
 extension PagefinTests {
+    func testAutomaticFilingNeedsReliableKeywordEvidence() {
+        let favorite = ExportFavorite(name: "Tax", bookmark: Data([1]), keywords: "Tax", automatic: true)
+        var invoice = page("Tax receipt")
+        invoice.recognition = .automatic
+        func route() -> ExportFavorite? {
+            let matches = ExportFavorite.matching([favorite], pages: [invoice])
+            XCTAssertEqual(matches, [favorite], "Weak matches should remain available for manual review")
+            return ExportFavorite.automaticDestination(matches, scan: Scan(pages: [invoice]))
+        }
+        invoice.lines[0].confidence = 0.49
+        XCTAssertNil(route())
+        invoice.lines[0].confidence = 0.92
+        invoice.lines[0].uncertainWords = ["Tax"]
+        XCTAssertNil(route())
+        invoice.lines[0].uncertainWords = nil
+        invoice.lines[0].alternatives = ["Fax receipt"]
+        XCTAssertNil(route())
+        invoice.lines[0].alternatives = ["Tax report"]
+        XCTAssertEqual(route(), favorite)
+    }
+
+    func testAutomaticFilingSeparatesIndependentlyImportedFiles() {
+        let favorite = ExportFavorite(name: "Tax", bookmark: Data([1]), keywords: "Tax", automatic: true)
+        var invoice = page("Tax receipt")
+        invoice.recognition = .automatic
+        var letter = page("Private letter")
+        letter.recognition = .automatic
+        let scan = Scan(pages: [invoice, letter])
+        let matches = ExportFavorite.matching([favorite], pages: scan.pages)
+        XCTAssertEqual(matches, [favorite])
+        XCTAssertNil(ExportFavorite.automaticDestination(matches, scan: scan, sourcePageCounts: [1, 1]))
+        XCTAssertEqual(ExportFavorite.automaticDestination(matches, scan: scan, sourcePageCounts: [2]), favorite)
+    }
+
+    func testAutomaticFilingChecksEverySourceWithoutSplittingPDFs() {
+        let favorite = ExportFavorite(
+            name: "Business", bookmark: Data([1]), keywords: "Café, income statement", automatic: true)
+        let pages = ["CAFE", "Details", "Appendix", "Income\nStatement", "Private letter"].map {
+            Sheet(lines: [TextLine(value: $0, box: .zero)], recognition: .embedded)
+        }
+        var scan = Scan(pages: pages)
+        func route(_ counts: [Int]) -> ExportFavorite? {
+            ExportFavorite.automaticDestination([favorite], scan: scan, sourcePageCounts: counts)
+        }
+        XCTAssertEqual(route([2, 3]), favorite)
+        XCTAssertNil(route([2, 2, 1]))
+        XCTAssertNil(route([2, 1, 2]))
+        XCTAssertNil(route([1, 1, 1, 1, 1]))
+        scan.pages[2].lines[0].value = "Café"
+        XCTAssertEqual(route([2, 1, 2]), favorite)
+        scan.pages[2].lines[0].confidence = 0.5
+        XCTAssertNil(route([2, 1, 2]))
+        // A clear occurrence elsewhere in the same PDF still counts.
+        XCTAssertEqual(route([2, 3]), favorite)
+        for invalid in [[], [0, 5], [-1, 6], [4], [5, 1], [1, Int.max]] {
+            XCTAssertNil(route(invalid))
+        }
+    }
+
+    func testAutomaticFilingNeverBuildsPhrasesAcrossDoubtfulWordsOrPages() {
+        let favorite = ExportFavorite(
+            name: "Reports", bookmark: Data([1]), keywords: "Income statement, !!!", automatic: true)
+        var scan = Scan(pages: [
+            Sheet(
+                lines: [
+                    TextLine(value: "Income", box: .zero, confidence: 0.65),
+                    TextLine(value: "estimate", box: .zero, confidence: 0.3),
+                    TextLine(value: "Statement", box: .zero, confidence: 1),
+                ], recognition: .automatic)
+        ])
+        func route() -> ExportFavorite? { ExportFavorite.automaticDestination([favorite], scan: scan) }
+        XCTAssertNil(route())
+        scan.pages[0].lines.remove(at: 1)
+        XCTAssertEqual(route(), favorite)
+        scan.pages[0].lines[1].uncertainWords = ["statement."]
+        XCTAssertNil(route())
+        scan.pages[0].lines[1].uncertainWords = nil
+        scan.pages[0].lines[1].alternatives = ["Annual statement"]
+        XCTAssertNil(route())
+        scan.pages[0].correction = "INCOME — Statement"
+        XCTAssertEqual(route(), favorite)
+        scan.pages[0].correction = "Income"
+        scan.pages.append(Sheet(lines: [TextLine(value: "Statement", box: .zero)], recognition: .embedded))
+        XCTAssertNil(route())
+        scan.pages[0].correction = "Income statements"
+        XCTAssertNil(route())
+    }
+
     func testFavoritesMatchCompletePhrasesAndKeepAmbiguousMatches() throws {
         let tax = ExportFavorite(name: "Taxes", keywords: "tax, income statement", automatic: true)
         let travel = ExportFavorite(name: "Travel", keywords: "cafe, train", automatic: true)
