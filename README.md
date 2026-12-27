@@ -4,19 +4,19 @@
 
 <p align="center">An iPhone PDF scanner by N3moStudio</p>
 
-**Native developer build · iPhone · iOS 26+**
+**Native developer build · iPhone · iOS 26+ · Free**
 
 Pagefin opens Apple’s document scanner by default and runs on-device text recognition when you finish scanning. It reads text, looks for tables and stores documents on the iPhone. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, Excel workbook, plain text, JPEG or PNG.
 
 [![Pagefin iPhone tests](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml/badge.svg)](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml)
 
-[**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
+[**Build 9 guide**](docs/BUILD9.md) · [**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
 ## Run the iPhone app
 
-Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose the same signing team for Pagefin and PagefinWidgets in Signing & Capabilities. If you change the app ID, give the extension the same prefix followed by .widgets. The project has no external packages or signing credentials.
+Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. On a physical iPhone, sign Pagefin, PagefinWidgets and PagefinShare with the same team. The extension IDs end in .widgets and .share. Provision the same App Group for the host and share extension. [Installation notes](docs/BUILD9.md#installation-and-testing) The project has no external packages or signing credentials.
 
 - On **iPhone**, tap Scan on Library, Tools or Settings. By default, Apple handles page detection, automatic or manual shutter, corners and perspective correction. Keep scanning until the batch is ready, then finish in the system camera. Adjust any cut-off edges there. Pagefin cannot recover anything outside the image Apple returns.
 - Pagefin saves the returned pages in order, recognizes their text and opens Review. If interrupted during recognition, open the draft to finish the remaining pages.
@@ -24,14 +24,25 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 - Hold **Scan** and choose **Add to last scan**. Hold a library row for **Add pages** or choose **Import** for a new document. Open a scan and choose **Edit → Document tools**, or start in Tools with a one-off copy from Files or Photos.
 - In **Review**, drag a thumbnail onto another to reorder. Tap Retake, choose the source, compare the images at the same zoom and keep either. Use **Undo retake** before leaving the editor. Change a suggested title in **Edit → Rename**. Closing a draft keeps it under **Continue scanning**. Save moves it into Recent.
 - **Share** at the bottom right of Review prepares a searchable PDF and opens the iOS share sheet. You can also hold a Library row and choose **Share PDF** or **Save PDF to Files**. In Review, use **Edit → Save PDF to Files** for the direct picker. Choose **Export** to change format, pages or size.
-- **Edit → Clean up page** shows an offset magnifier while you drag a crop corner. You can also erase marks in margins, adjust curved book pages or boost contrast. Check Preview, then Apply to refresh recognition. Restore original returns to the earliest image retained by Pagefin. Edits and erased marks can be recovered from that image. Use a separate redaction tool for sensitive content.
+- **Edit → Clean up page** shows an offset magnifier while you drag a crop corner. You can also erase marks in margins, adjust curved book pages or boost contrast. Check Preview, then Apply to refresh recognition. Restore original returns to the earliest image retained by Pagefin. Edits and erased marks can be recovered from that image. Use **Markup & redact** to make a separate redacted PDF.
 - **Text** highlights words to check. Tap a suggestion to select it. Retry OCR or try the handwriting pass and review its result before tapping Done. Search the Library for Receipt, Invoice or Contract. **Edit → Category** lets you correct the guess.
 - **Tools → Tables to Excel** looks for tables on one page at a time. Pick a thumbnail, inspect and edit cells, then prepare the file. Each table on that page becomes a sheet. Cells are literal text so leading zeroes and identifiers survive. Convert amounts to numbers in Excel before calculating totals.
-- In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word, plain text and the PDF search layer use your saved corrections. The visible page stays the same. Anyone reading the scan can still see the original text. Use a dedicated redaction tool to hide private details.
+- In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word, plain text and the PDF search layer use your saved corrections. The visible page stays the same. Anyone reading the scan can still see the original text. Use **Edit → Markup & redact** and inspect the flattened copy before sharing it.
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Tap the theme at the bottom right of the preview to switch palettes. Find build information in About Pagefin.
 - To report a problem, go to **Settings → Diagnostics**. Enable **Detailed logging**, reproduce the issue, then turn logging off. Copy or share the report. Pagefin keeps up to 512 KB on this iPhone until you clear it. Logs omit page images, recognized text, file names and paths. Nothing is sent automatically.
 
 [Compare Pagefin with QuickScan and CamScanner](docs/FEATURE-COMPARISON.md) · [What to build next](docs/FEATURE-COMPARISON.md#what-would-save-the-most-time-next)
+
+## New in build 9
+
+![Experimental camera, markup and settings in the first simulator run](design/native/build9-preview.png)
+
+These images come from the first iPhone 17 simulator pass. The final device package still needs a successful run. [Verification details](docs/TESTING.md#build-9-verification)
+
+- **Library → Manage scans** selects a batch in order. Add tags, find duplicates, merge scans, export copies, restore deletions or set up optional backup in a private Files folder.
+- **Review → Edit** splits pages or creates a separate annotated, numbered or redacted PDF. Draw over sensitive information with Redact. Inspect Preview, then use **Share edited PDF**. Regular Share still exports the original.
+- **Text** finds receipt amounts, phone numbers, dates and links. Retry with a chosen language or turn off spelling correction for codes. Check the result before saving.
+- **Pagefin Experimental** can wait for book pages to turn and retain the uncropped camera frame. Apple Scanner remains the default. [Capture instructions and limitations](docs/BUILD9.md#capture-a-stack)
 
 ## Faster filing in build 8
 
@@ -44,7 +55,7 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 
 **Privacy.** A Files folder may sync outside this iPhone. Check its provider before enabling a rule. OCR can misread a keyword. Favorite copies have no PDF password. Use **Export → Require PDF password** for sensitive documents.
 
-## Trying the camera in build 8
+## Trying the camera in build 9
 
 Choose **Settings → Scanning → Scanner → Pagefin Experimental**. The selection applies to Scan, Add pages, Retake and the ID and passport layouts. Switch back to **Apple Scanner** there at any time. Imports still offer Files and Photos.
 
@@ -53,7 +64,7 @@ Choose **Settings → Scanning → Scanner → Pagefin Experimental**. The selec
 3. Tap the thumbnail to undo the last capture. **Done** sends the batch to Pagefin for recognition. Check the crop and text in Review. Automatic cropping can lose margins. A manual shot keeps the whole frame when the outline is uncertain.
 4. For a test report, enable both **Detailed logging** and **Camera measurements** in **Settings → Diagnostics** before opening Scan. Afterward, return to Diagnostics and tap Share. Stop logging and clear the report when finished.
 
-Experimental capture saves the analyzed video frame, using the 4K preset when available and HD otherwise. The camera holds pending pages in protected temporary files until Done. Only pages already handed off and staged can recover through drafts. [Replay results and remaining limitations](scripts/replay/live/BUILD8.md) · [How to read diagnostics](docs/TESTING.md#camera-measurements)
+Experimental capture saves the analyzed video frame, using the 4K preset when available and HD otherwise. The camera holds pending pages in protected temporary files until Done. Only pages already handed off and staged can recover through drafts. [Replay results and remaining limitations](scripts/replay/live/BUILD9.md) · [How to read diagnostics](docs/TESTING.md#camera-measurements)
 
 ## Reading small print in build 6
 
@@ -79,9 +90,11 @@ Corrections to existing lines keep their measured positions in the exported PDF.
 
 ## Choosing a tool
 
+**Fill interactive PDF form** opens a PDF from Files in PDFKit. Edit supported fields, then share a copy. For a scan with no interactive fields, use **Edit → Markup & redact → Type**.
+
 [Tools and inputs](design/native/tools.png) · [Export pages as images](design/native/images.png)
 
-The document tools below can start with a scan in Library. The buttons above your saved scans open the iPhone file or photo picker. Pagefin works on a temporary copy when you choose a file this way. To keep it in Library, tap Save from Review.
+The conversion tools below can start with a scan in Library. The buttons above your saved scans open the iPhone file or photo picker. Pagefin works on a temporary copy when you choose a file this way. To keep it in Library, tap Save from Review.
 
 | Tool | When to use it | Other sources |
 | --- | --- | --- |
@@ -104,6 +117,10 @@ The document tools below can start with a scan in Library. The buttons above you
 
 ## Test automation
 
+[Build 9 iPhone tests](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) · [Camera and video results](scripts/replay/live/BUILD9.md) · [Portable tests for macOS or Linux](docs/TESTING.md#portable-checks)
+
+The portable suite uses the same core Swift source and camera implementation as the app. Use `swift test` for the model tests or `bash scripts/test-portable.sh` for the full portable checks. Prepare a device package only after the iPhone workflow passes.
+
 [Build 8 passed 59 tests on iPhone 17 Simulator](https://github.com/N3moStudio/Pagefin/actions/runs/52066941749) and a separate dark-mode rerun. The [unsigned iPhone IPA](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.8) includes the PagefinWidgets extension. Sign the app and extension for your device. [Camera replays](scripts/replay/live/BUILD8.md) · [Test coverage and device checks](docs/TESTING.md#build-8-verification)
 
 [Build 7 passed 50 tests on iPhone 17 Simulator](https://github.com/N3moStudio/Pagefin/actions/runs/52062361471) and a separate dark-mode run. The [unsigned iPhone IPA](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.7) requires signing. See [the camera results](scripts/replay/live/README.md) for skips, duplicate checks and known crop failures.
@@ -117,7 +134,7 @@ The document tools below can start with a scan in Library. The buttons above you
 - Imported PDFs keep extractable text and its position on each page. Image-only pages use OCR. A scanned copy preserves the visible page as an image. Interactive forms, signature validity, links and vector graphics remain in the source file. Check the original against Review when the PDF mixes photos with typed text.
 - Page checks compare printed numbers, long matching transcripts and identical images. Review offers suggestions for gaps, duplicates and order. These checks can miss inconsistent numbering. Only the user can move or remove a page.
 - The handwriting option enhances ink and reruns Vision OCR. Check names, totals, cursive and unusual scripts manually. The book slider corrects a smooth bow. The eraser paints white over a selected area and cannot reconstruct hidden letters.
-- Test focus, perspective, glare, camera permissions, interruptions and sharing with installed apps on an actual iPhone. This is development software. Keep original documents backed up. Deleting a scan is permanent after confirmation.
+- Test focus, perspective, glare, camera permissions, interruptions and sharing with installed apps on an actual iPhone. This is development software. Keep original documents backed up. Deleted scans move to Recently Deleted. Permanent deletion there cannot be undone from the local Library. Separate backups and exported copies stay in their own locations.
 
 ## Explore the earlier web prototype
 

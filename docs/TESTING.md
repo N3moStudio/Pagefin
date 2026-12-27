@@ -12,12 +12,40 @@ The scanner preference and the recording controls are independent. Apple Scanner
 | live.sample | On guidance changes and about once per second. Fit 0 means missing, 1 edge fit, 2 print refinement and 3 tracked repair. Edge score is a heuristic vote on a 0–100 scale. Sharpness is a capped Laplacian measure scaled by 100. Luma is mean brightness, 0–255. Detail and clipped are fractions per thousand. Glare estimates a localized bright patch. |
 | live.performance | Input FPS counts delivered buffers, analysis FPS counts inspected buffers, dropped counts AVFoundation drops and misses counts inspected frames without a fit. Mean MS covers detector work. Peak MB is the process high-water mark in MiB. Input FPS cannot establish the display refresh rate. |
 | live.page, live.crop | Manual shutter and crop decisions, wait and save durations, input and output sizes. Corners run clockwise from top left in thousandths of the frame. Area and nearest margin use thousandths. Skew measures projected nonorthogonality. Jitter is maximum displacement in the 432 × 768 working image. Neither the score nor the corner estimates can verify ground truth on a phone. |
+| live.sharperFrame, live.bookTurn | The saved image came from the preceding eligible frame with its own corners, or the book mode accepted a changed print pattern after a disruption. Neither indicates OCR accuracy. |
 | live.undo, live.cancel, live.writeFailed | Removed pages, discarded batch and numeric save error. A replacement uses the normal comparison and undo flow. |
 | ocr.batch.start, ocr.completed, ocr.batch.end | Recognition starts after Done. Compare page count with the captured batch, then check time, passes and Vision’s mean confidence per page. Confidence estimates can disagree with transcription accuracy. |
 
-Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 reflection, 5 angle, 6 focus, 7 stabilize, 8 ready, 9 turn the page and 10 low edge confidence. If the scanner waits for a page turn, move the sheet away to reveal a clear background or press the shutter. A manual shot with an uncertain outline retains the entire frame.
+Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 reflection, 5 angle, 6 focus, 7 stabilize, 8 ready, 9 turn the page, 10 low edge confidence and 11 center the page. If the scanner waits for a page turn, move the sheet away to reveal a clear background or press the shutter. A manual shot with an uncertain outline retains the entire frame.
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
+
+## Build 9 verification
+
+[Track the simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) · [Camera checks](../scripts/replay/live/BUILD9.md) · [Build guide](BUILD9.md)
+
+The [first iPhone 17 simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52072500480) compiled the release and passed all 56 processing and unit tests plus 14 of 15 UI tests. The new markup test matched two Close buttons in the view hierarchy. The test now targets the markup sheet by identifier and waits for the review controls. The final run did not start on a Mac. The markup test correction, per-page OCR controls and the new recovery cases still require simulator verification. No Build 9 IPA has been published. Release packaging follows the full simulator suite and a separate dark appearance rerun.
+
+The camera source in dc58ab7 matches [the tested branch](https://github.com/N3moStudio/Pagefin/actions/runs/52075783831). The same camera passed all portable gates again at dc58ab7. The initial 430 scenes included 14 deferred upright documents and two deferred reference captures. In 144 shaded desk scenes the camera deferred five faint cards. All 60 targets in 120 new noisy scenes passed. None of the three checks reported an incorrect capture or duplicate. See [the separate video results](../scripts/replay/live/BUILD9.md).
+
+The final portable run passed 30 Swift tests, 2,500 stack edits, the 183 fully visible corner cases, four shutter tests and all three camera regression checks. Across those 694 scenes, 331 printed targets were captured correctly, 342 controls stayed idle and 21 targets were skipped. None triggered an incorrect or additional capture. The portable tests cover the shared Swift model, camera and export logic. Xcode separately tests Apple OCR on a sample page, interactive markup, redacted PDF output, coordinated backup logic and card restoration.
+
+### Portable checks
+
+Use Swift 6 and Clang on macOS or Linux. Run only the Foundation and XCTest cases with `swift test`. To also run the corner sweep and all bundled replay checks, install the Python dependencies in a virtual environment and run the script. The project loads no external document data during these tests.
+
+~~~sh
+python3 -m venv .build/portable-env
+source .build/portable-env/bin/activate
+python3 -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow==11.3.0
+bash scripts/test-portable.sh
+~~~
+
+The script starts with the core tests, then verifies 2,500 deterministic stack operations including page moves, retakes, undo, extraction and saving and reopening a 25–75 page catalog. Each step checks page identity and text order. The camera checks write CSV files to build/portable. It tests 430 scenes, 144 shaded scenes and 120 additional noise cases. The recordings used for the large video replay are separate. See [replay instructions](../scripts/replay/live/BUILD9.md#reproduce).
+
+### Physical testing
+
+Check camera focus, motion, book turns, glare, real Live Activities, App Group signing, app-to-app delivery, form saving, and interrupted multi-device sync using test documents. Keep the original until you have reviewed every page of the resulting file. Local and simulated tests cannot validate those real-world conditions.
 
 ## Build 8 verification
 

@@ -1,6 +1,8 @@
 # Pagefin feature list
 
-Every box represents a user outcome to test on iPhone. The design study illustrates selected flows. Check a box only after the native app passes its test. Use the identifiers in issues, tests and commits.
+[Build 9 feature guide](docs/BUILD9.md) · [Simulator results](docs/TESTING.md#build-9-verification) · [Camera results](scripts/replay/live/BUILD9.md)
+
+This checklist includes features already in the developer build that still need physical iPhone verification. Every box represents a user outcome to test on iPhone. The design study illustrates selected flows. Check a box only after the native app passes its test. Use the identifiers in issues, tests and commits.
 
 | Stage | What it means |
 | --- | --- |
