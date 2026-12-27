@@ -18,6 +18,13 @@ class ReplayTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.binary = compile_detector(temp.name)
 
+    def test_native_tracking(self):
+        root = Path(__file__).resolve().parent / "experimental"
+        checks = self.binary.parent / "check-tracker"
+        subprocess.run(["clang++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                        root / "detector.cpp", root / "test_tracker.cpp", "-o", checks], check=True)
+        subprocess.run([checks], check=True)
+
     def test_stability_requires_every_corner(self):
         def outline(offset):
             return [(offset / 384, 0), (1, 0), (1, 1), (0, 1)]
@@ -40,7 +47,12 @@ class ReplayTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / "PagefinTests/Replay"
         truth = json.loads((root / "SmartDoc.json").read_text())
         self.assertEqual(len(truth), 10)
-        with subprocess.Popen([self.binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        for args in ([], ["--track"]):
+            with self.subTest(options=args):
+                self.check_recorded_frames(args, root, truth)
+
+    def check_recorded_frames(self, args, root, truth):
+        with subprocess.Popen([self.binary, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             for name, target in truth.items():
                 with self.subTest(name=name), Image.open(root / (name + ".jpeg")) as im:
                     im.draft("RGB", SIZE)

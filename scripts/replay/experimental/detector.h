@@ -13,6 +13,16 @@ extern "C" {
 enum { PF_WIDTH = 768, PF_HEIGHT = 432, PF_BYTES = PF_WIDTH * PF_HEIGHT * 3 };
 int pf_detect(const uint8_t *rgb, size_t size, double corners[8]);
 
+// Zero-initialize once per capture session and reset on camera or page change.
+// Pass each result from pf_detect, including misses, in chronological order.
+// Returns the accepted mode, 3 for a repaired corner, or 0 for a rejected fit.
+typedef struct {
+    double previous[8];
+    unsigned repairs;
+    int active;
+} PFTracker;
+int pf_track(PFTracker *state, int mode, double corners[8]);
+
 #ifdef __cplusplus
 }
 #endif

@@ -546,3 +546,77 @@ int pf_detect(const uint8_t *rgb, size_t size, double corners[8]) {
     }
     return mode;
 }
+
+namespace {
+Quad fromNormalized(const double values[8]) {
+    Quad q;
+    for (int i = 0; i < 4; i++)
+        q[i] = {values[2 * i] * W, values[2 * i + 1] * H};
+    return q;
+}
+
+// Three corners moving together are a short-lived estimate of camera motion.
+// Repair a single outlier only when it improves the projected paper geometry.
+bool repairCorner(Quad &q, const Quad &previous) {
+    std::array<double, 4> dx, dy;
+    for (int i = 0; i < 4; i++) {
+        dx[i] = q[i].x - previous[i].x;
+        dy[i] = q[i].y - previous[i].y;
+    }
+    std::sort(dx.begin(), dx.end());
+    std::sort(dy.begin(), dy.end());
+    Point delta{(dx[1] + dx[2]) * .5, (dy[1] + dy[2]) * .5};
+    if (std::hypot(delta.x, delta.y) >= 10)
+        return false;
+    int suspect = -1;
+    Quad projected = previous;
+    for (int i = 0; i < 4; i++) {
+        projected[i].x += delta.x;
+        projected[i].y += delta.y;
+        double residual = dist(q[i], projected[i]);
+        if (residual <= 3)
+            continue;
+        if (residual <= 9 || suspect >= 0)
+            return false;
+        suspect = i;
+    }
+    if (suspect < 0)
+        return false;
+    Quad candidate = q;
+    candidate[suspect] = projected[suspect];
+    if (!valid(candidate) || geometry(candidate).penalty() + .06 >= geometry(q).penalty())
+        return false;
+    q = candidate;
+    return true;
+}
+} // namespace
+
+int pf_track(PFTracker *state, int mode, double corners[8]) {
+    if (!state)
+        return 0;
+    if (!corners || (mode != 1 && mode != 2) || !valid(fromNormalized(corners))) {
+        *state = {};
+        return 0;
+    }
+    if (mode == 2) {
+        Quad current = fromNormalized(corners);
+        if (state->active && state->repairs < 3 &&
+            repairCorner(current, fromNormalized(state->previous))) {
+            mode = 3;
+            for (int i = 0; i < 4; i++) {
+                corners[2 * i] = current[i].x / W;
+                corners[2 * i + 1] = current[i].y / H;
+            }
+        }
+        // Tighten the uncertainty allowance for print-guided video frames
+        // to roughly four degrees. Never propagate an implausible outline.
+        if (std::abs(geometry(current).skew) > .07) {
+            *state = {};
+            return 0;
+        }
+    }
+    state->active = 1;
+    state->repairs = mode == 3 ? state->repairs + 1 : 0;
+    std::copy_n(corners, 8, state->previous);
+    return mode;
+}

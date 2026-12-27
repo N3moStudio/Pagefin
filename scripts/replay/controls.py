@@ -37,23 +37,28 @@ with tempfile.TemporaryDirectory() as temp:
     results = subprocess.check_output([dest], input=frames).splitlines()
     contour = subprocess.check_output([dest, "--contour"], input=frames).splitlines()
     binary = compile_detector(temp)
-    color = []
-    with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        for _, frame in cases:
-            rgb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_GRAY2RGB), (768, 432))
-            color.append(bool(predict(proc, rgb.tobytes())[0]))
-        proc.stdin.close()
-        if proc.wait():
-            raise RuntimeError("Color detector failed")
-assert len(results) == len(contour) == len(color) == len(cases)
+    variants = []
+    for options in ([], ["--track"]):
+        flags = []
+        with subprocess.Popen([binary, *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            for _, frame in cases:
+                rgb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_GRAY2RGB), (768, 432))
+                flags.append(bool(predict(proc, rgb.tobytes())[0]))
+            proc.stdin.close()
+            if proc.wait():
+                raise RuntimeError("Color detector failed")
+        variants.append(flags)
+    color, tracked = variants
+assert len(results) == len(contour) == len(color) == len(tracked) == len(cases)
 for name,flags in [
     ("Swift", [s!=b"-" for s in results]),
     ("Swift contour", [s!=b"-" for s in contour]),
     ("Color", color),
+    ("Tracked", tracked),
     ("OpenCV", [detect(a) is not None for _,a in cases])]:
     counts = Counter(k for (k,_),flag in zip(cases,flags) if flag)
     print(name, "outlines per 40 frames:", {k:counts[k] for k in sorted(set(k for k,_ in cases))})
     assert counts["paper"] == 40
     assert counts["plain"] == 0
-    if name == "Color":
+    if name in ("Color", "Tracked"):
         assert sum(counts.values()) == 40, "Unexpected outline in a negative control"

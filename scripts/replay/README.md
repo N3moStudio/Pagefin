@@ -24,7 +24,7 @@ python3 "$root/scripts/replay/run.py" . --opencv --out contours.csv
 
 The portable detector checks long bright-to-dark transitions and requires three supported sides. The second command isolates Pagefin’s local contrast detector. The third uses an experimental OpenCV contour finder outside the shipped app. All three see identical 384 by 216 grayscale images. We measure how much the proposed and labeled regions overlap, divided by the area covered by either one, in camera coordinates. SmartDoc's official score also corrects perspective. Treat this as an internal regression check. The many adjacent frames are correlated. A clip with one good frame does not guarantee a successful automatic capture.
 
-## What the December replay measured
+## Grayscale baselines
 
 | Scene | Frames | Outline found | At least 90% overlap |
 | --- | ---: | ---: | ---: |
@@ -48,7 +48,47 @@ python3 "$root/scripts/replay/controls.py"
 python3 "$root/scripts/replay/report.py" contours.csv swift.csv Pagefin-scanner-replay.html
 ~~~
 
-The controls include 40 synthetic bright sheets and 200 non-paper frames. All three detectors found the 40 sheets and ignored flat, rippled, shadowed and tiled backgrounds. Only the OpenCV detector chose all 40 dark rectangles, an undesirable result if the camera is pointed toward a screen. These simple controls do not estimate real-world false capture rates.
+The controls include 40 synthetic bright sheets and 200 non-paper frames. All three grayscale detectors found the 40 sheets and ignored flat, rippled, shadowed and tiled backgrounds. Only the OpenCV detector chose all 40 dark rectangles, an undesirable result if the camera is pointed toward a screen. These simple controls do not estimate real-world false capture rates.
+
+## Color and printed-line experiment
+
+Pagefin's camera still opens VisionKit. The offline C++17 prototype in [experimental](experimental) accepts only an RGB buffer. It receives no filenames, labels, timestamps or prior frames. It finds lines by voting on signed brightness and color changes, checks that the lines end at corners and ranks the four sides together. On uncertain outlines, it estimates the direction of printing and looks for narrow shadows where two pages overlap. This uses the alignment of strokes without recognizing or storing words.
+
+We froze the detector, thresholds and replay code in [74a6bb9](https://github.com/N3moStudio/Pagefin/commit/74a6bb9) before running the new detector on the reserved documents. Six document types each have five examples photographed on five backgrounds. All views of examples 001–004 were available for development. All views of 005 were held aside for this experiment. The older baseline runs had used all 150 clips. The scenes, lens and document proportions are shared across splits.
+
+| Detector | Good first captures | Below 90% | Skipped |
+| --- | ---: | ---: | ---: |
+| Swift local contrast | 87 | 0 | 63 |
+| OpenCV contours | 100 | 6 | 44 |
+| [Color and printed lines](results/color.csv) | 149 | 0 | 1 |
+| [Color with tracking](results/tracked.csv) | 150 | 0 | 0 |
+
+The initial run passed 120/120 development and 29/30 reserved clips. We inspected the one skip, `background05/patent005`, and found one corner jumping between sheets. The follow-up uses all 150 clips as development data. It is a regression test. A future independent evaluation needs new footage.
+
+For uncertain print-guided outlines the tracker uses the median corner displacement. It can repair a single corner for at most three frames when the other three agree on a small motion, the fourth jumps, and the projected shape improves. It tightens the skew limit from about five degrees to four. A missing detection clears the track. It never supplies an entire page when the detector has no outline. On the skipped clip the first capture now comes on frame 4 with 96.5% overlap.
+
+The color experiment uses 768 × 432 RGB input. The two baselines use 384 × 216 grayscale. The larger input preserves fine seams and type. The difference in scores includes the benefit of extra pixels and color. The shutter rule and scoring grid are identical. Four consecutive detections are required, with all corners in the prior three frames within six pixels of the latest prediction on a 384 × 216 grid. A missed detection resets the history. Only the first eligible frame counts as the capture. A good result requires intersection over union of at least 0.90 against the annotated page on a 768 × 432 mask.
+
+The original color detector found 24,315 outlines, 24,153 of which passed. One of its 11,482 eligible frames scored below threshold later in a clip. Each eligible frame satisfies the same four-frame rule, including after the first capture. The tracked version found 24,174 outlines. Of those, 24,023 passed the threshold and 151 fell short. All 11,366 eligible frames passed. For first captures the median overlap was 98.75% and the lowest was 92.83%. The median first capture was on frame 4, with the latest on frame 77. The repeated frames are correlated, so the effective sample is much smaller than the frame count.
+
+For a sensitivity check we reset the tracker and shutter after removing the first 10%, 25% or 50% of each clip. We replayed the recorded color predictions through the same native tracker. The three starts yielded 148, 145 and 140 good first captures, respectively. The remaining 2, 5 and 10 clips were skipped, with no below-threshold captures. These are correlated reruns. To reproduce a late start from source images, add `--start-fraction 0.5` to the tracked command, omit `--require-clean` and give the outputs new names.
+
+This protocol measures a single page outline. It can reward a page partly covered by a pen, and 90% overlap can still clip text. The geometry check assumes flat, upright sheets with approximately A-series proportions and an estimated focal length. Small receipts, curved books, shiny displays, portrait phone video, real camera exposure and repeated pages need separate tests. The clips all contain a page. In the separate controls, the color detector outlined 40/40 synthetic pages and ignored 200/200 synthetic backgrounds including dark screens. Neither test measures a real iPhone false-trigger rate.
+
+### Run the experiment
+
+Use Python 3.10+, Pillow and clang++ with C++17. The recorded run used Pillow 13.0.0 and Clang 17. The quick test needs only the repository. For the rest, use the dataset directory and baseline CSVs from the instructions above. The full output includes every prediction. The smaller table has one row per clip. To run either partition separately, pass `--split dev` or `--split holdout` with distinct output paths.
+
+~~~sh
+python3 "$root/scripts/replay/test_experiment.py"
+python3 "$root/scripts/replay/experiment.py" . --jobs 3 --out color.csv --summary color-captures.csv
+python3 "$root/scripts/replay/experiment.py" . --track --jobs 3 --out tracked.csv --summary tracked-captures.csv --require-clean
+python3 "$root/scripts/replay/report.py" contours.csv swift.csv lab.html --color color.csv --tracked tracked.csv --dataset .
+~~~
+
+The split labels in the tracked CSV refer to the original partition. Only the color-only run used an untouched test partition for the new detector.
+
+The interactive report embeds the original JPEGs of the first captures, ordered from lowest overlap to highest. Omit `--dataset .` for a smaller report with just the ten fixed comparisons. Keep the SmartDoc credit and license with any redistributed images.
 
 ## Decision
 

@@ -35,9 +35,9 @@ def predict(proc, rgb):
         return [], "-", "none"
     values, _, mode = output.rpartition(" ")
     xy = list(map(float, values.split()))
-    if len(xy) != 8 or not all(0 <= x <= 1 for x in xy) or mode not in ("1", "2"):
+    if len(xy) != 8 or not all(0 <= x <= 1 for x in xy) or mode not in ("1", "2", "3"):
         raise ValueError(f"Unexpected detector output {output!r}")
-    return list(zip(xy[::2], xy[1::2])), values, ("edge" if mode == "1" else "print")
+    return list(zip(xy[::2], xy[1::2])), values, {"1": "edge", "2": "print", "3": "tracked"}[mode]
 
 
 def evaluate(points, row):
@@ -51,13 +51,14 @@ def evaluate(points, row):
     return iou, error
 
 
-def replay(binary, dataset, clip, split, rows):
+def replay(command, dataset, clip, split, rows, start_fraction=0.):
     # A separate process and empty history for every clip. Only pixels go to C++.
     history = deque(maxlen=4)
     records = []
     first = None
-    with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        for index, row in enumerate(rows, 1):
+    offset = int(len(rows) * start_fraction)
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        for index, row in enumerate(rows[offset:], offset + 1):
             name = row["image_path"]
             path = (dataset / name).resolve()
             if int(row["frame_index"]) != index or not path.is_relative_to(dataset):
@@ -84,10 +85,10 @@ def replay(binary, dataset, clip, split, rows):
         proc.stdin.close()
         if proc.wait():
             raise RuntimeError(f"Detector failed on {clip}")
-    shot = records[first-1] if first else {}
+    shot = records[first-offset-1] if first else {}
     result = ("good" if shot["iou"] >= .9 else "poor") if shot else "skipped"
     eligible = [r for r in records if r["eligible"]]
-    summary = [clip, split, len(rows), first, shot.get("iou"), shot.get("max_corner_error_384px"),
+    summary = [clip, split, len(records), first, shot.get("iou"), shot.get("max_corner_error_384px"),
                result, len(eligible), sum(r["iou"] < .9 for r in eligible)]
     return records, summary
 
@@ -98,9 +99,14 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("color.csv"))
     parser.add_argument("--summary", type=Path, default=Path("captures.csv"))
     parser.add_argument("--split", choices=["all", "dev", "holdout"], default="all")
+    parser.add_argument("--track", action="store_true", help="Use bounded single-corner tracking")
+    parser.add_argument("--start-fraction", type=float, default=0.,
+                        help="Skip this fraction of every clip before starting with empty history")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--require-clean", action="store_true", help="Fail on a poor or missing first capture")
     args = parser.parse_args()
+    if not 0 <= args.start_fraction < 1:
+        parser.error("Start fraction must be at least 0 and below 1")
     if args.jobs < 1 or args.out.resolve() == args.summary.resolve():
         parser.error("Use a positive job count and two distinct output files")
     dataset = args.dataset.resolve()
@@ -122,7 +128,8 @@ def main():
         writer.writeheader()
         table = csv.writer(report, lineterminator="\n")
         table.writerow(SUMMARY)
-        futures = [pool.submit(replay, binary, dataset, clip, split, rows)
+        command = [binary, "--track"] if args.track else [binary]
+        futures = [pool.submit(replay, command, dataset, clip, split, rows, args.start_fraction)
                    for (clip, split), rows in sorted(clips.items())]
         for i, future in enumerate(futures, 1):
             records, summary = future.result()

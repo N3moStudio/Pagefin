@@ -1,10 +1,15 @@
 #include "detector.h"
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 // Deliberately no filenames, clip metadata, previous frames or ground truth.
-// One RGB frame in, one line on stdout out. No state across calls.
-int main() {
+// Optional tracking sees only past and current corners within one clip.
+int main(int argc, char **argv) {
+    bool track = argc == 2 && std::strcmp(argv[1], "--track") == 0;
+    if (argc > 1 && !track)
+        return 2;
+    PFTracker state{};
     std::vector<uint8_t> bytes(PF_BYTES);
     for (;;) {
         size_t count = std::fread(bytes.data(), 1, bytes.size(), stdin);
@@ -16,6 +21,8 @@ int main() {
         }
         double corners[8];
         int mode = pf_detect(bytes.data(), count, corners);
+        if (track)
+            mode = pf_track(&state, mode, corners);
         if (!mode)
             std::puts("-");
         else {

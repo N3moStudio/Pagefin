@@ -1,6 +1,6 @@
 # Scanner benchmarks
 
-[Automated scanner replay and results](../scripts/replay/README.md) covers 24,889 labeled frames and 240 synthetic controls. The app retains Apple’s camera.
+[Automated scanner replay and results](../scripts/replay/README.md) covers 24,889 labeled frames and 240 synthetic controls. The app retains Apple’s camera. The offline color prototype passed 149/150 first crops and skipped one. After tuning corner tracking on the remaining clip, [the repeated test](../scripts/replay/results/tracked.csv) passed all 150. Starting halfway through the same clips yielded 140 good captures and ten skips. All three runs had zero first captures below 90% page overlap. These are internal replay results on the same scenes.
 
 The table records capabilities described by the publishers. It is a feature survey, with no hands-on comparison of scan accuracy, paid tiers or subscription prices.
 
