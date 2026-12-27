@@ -33,7 +33,10 @@ extension Scan {
     var labels: [String] { tags ?? [] }
     var needsReview: Bool {
         pageIssue != nil
-            || pages.contains { $0.quality?.isEmpty == false || $0.recognition == .failed || $0.awaitingOCR == true }
+            || pages.contains {
+                $0.quality?.isEmpty == false || $0.recognition == .failed || $0.awaitingOCR == true
+                    || $0.hasDisputedNumbers
+            }
     }
     var canSync: Bool { deletedAt == nil && !draft && !pages.isEmpty && !hasUnprocessedPages }
     func matches(_ input: String) -> Bool {
@@ -106,18 +109,32 @@ struct ReceiptDetails {
     var tip: String?
     var total: String?
 
+    // Match the complete printed amount, including accounting signs. Never
+    // fall back to a plausible-looking suffix of a date or malformed number.
+    private static let amountPattern: NSRegularExpression? = {
+        let codes = TextRecovery.currencyCodes.sorted().map { NSRegularExpression.escapedPattern(for: $0) }
+        let currency = #"(?:\p{Sc}|\#(codes.joined(separator: "|")))"#
+        let number = #"\d+(?:[.,'’ \u00a0\u202f٬]\d{3})*(?:[.,٫]\d{1,2})?"#
+        let amount = #"(?:[-+−]\s*)?(?:\#(currency)\s*(?:[-+−]\s*)?)?\#(number)(?:\s*\#(currency))?(?:\s*[-−])?"#
+        let boundary = #"(?<![\p{L}\d.,'’/٫٬(−+\-])"#
+        let pattern = #"\#(boundary)(?:\(\s*\#(amount)\s*\)|\#(amount))$"#
+        return try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+    }()
+
     init(_ text: String) {
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter {
             !$0.isEmpty
         }
         // OCR frequently emits the left and right columns as separate lines.
         // Only combine adjacent rows if the entire second row is an amount.
-        let valuePattern =
-            #"(?i)(?:[-+]\s*)?(?:(?:[$€£¥₹]|USD|AUD|CAD|EUR|GBP|JPY|INR)\s*)?-?\d+(?:[.,' \u00a0]\d{3})*(?:[.,]\d{1,2})?(?:\s*(?:[$€£¥₹]|USD|AUD|CAD|EUR|GBP|JPY|INR))?$"#
         func amount(_ line: String, entire: Bool = false) -> String? {
-            guard line.count <= 200, let range = line.range(of: valuePattern, options: .regularExpression),
+            guard line.count <= 200,
+                let match = Self.amountPattern?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                let range = Range(match.range, in: line),
                 !entire || range.lowerBound == line.startIndex
             else { return nil }
+            let prefix = line[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            if let last = prefix.last, last.isNumber || "(−+-/".contains(last) { return nil }
             return String(line[range])
         }
         for (i, line) in lines.enumerated() {

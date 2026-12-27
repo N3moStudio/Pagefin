@@ -54,10 +54,15 @@ final class ProcessingTests: XCTestCase {
         let receipt = UIGraphicsImageRenderer(bounds: bounds, format: format).image { ctx in
             UIColor.white.setFill()
             ctx.fill(bounds)
-            for (value, size, y) in [("Receipt", 72, 120), ("Invoice reference 74829", 30, 840),
-                                     ("Thank you for your order", 32, 925)] {
-                (value as NSString).draw(at: CGPoint(x: 100, y: CGFloat(y)), withAttributes: [
-                    .font: UIFont.systemFont(ofSize: CGFloat(size)), .foregroundColor: UIColor.black])
+            for (value, size, y) in [
+                ("Receipt", 72, 120), ("Invoice reference 74829", 30, 840),
+                ("Thank you for your order", 32, 925),
+            ] {
+                (value as NSString).draw(
+                    at: CGPoint(x: 100, y: CGFloat(y)),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: CGFloat(size)), .foregroundColor: UIColor.black,
+                    ])
             }
         }
         let processor = Processor(archive: storage)
@@ -74,6 +79,23 @@ final class ProcessingTests: XCTestCase {
         XCTAssertFalse(content.contains("StaleReference"))
     }
 
+    func testReviewedNumberReachesPDFWithoutChangingOriginalScan() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = try Archive(folder: root)
+        let page = try await Processor(archive: storage).disputedFixture()
+        let bytes = try Data(contentsOf: storage.image(page.image))
+        let conflict = try XCTUnwrap(page.numberConflicts.first)
+        let reviewed = try XCTUnwrap(page.resolving(conflict, with: "Booking reference MS-2604"))
+        let url = root.appendingPathComponent("reviewed.pdf")
+        _ = try PDFWriter(archive: storage).render(pages: [reviewed], into: url, quality: 0.9, limit: nil)
+        let content = try XCTUnwrap(PDFDocument(url: url)?.string)
+        XCTAssertTrue(content.contains("2604"))
+        XCTAssertFalse(content.contains("2601"))
+        XCTAssertEqual(reviewed.image, page.image)
+        XCTAssertEqual(try Data(contentsOf: storage.image(reviewed.image)), bytes)
+    }
+
     func testHeaderDoesNotHideScannedBody() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -83,7 +105,8 @@ final class ProcessingTests: XCTestCase {
         let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 600, height: 930))
         try pdf.writePDF(to: url) { ctx in
             ctx.beginPage()
-            ("Digital header" as NSString).draw(at: CGPoint(x: 35, y: 24),
+            ("Digital header" as NSString).draw(
+                at: CGPoint(x: 35, y: 24),
                 withAttributes: [.font: UIFont.systemFont(ofSize: 18), .foregroundColor: UIColor.black])
             body.draw(in: CGRect(x: 0, y: 100, width: 600, height: 810))
         }

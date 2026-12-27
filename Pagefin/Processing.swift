@@ -148,6 +148,17 @@ actor Processor {
     #if targetEnvironment(simulator) && DEBUG
     func fixture(_ number: Int) throws -> Sheet { try save(Self.fixtureImage(number)) }
 
+    // Use the printed reference on the sample sheet, with a deterministic
+    // disagreement so the comparison test is independent of Vision versions.
+    func disputedFixture() throws -> Sheet {
+        var page = try fixture(1)
+        let box = CGRect(x: 0.07, y: 0.645, width: 0.75, height: 0.045)
+        let first = TextLine(value: "Booking reference MS-2601", box: box, confidence: 0.56)
+        let retry = TextLine(value: "Booking reference MS-2604", box: box, confidence: 0.95)
+        page.lines = TextRecovery.combine([first], with: [retry])
+        return page
+    }
+
     func cameraSample(_ number: Int) throws -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

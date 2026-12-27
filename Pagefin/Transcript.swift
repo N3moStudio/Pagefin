@@ -11,15 +11,22 @@ struct Transcript: View {
     @State private var text = ""
     @State private var selection: TextSelection?
     @State private var proposed: Sheet?
+    @State private var comparison: Sheet?
     @State private var busy = false
     @State private var beforeRetry: String?
     @State private var message: String?
     @FocusState private var focused: Bool
 
     private var page: Sheet? { proposed ?? session.current }
+    private var editedPage: Sheet? {
+        guard var current = page else { return nil }
+        if text != current.text { current.correction = text }
+        return current
+    }
+
     private var suspects: [String] {
         var seen = Set<String>()
-        return (page?.lines ?? []).flatMap { $0.uncertainWords ?? [] }.filter {
+        return (page?.lines ?? []).filter { $0.disputedReadings.isEmpty }.flatMap { $0.uncertainWords ?? [] }.filter {
             seen.insert($0).inserted && text.contains($0)
         }
     }
@@ -60,6 +67,13 @@ struct Transcript: View {
                         Label("Recognized text", systemImage: "text.viewfinder")
                     }
                 }.font(.footnote).foregroundStyle(.secondary)
+                if editedPage?.hasDisputedNumbers == true {
+                    Button("Compare numbers", systemImage: "exclamationmark.triangle") {
+                        focused = false
+                        comparison = editedPage
+                    }.buttonStyle(.glass).font(.subheadline).disabled(busy)
+                        .accessibilityIdentifier("compareNumbers")
+                }
                 if !suspects.isEmpty {
                     Text("Check these words").font(.caption.bold())
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -79,7 +93,7 @@ struct Transcript: View {
                 HStack {
                     Button("Page details & actions", systemImage: "text.magnifyingglass") { details = true }
                         .disabled(text.isEmpty)
-                        .sheet(isPresented: $details) { Insights(text: text, lines: page?.lines ?? []) }
+                        .sheet(isPresented: $details) { Insights(text: text, lines: editedPage?.searchableLines ?? []) }
                     Spacer()
                     Button {
                         settings = true
@@ -114,14 +128,21 @@ struct Transcript: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
                             let index = session.selected
-                            if var result = page, proposed != nil || text != result.text {
-                                if text != result.text { result.correction = text }
+                            if let result = editedPage, result != session.current {
+                                guard let current = session.current, result.id == current.id,
+                                    result.image == current.image
+                                else {
+                                    message = "The page changed. Copy your edits before closing."
+                                    return
+                                }
                                 session.commit { $0.pages[index] = result }
                             }
                             dismiss()
                         }.disabled(busy)
                     }
                 }
+        }.sheet(item: $comparison) { source in
+            NumberReviewView(page: source, processor: session.processor, onApply: propose)
         }.task {
             reset()
             if handwriting { read(true) }
@@ -168,6 +189,14 @@ struct Transcript: View {
         message = nil
     }
 
+    private func propose(_ candidate: Sheet) {
+        if proposed == nil { beforeRetry = text }
+        proposed = candidate
+        selection = nil
+        text = candidate.text
+        message = nil
+    }
+
     private func read(_ ink: Bool) {
         guard !busy, let page = session.current else { return }
         busy = true
@@ -176,10 +205,7 @@ struct Transcript: View {
             defer { busy = false }
             do {
                 let candidate = try await session.processor.retry(page, handwriting: ink, options: options)
-                if proposed == nil { beforeRetry = text }
-                proposed = candidate
-                selection = nil
-                text = candidate.text
+                propose(candidate)
             } catch { message = error.localizedDescription }
         }
     }

@@ -26,17 +26,17 @@ enum TextRecovery {
             if let index = matches.first {
                 // A merged line must never displace individual cells or embedded PDF text.
                 let old = result[index]
-                guard matches.count == 1, let previous = old.confidence, previous < 0.65,
-                    confidence >= previous + 0.20,
+                guard matches.count == 1, let previous = old.confidence,
                     box.intersection(old.box).width >= max(box.width, old.box.width) * 0.75,
                     box.intersection(old.box).height >= max(box.height, old.box.height) * 0.65
                 else { continue }
-                // A different invoice number or total needs human review.
-                if old.value.filter(\.isNumber) != line.value.filter(\.isNumber) {
+                // Even a strong first reading can disagree with the enhanced image.
+                if numbersDisagree(old.value, line.value) {
                     var flagged = old
+                    flagged.alternatives = [line.value] + (old.alternatives ?? []).filter { $0 != line.value }
                     flagged.uncertainWords = old.value.split(whereSeparator: \.isWhitespace).map(String.init)
                     result[index] = flagged
-                } else {
+                } else if previous < 0.65, confidence >= previous + 0.20, old.disputedReadings.isEmpty {
                     result[index] = line
                 }
                 continue
@@ -62,7 +62,8 @@ extension Sheet {
         guard !correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         if values.count == lines.count {
             return zip(values, lines).compactMap { value, line in
-                value.isEmpty ? nil : TextLine(value: value, box: line.box)
+                guard !value.isEmpty else { return nil }
+                return value == line.value ? line : TextLine(value: value, box: line.box)
             }
         }
         let contents = lines.map(\.value)

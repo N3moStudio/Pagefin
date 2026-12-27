@@ -110,6 +110,49 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Page 1 of 1"].exists)
     }
 
+    @MainActor func testReviewConflictingNumberAndUndo() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-ImportFixtures", "-NumberConflictFixture"]
+        app.launch()
+        app.buttons["import"].tap()
+        app.buttons["Test fixtures"].tap()
+        let fixture = app.buttons["sampleConflict"]
+        XCTAssertTrue(fixture.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        fixture.tap()
+        let check = app.buttons["checkNumbers"]
+        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 60))
+        check.tap()
+        let compare = app.buttons["compareNumbers"]
+        let transcript = app.textViews["Page text"]
+        @MainActor func chooseAlternative(capture: Bool = false) {
+            XCTAssertTrue(compare.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            compare.tap()
+            let alternative = app.buttons["alternateNumber"].firstMatch
+            XCTAssertTrue(alternative.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            if capture { attach("Compare numbers") }
+            alternative.tap()
+            let apply = app.navigationBars["Compare numbers"].buttons["Apply"]
+            XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+            apply.tap()
+            XCTAssertTrue(alternative.waitForNonExistence(timeout: 8))
+            XCTAssertEqual(transcript.value as? String, "Booking reference MS-2604")
+        }
+        chooseAlternative(capture: true)
+        app.buttons["undoOCR"].tap()
+        XCTAssertTrue(compare.waitForExistence(timeout: 8))
+        XCTAssertEqual(transcript.value as? String, "Booking reference MS-2601")
+        chooseAlternative()
+        app.navigationBars.buttons["Done"].tap()
+        let text = app.buttons["reviewText"]
+        XCTAssertTrue(text.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertFalse(check.exists)
+        text.tap()
+        XCTAssertTrue(transcript.waitForExistence(timeout: 10))
+        XCTAssertEqual(transcript.value as? String, "Booking reference MS-2604")
+        XCTAssertFalse(compare.exists)
+    }
+
     @MainActor func testFilingSuggestionAfterOCR() {
         continueAfterFailure = false
         let app = XCUIApplication()
