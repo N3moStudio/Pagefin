@@ -1,5 +1,12 @@
 import Foundation
 
+// The camera and replay use the same 432 × 768 reference frame.
+private func pixelDistance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+    let dx: CGFloat = (a.x - b.x) * 432
+    let dy: CGFloat = (a.y - b.y) * 768
+    return hypot(dx, dy)
+}
+
 struct LiveFrame: Sendable {
     var corners = [CGPoint]()
     var mode = 0
@@ -40,7 +47,7 @@ struct LiveFrame: Sendable {
         func side(_ i: Int) -> CGFloat {
             let a = corners[i]
             let b = corners[(i + 1) % 4]
-            return hypot((a.x - b.x) * 432, (a.y - b.y) * 768)
+            return pixelDistance(a, b)
         }
         let width = side(0) + side(2)
         let height = side(1) + side(3)
@@ -191,7 +198,7 @@ struct LiveShutter {
         var travel: CGFloat = 0
         for (_, points) in history {
             for (p, q) in zip(points, frame.corners) {
-                travel = max(travel, hypot((p.x - q.x) * 432, (p.y - q.y) * 768))
+                travel = max(travel, pixelDistance(p, q))
             }
         }
         jitter = Int(travel.rounded())
@@ -210,7 +217,7 @@ struct FrameChoice {
             abs(prior.light - current.light) < 12
         else { return false }
         return zip(prior.corners, current.corners).allSatisfy { a, b in
-            hypot((a.x - b.x) * 432, (a.y - b.y) * 768) < 6
+            pixelDistance(a, b) < 6
         }
     }
 }

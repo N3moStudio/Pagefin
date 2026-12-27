@@ -1137,6 +1137,11 @@ extension PagefinTests {
         prior.glare = true
         XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
         prior.glare = false
+        frame.corners[0].y = prior.corners[0].y + 5.5 / 768
+        XCTAssertTrue(FrameChoice.preferPrior(prior, over: frame))
+        frame.corners[0].y = prior.corners[0].y + 6.0 / 768
+        XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
+        frame.corners[0] = prior.corners[0]
         frame.corners[0].x += 0.12
         XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
     }
