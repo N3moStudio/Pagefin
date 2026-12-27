@@ -35,6 +35,8 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 
 ## Faster filing in build 8
 
+![Export favorites, a suggestion after OCR and a dated stamp on iPhone Simulator](design/native/build8.png)
+
 1. Open **Settings → Export favorites → New favorite**. For example, name it **Receipts**, select **PDF**, choose a size limit and use **Date and merchant**. Pagefin guesses the merchant from the first few lines of text. The date comes from the document’s last edit.
 2. Pick a folder in Files or leave the destination on the share sheet. Hold **Scan** and tap **Receipts** to use it for a new batch. You can also use **Edit → Export favorites** in Review. A folder favorite writes a copy when processing finishes. Repeated names receive a number. It never replaces the original scan.
 3. For a suggestion, add comma-separated phrases like **receipt, sales tax**. A normal new scan or import can show a matching favorite after recognition. Tap to export or dismiss it. To skip the tap for a single match, choose a folder, turn on automatic filing and confirm. Multiple matches, incomplete recognition, quality warnings or page-order issues require review. An explicitly selected favorite takes precedence.
@@ -101,6 +103,8 @@ The document tools below can start with a scan in Library. The buttons above you
 [Batch review and cleanup](design/native/cleanup.png) · [OCR, Excel and Word](design/native/recognition.png) · [Sharing](design/native/sharing.png) · [Settings and themes](design/native/preferences.png) · [Import and diagnostics](design/native/import.png)
 
 ## Test automation
+
+[Build 8 passed 59 tests on iPhone 17 Simulator](https://github.com/N3moStudio/Pagefin/actions/runs/52066941749) and a separate dark-mode rerun. The [unsigned iPhone IPA](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.8) includes the PagefinWidgets extension. Sign the app and extension for your device. [Camera replays](scripts/replay/live/BUILD8.md) · [Test coverage and device checks](docs/TESTING.md#build-8-verification)
 
 [Build 7 passed 50 tests on iPhone 17 Simulator](https://github.com/N3moStudio/Pagefin/actions/runs/52062361471) and a separate dark-mode run. The [unsigned iPhone IPA](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.7) requires signing. See [the camera results](scripts/replay/live/README.md) for skips, duplicate checks and known crop failures.
 

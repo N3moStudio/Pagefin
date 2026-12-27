@@ -19,6 +19,18 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
+## Build 8 verification
+
+[GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/runs/52066941749) passed 45 unit and processing tests, 14 UI tests and a separate dark appearance rerun on iPhone 17 Simulator. [Release verification](https://github.com/N3moStudio/Pagefin/actions/runs/52068274382) took the unsigned device package from the same run at commit `3539460`. The package check verifies the widget extension, its version and the app launch scheme.
+
+- **Filing and capture.** The UI tests save a favorite, hand off two sample pages, wait for OCR and find the matching suggestion. Unit tests cover keyword boundaries, ambiguity, incomplete pages, quality warnings, name collisions, fallback after partial writes, PDF output, URL routing and intent dispatch.
+- **Signing and conversion.** Tests place a dated stamp, render a marked page, round-trip signature strokes, check explicit Word page breaks, preserve empty spreadsheet cells and inspect text and page count in the fallback PDF.
+- **Camera.** The simulator feeds the live detector a blank card and then a printed one with low edge contrast. Only the latter should cause one capture. [Offline replays](../scripts/replay/live/BUILD8.md) document real video clips, synthetic targets, negative scenes and the two known still-image failures.
+
+### Remaining hardware checks
+
+On a device with both targets signed, try both widget sizes and Lock Screen launch, Face ID or Touch ID approval and cancellation, a Files provider that loses connectivity, and physical cards under changing glare. Check the saved copy in the provider and compare with the original before deleting anything. The simulator exercises the routing logic and generated camera scenes. Real optics, camera latency, biometric keychain behavior and third-party delivery require device testing.
+
 ## Build 7 verification
 
 [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/runs/52062361471) passed 37 unit and processing tests and 13 UI tests on iPhone 17 Simulator with iOS 26.5 and Xcode 26.6. The dark appearance rerun passed separately. [Release verification](https://github.com/N3moStudio/Pagefin/actions/runs/52063615660) used the tested device binary from commit `0b4aa6b`.
