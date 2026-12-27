@@ -117,6 +117,188 @@ final class PagefinTests: XCTestCase {
         XCTAssertNotNil(xml.range(of: Data("<w:pageBreakBefore/>".utf8)))
     }
 
+    func testArchiveMissingCatalogCannotTriggerEmptyCleanup() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let image = archive.image(UUID())
+        try Data([42]).write(to: image)
+        XCTAssertThrowsError(try archive.removeUnusedImages(in: archive.load()))
+        XCTAssertEqual(try Data(contentsOf: image), Data([42]))
+    }
+
+    func testArchiveRestoresLatestCatalogAfterLossOrTruncation() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let catalog = root.appendingPathComponent("scans.json")
+        var scan = Scan(pages: [page("Draft")])
+        try archive.save([scan])
+        scan.pages[0].correction = "Reviewed"
+        try archive.save([scan])
+        try FileManager.default.removeItem(at: catalog)
+        XCTAssertEqual(try archive.load(), [scan])
+        XCTAssertEqual(try JSONDecoder().decode([Scan].self, from: Data(contentsOf: catalog)), [scan])
+        try Data("[".utf8).write(to: catalog)
+        XCTAssertEqual(try archive.load(), [scan])
+        try archive.save([])
+        try FileManager.default.removeItem(at: catalog)
+        XCTAssertEqual(try archive.load(), [])
+    }
+
+    func testArchiveCleanupOnlyDeletesOwnedImageFiles() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let foreign = root.appendingPathComponent("cover.jpg")
+        let directory = archive.image(UUID())
+        try Data([1]).write(to: foreign)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try archive.removeUnusedImages(in: [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
+    }
+
+    func testArchiveUpgradesLegacyCatalogAndRecoversCurrentFolderMembership() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let document = Scan(draft: false, pages: [page("Retain")])
+        try JSONEncoder().encode([document]).write(to: root.appendingPathComponent("scans.json"))
+        try Data([42]).write(to: archive.image(document.pages[0].image))
+        let empty = [UUID: UUID]()
+        let legacy = try archive.open(defaultIndex: empty)
+        XCTAssertEqual(legacy.scans, [document])
+        XCTAssertEqual(legacy.index, empty)
+
+        let membership = [document.id: UUID()]
+        try archive.storeIndex(membership)
+        let index = root.appendingPathComponent("folders.json")
+        try FileManager.default.removeItem(at: index)
+        let restored = try archive.open(defaultIndex: empty)
+        XCTAssertEqual(restored.index, membership)
+        XCTAssertEqual(try JSONDecoder().decode([UUID: UUID].self, from: Data(contentsOf: index)), membership)
+
+        try FileManager.default.removeItem(at: index)
+        try FileManager.default.removeItem(at: index.appendingPathExtension("recovery"))
+        XCTAssertThrowsError(try archive.open(defaultIndex: empty))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
+        XCTAssertEqual(try archive.load(), [document])
+    }
+
+    func testArchiveInterruptionsRepairCurrentRevisionAndRejectConflicts() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let catalog = root.appendingPathComponent("scans.json")
+        let recovery = catalog.appendingPathExtension("recovery")
+        let doc = Scan(pages: [page("Current")])
+        try archive.save([doc])
+        let current = try Data(contentsOf: catalog)
+        // The app was killed between invalidating the old mirror and refreshing it.
+        try Data().write(to: recovery)
+        XCTAssertEqual(try archive.load(), [doc])
+        XCTAssertEqual(try Data(contentsOf: recovery), current)
+        // Valid JSON in both places but an ambiguous deletion. Neither should be overwritten.
+        let empty = Data("[]".utf8)
+        try empty.write(to: catalog)
+        XCTAssertThrowsError(try archive.load())
+        XCTAssertEqual(try Data(contentsOf: catalog), empty)
+        XCTAssertEqual(try Data(contentsOf: recovery), current)
+        try Data([0]).write(to: catalog)
+        try Data([1]).write(to: recovery)
+        XCTAssertThrowsError(try archive.load())
+        XCTAssertEqual(try Data(contentsOf: catalog), Data([0]))
+        XCTAssertEqual(try Data(contentsOf: recovery), Data([1]))
+    }
+
+    func testArchiveNewLibraryHandlesInterruptedStagingAndMissingRecords() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let empty = [String]()
+        XCTAssertTrue(try archive.open(defaultIndex: empty).scans.isEmpty)
+        let staged = archive.image(UUID(), thumbnail: true)
+        try Data([42]).write(to: staged)
+        try archive.removeUnusedImages(in: archive.open(defaultIndex: empty).scans)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+        let catalog = root.appendingPathComponent("scans.json")
+        try FileManager.default.removeItem(at: catalog)
+        try FileManager.default.removeItem(at: catalog.appendingPathExtension("recovery"))
+        XCTAssertThrowsError(try archive.open(defaultIndex: empty))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: catalog.path))
+    }
+
+    func testArchiveFailedCommitCannotRestoreAnObsoleteRevision() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let primary = root.appendingPathComponent("folders.json")
+        let recovery = primary.appendingPathExtension("recovery")
+        let empty = [String]()
+        _ = try archive.open(defaultIndex: empty)
+        try archive.storeIndex(["locked"])
+        let original = try Data(contentsOf: primary)
+        // An I/O error on the primary must not be mistaken for a missing record.
+        try FileManager.default.removeItem(at: primary)
+        try FileManager.default.createDirectory(at: primary, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try archive.open(defaultIndex: empty))
+        XCTAssertEqual(try Data(contentsOf: recovery), original)
+        XCTAssertThrowsError(try archive.storeIndex(empty))
+        try FileManager.default.removeItem(at: primary)
+        XCTAssertThrowsError(try archive.open(defaultIndex: empty))
+        try original.write(to: primary)
+        XCTAssertEqual(try archive.open(defaultIndex: empty).index, ["locked"])
+        XCTAssertEqual(try Data(contentsOf: recovery), original)
+    }
+
+    func testArchiveStartupWithEveryPairOfDamagedOrMissingRecords() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = UUID()
+        var sheet = page("Edited")
+        sheet.original = original
+        let doc = Scan(pages: [sheet], deletedAt: Date())
+        let membership = [doc.id: UUID()]
+        let empty = [UUID: UUID]()
+        let names = ["scans.json", "scans.json.recovery", "folders.json", "folders.json.recovery"]
+        // Each of four files is intact, missing or truncated. One intact copy of each pair is required.
+        for scenario in 0..<81 {
+            let folder = root.appendingPathComponent(String(scenario))
+            let archive = try Archive(folder: folder)
+            _ = try archive.open(defaultIndex: empty)
+            try archive.save([doc])
+            try archive.storeIndex(membership)
+            let files = [
+                archive.image(original), archive.image(sheet.image), archive.image(sheet.image, thumbnail: true),
+            ]
+            for file in files { try Data([42]).write(to: file) }
+            let unreferenced = archive.image(UUID())
+            try Data([7]).write(to: unreferenced)
+            let states = [1, 3, 9, 27].map { (scenario / $0) % 3 }
+            for (name, state) in zip(names, states) {
+                let url = folder.appendingPathComponent(name)
+                if state == 1 { try FileManager.default.removeItem(at: url) }
+                if state == 2 { try Data("[".utf8).write(to: url) }
+            }
+            func restart() throws {
+                let contents = try archive.open(defaultIndex: empty)
+                XCTAssertEqual(contents.scans, [doc], "State \(states)")
+                XCTAssertEqual(contents.index, membership, "State \(states)")
+                try archive.removeUnusedImages(in: contents.scans)
+            }
+            let recoverable = states.prefix(2).contains(0) && states.suffix(2).contains(0)
+            if recoverable {
+                try restart()
+                XCTAssertFalse(FileManager.default.fileExists(atPath: unreferenced.path))
+            } else {
+                XCTAssertThrowsError(try restart(), "State \(states)")
+                XCTAssertEqual(try Data(contentsOf: unreferenced), Data([7]))
+            }
+            for file in files { XCTAssertEqual(try Data(contentsOf: file), Data([42]), "State \(states)") }
+        }
+    }
+
     func testArchiveCleanupAndDamagedCatalog() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

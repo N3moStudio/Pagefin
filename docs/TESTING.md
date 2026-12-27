@@ -30,6 +30,17 @@ The camera source in dc58ab7 matches [the tested branch](https://github.com/N3mo
 
 The final portable run passed 30 Swift tests, 2,500 stack edits, the 183 fully visible corner cases, four shutter tests and all three camera regression checks. Across those 694 scenes, 331 printed targets were captured correctly, 342 controls stayed idle and 21 targets were skipped. None triggered an incorrect or additional capture. The portable tests cover the shared Swift model, camera and export logic. Xcode separately tests Apple OCR on a sample page, interactive markup, redacted PDF output, coordinated backup logic and card restoration.
 
+### Library recovery on `fix/library-metadata-recovery`
+
+This change is separate from the pending Build 9 release. On `ae8eaf7`, removing the catalog before loading a synthetic library caused startup cleanup to delete the surviving page. The old cleanup also removed unrelated JPEGs and a directory ending in `.jpg`.
+
+The branch keeps a protected local copy of the current catalog and folder records. It invalidates the previous copy before committing a new revision so recovery cannot undo a deletion or lock change. A missing or truncated file can be repaired from its intact partner. If two valid copies disagree, a read fails, or neither copy of a required record survives, startup stops before displaying documents or cleaning images. Cleanup only removes unreferenced regular files named like Pagefin images. Older libraries could legitimately lack folder records. The first successful upgrade marks both records as required on later launches. This cannot recreate locks lost before migration, recover missing image bytes or replace an independent backup.
+
+- **Linux regression tests** passed all 38 cases with `swift test`. The startup test covers 81 combinations of intact, truncated and missing files. It recovered 25 and blocked 56. All preserved the edited image, original and thumbnail of a trashed scan. Only successful opens reclaimed the extra staged file.
+- **Interruption check** used a disposable Linux writer with generated data and the same Archive code. Of 60 restarts, 59 followed forced process termination during a save and one followed a completed write. All recovered the last committed record and retained the page. This exercise does not simulate device power loss.
+- **Portable checks** passed with `bash scripts/test-portable.sh`. All 2,500 stack operations, the 183 visible corner cases and four shutter tests passed. The camera again captured 331 targets, ignored 342 controls and skipped 21 targets across 694 scenes. There were no incorrect or duplicate captures. After adding the startup matrix, the expanded Swift suite and optimized stack test passed again.
+- **Pending iOS** — run `testMissingLibraryMetadataCannotExposeOrDeleteProtectedPages` as part of the full simulator suite. It checks actual folder passwords, visibility, sync exclusion and blocked writes after loss of both folder records. Check device file protection separately on an iPhone. [The Build 9 iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) never started due to the account payment or spending limit restriction.
+
 ### Portable checks
 
 Use Swift 6 and Clang on macOS or Linux. Run only the Foundation and XCTest cases with `swift test`. To also run the corner sweep and all bundled replay checks, install the Python dependencies in a virtual environment and run the script. The project loads no external document data during these tests.

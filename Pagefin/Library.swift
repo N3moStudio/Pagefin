@@ -108,8 +108,9 @@ final class Library {
             }
             #endif
             let storage = try Archive(folder: folder ?? url)
-            index = try storage.loadIndex()
-            catalog = try storage.load()
+            let contents = try storage.open(defaultIndex: LibraryIndex())
+            index = contents.index
+            catalog = contents.scans
             archive = storage
             Trace.log("library.loaded", ["documents": catalog.count])
             try? storage.removeUnusedImages(in: catalog)
