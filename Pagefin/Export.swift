@@ -255,24 +255,9 @@ struct ExportView: View {
                 } else if format == .word {
                     Text("Text and corrections become editable paragraphs. The layout may change.").font(.footnote)
                 }
-                if let output {
-                    LabeledContent(
-                        "Final size",
-                        value: ByteCountFormatter.string(fromByteCount: Int64(output.bytes), countStyle: .file))
-                    if format == .pdf, !protect, let file = output.files.first {
-                        NavigationLink("Inspect PDF") { PDFPreview(file: file).navigationTitle("Preview") }
-                    }
-                    ShareLink(items: output.files) {
-                        Label("Share or save to Files", systemImage: "square.and.arrow.up")
-                    }
-                } else if busy {
-                    ProgressView("Preparing a copy…")
-                } else {
-                    Button("Prepare \(format.rawValue)") { prepare() }.accessibilityIdentifier("prepare")
-                }
-                if let error { Text(error).foregroundStyle(.red) }
             }
             .disabled(busy)
+            .safeAreaInset(edge: .bottom, spacing: 0) { exportActions }
             .navigationTitle(tool?.rawValue ?? "Export").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -307,6 +292,37 @@ struct ExportView: View {
         .onChange(of: first) { reset() }.onChange(of: last) { reset() }
         .onChange(of: quality) { reset() }.onChange(of: limit) { reset() }.onChange(of: custom) { reset() }
         .onDisappear { job?.cancel() }
+    }
+
+    // Keep the result in reach even when OCR warnings or password fields
+    // make the options longer than the screen.
+    private var exportActions: some View {
+        VStack(spacing: 8) {
+            if let output {
+                HStack {
+                    let size = ByteCountFormatter.string(fromByteCount: Int64(output.bytes), countStyle: .file)
+                    Text("Final size · \(size)").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    if format == .pdf, !protect, let file = output.files.first {
+                        NavigationLink("Inspect PDF") { PDFPreview(file: file).navigationTitle("Preview") }
+                            .buttonStyle(.glass)
+                    }
+                }
+                ShareLink(items: output.files) {
+                    Label("Share or save to Files", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                }.buttonStyle(.glassProminent).controlSize(.large)
+            } else if busy {
+                ProgressView("Preparing a copy…").frame(maxWidth: .infinity, minHeight: 50)
+            } else {
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                Button(action: prepare) {
+                    Text("Prepare \(format.rawValue)").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("prepare")
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.bar)
     }
 
     private func reset() {

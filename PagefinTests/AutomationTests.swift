@@ -40,15 +40,19 @@ final class AutomationTests: XCTestCase {
         try favorites.update { $0.items = [rule] }
         let invoice = root.appendingPathComponent("invoice.pdf")
         let letter = root.appendingPathComponent("letter.pdf")
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 360, height: 480))
         for (url, lines) in [(invoice, ["Tax receipt", "Charges"]), (letter, ["Private letter"])] {
-            try renderer.writePDF(to: url) { context in
+            // Finish each document independently and check both fixtures before the import.
+            let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 360, height: 480))
+            let data = renderer.pdfData { context in
                 for line in lines {
                     context.beginPage()
                     (line as NSString).draw(
                         at: CGPoint(x: 30, y: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 22)])
                 }
             }
+            try data.write(to: url, options: .atomic)
+            let pdf = try XCTUnwrap(PDFDocument(url: url))
+            XCTAssertEqual(pdf.pageCount, lines.count)
         }
         let session = Session(
             scan: Scan(), store: library, archive: archive, route: .choose, tool: nil, favorites: favorites)
@@ -64,6 +68,9 @@ final class AutomationTests: XCTestCase {
         XCTAssertEqual(session.suggestions, [rule])
         XCTAssertFalse(session.canFileNewBatch)
         XCTAssertEqual(session.document.pages.count, 3)
+        XCTAssertEqual(
+            session.document.pages.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) },
+            ["Tax receipt", "Charges", "Private letter"])
         XCTAssertEqual(try archive.load().first?.pages, session.document.pages)
         // The same pages in one PDF would qualify. Only the file boundary should stop this export.
         XCTAssertEqual(ExportFavorite.automaticDestination([rule], scan: session.document), rule)

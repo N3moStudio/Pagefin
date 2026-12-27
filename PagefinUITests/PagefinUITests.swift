@@ -368,8 +368,12 @@ final class PagefinUITests: XCTestCase {
         let prepare = app.buttons["prepare"]
         XCTAssertTrue(prepare.waitForExistence(timeout: 10))
         prepare.tap()
-        XCTAssertTrue(app.buttons["Inspect PDF"].waitForExistence(timeout: 40))
+        let inspect = app.buttons["Inspect PDF"]
+        XCTAssertTrue(inspect.wait(for: \.isHittable, toEqual: true, timeout: 40))
+        XCTAssertTrue(app.buttons["Share or save to Files"].isHittable)
         attach("Measured export")
+        inspect.tap()
+        XCTAssertTrue(app.navigationBars["Preview"].waitForExistence(timeout: 10))
     }
 
     @MainActor

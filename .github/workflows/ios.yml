@@ -41,7 +41,8 @@ concurrency:
 jobs:
   simulator:
     runs-on: ${{ inputs.host || 'macos-26' }}
-    timeout-minutes: 28
+    # Cold Xcode builds plus the full UI and dark appearance runs can exceed 28 minutes.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
