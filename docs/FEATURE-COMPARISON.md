@@ -1,12 +1,12 @@
 # Can Pagefin replace my everyday scanner?
 
-Build 7 covers a multipage scan from capture through sharing. Apple Scanner remains the default. A user who regularly files documents in several places would still spend extra time naming, routing and exporting them in Pagefin.
+Build 8 adds recurring export workflows to multipage scanning. Apple Scanner remains the default.
 
 This comparison uses the developers’ published feature descriptions and the Pagefin source. It does not establish comparative camera or OCR accuracy. Pagefin stays free, works without an account and excludes hosted review links and subscription plans.
 
 ## What works today
 
-| Task | Build 7 | Where to look |
+| Task | Build 8 | Where to look |
 | --- | --- | --- |
 | Capture a stack | Scan from any tab, Apple or experimental camera, automatic and manual shutter, retake and reorder | [Camera](../Pagefin/Camera.swift), [Review](../Pagefin/Editor.swift) |
 | Find text | OCR after finishing capture, searchable PDF, library text search, uncertainty flags, corrections and recognition retry | [Recognition](../Pagefin/Recognition.swift), [Transcript](../Pagefin/Transcript.swift) |
@@ -17,21 +17,18 @@ This comparison uses the developers’ published feature descriptions and the Pa
 | Send and print | System share sheet, Files providers, printing and PDF review copies with local comments | [Export](../Pagefin/Export.swift), [User guide](../README.md#free-document-tools) |
 | Convert | Size-limited PDF, searchable PDF, JPEG, PNG, TXT, editable paragraphs in DOCX and reviewed tables in XLSX. Office-to-PDF support has layout limitations. | [Tools](../README.md#choosing-a-tool), [Converter](../Pagefin/DocumentConverter.swift) |
 
+| Repeat an export | Favorite format, folder or share sheet, filename patterns, PDF size cap and optional OCR rules | [Filing](../Pagefin/Favorites.swift), [Guide](../README.md#faster-filing-in-build-8) |
+| Launch quickly | Widgets on the Home and Lock Screens, foreground Shortcuts and a long press on Scan | [Widgets](../PagefinWidgets/PagefinWidgets.swift), [Shortcuts](../Pagefin/ScanShortcuts.swift) |
+| Reuse a mark | Biometric keychain signatures, custom text, colors and dated stamps | [Signature storage](../Pagefin/SignatureVault.swift), [Stamps](../Pagefin/Stamp.swift) |
+
 ## What would save the most time next?
 
-QuickScan describes saved export destinations, automatic filing based on scanned text, Shortcuts, widgets, protected signatures and stamps. [QuickScan feature guide](https://www.quickscanapp.com/)
+[QuickScan](https://www.quickscanapp.com/) describes automation, saved export destinations, widgets, signatures and stamps. Pagefin’s first implementation relies on Files providers. A favorite exports all pages without a PDF password. An explicit page range or password still needs the regular Export flow. The next useful checks are repeated use with a provider offline, folder access after relaunch, and changing biometric enrollment.
 
-1. **Export favorites.** Save a preset named Receipts with searchable PDF, a date and merchant filename, a size limit and a chosen Files folder. Test that a second scan reuses those choices, resolves filename collisions and keeps the draft if the destination is unavailable.
-2. **Shortcuts and widgets.** Launch a favorite from the Lock Screen or Shortcuts, scan multiple pages and use Done once. Cancellation must leave the destination untouched. The default Scan button should stay simple.
-3. **Optional filing rules.** Preview a destination suggested by OCR. Let the user correct it. Ambiguous cases stay in Review. Never send a document to a remote service without a destination and permission chosen by the user.
-4. **Reusable signatures and stamps.** Let users explicitly save a signature, require device authentication before reuse, and delete it. Keep one-off signing available. Add reusable Paid and Received stamps.
-
-CamScanner advertises ID and passport layouts, QR capture, document conversion, signing, folders, filters, cloud delivery and printing. It also lists online shared review. [CamScanner iPhone listing](https://apps.apple.com/us/app/camscanner-pdf-scanner-app/id388627783)
-
-5. **Document fidelity and delivery.** Test text, tables, images, charts and page breaks separately when converting Office files. Provide a preview and warn before flattening. Verify output through actual installed destinations, including Files providers and printers, on an iPhone.
+[CamScanner](https://apps.apple.com/us/app/camscanner-pdf-scanner-app/id388627783) lists document conversion, cloud delivery and printing. The most important remaining comparisons are Office layout and rendering on actual printers. The [Office fallback](../Pagefin/OfficeLayout.swift) can retain sheet and slide boundaries and sparse columns. It cannot reproduce charts or embedded images. Verify delivery through the installed provider before discarding a source document.
 
 ## The camera decision
 
-Keep Apple as the default while developing the alternative. The [build 7 tests](../scripts/replay/live/README.md) show skips on pale desks and ID cards, plus two bad static crops. A high overall percentage can hide those failures.
+Keep Apple as the default while developing the alternative. The [build 8 tests](../scripts/replay/live/BUILD8.md) show better results on pale desks and ID cards, with remaining skips and two bad static crops. A high overall percentage can hide those failures.
 
 For a future default change, compare both scanners on the same pages and device. Count lost text, accidental photos, missed pages, duplicated pages, time until a stable capture, manual corrections and wrong OCR on names, totals and dates. Include low contrast, receipts, colored footers, books, glossy cards, poor light, busy desks and scenes with no document. The simulator covers app behavior. Only the device can validate the camera and user experience side by side.

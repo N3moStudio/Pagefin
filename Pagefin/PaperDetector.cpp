@@ -81,9 +81,17 @@ struct Image {
         // a real edge. Re-run the same geometry search on luminance, using
         // opposite polarities for light sheets and dark cards.
         if (polarity != 0) {
+            // Very pale borders can be just 12–15 gray levels apart. Increase
+            // edge contrast only when the entire viewfinder rim stays light.
+            // The shutter still checks print using the original pixels.
+            int gain = 1;
+#ifndef PF_LANDSCAPE_REPLAY
+            if (dark == 0)
+                gain = 2;
+#endif
             for (int i = 0; i < W * H; ++i) {
                 int y = (rgb[3 * i] + rgb[3 * i + 1] * 2 + rgb[3 * i + 2]) / 4;
-                tone[i] = polarity * y;
+                tone[i] = polarity * gain * y;
                 gray[i] = 100 + (polarity > 0 ? y : 255 - y) / 2;
             }
         }
@@ -365,7 +373,7 @@ Align angle(const Camera &cam, const Plane &plane) {
         }
         energy[step + 26] = sum;
     }
-    int j = max_element(energy.begin(), energy.end()) - energy.begin();
+    int j = static_cast<int>(max_element(energy.begin(), energy.end()) - energy.begin());
     double a = j - 26;
     if (j > 0 && j < 52) {
         double q = energy[j - 1] - 2 * energy[j] + energy[j + 1];

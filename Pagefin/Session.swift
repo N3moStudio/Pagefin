@@ -36,6 +36,7 @@ final class Session: Identifiable {
     var selectedFavorite: UUID?
     var suggestions = [ExportFavorite]()
     var filed: String?
+    var reviewOffice = false
     var favoriteShare: FavoriteShare?
 
     init(scan: Scan, store: Library, archive: Archive, route: Route, tool: Tool?) {
@@ -249,6 +250,7 @@ final class Session: Identifiable {
                 let url = try await DocumentConverter.convertIfNeeded(source)
                 if url != source, !["txt", "csv", "cvs"].contains(source.pathExtension.lowercased()) {
                     // Review the rendered pages before any export or filing.
+                    reviewOffice = true
                     if initialTool == .create { initialTool = nil }
                     canFileNewBatch = false
                 }

@@ -1,5 +1,7 @@
 # Pagefin Experimental in build 7
 
+[Build 8 results and card tests](BUILD8.md) · Use commit `0b4aa6b` to reproduce the build 7 measurements below.
+
 The default scanner remains Apple Scanner. The experimental option uses [PaperDetector.cpp](../../../Pagefin/PaperDetector.cpp), the [Swift adapter](../../../Pagefin/LiveAnalysis.swift) and [LiveShutter.swift](../../../Pagefin/Core/LiveShutter.swift). These are the same files the command-line replay compiles. The earlier landscape detector and the OpenCV motion and card experiments use different inputs and policies. Their scores do not describe this build.
 
 ## Video results

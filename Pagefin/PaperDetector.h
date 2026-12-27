@@ -1,4 +1,5 @@
-#pragma once
+#ifndef PAGEFIN_PAPER_DETECTOR_H
+#define PAGEFIN_PAPER_DETECTOR_H
 #include <stddef.h>
 #include <stdint.h>
 
@@ -40,3 +41,5 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
 #ifdef __cplusplus
 }
 #endif
+
+#endif // PAGEFIN_PAPER_DETECTOR_H

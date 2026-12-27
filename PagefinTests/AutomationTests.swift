@@ -41,7 +41,7 @@ final class AutomationTests: XCTestCase {
         launcher.pending = nil
         _ = try await StartPagefinScan().perform()
         XCTAssertEqual(launcher.pending?.needsFavorite, false)
-        var action = ScanToFavorite()
+        let action = ScanToFavorite()
         let id = UUID()
         action.favorite = FavoriteEntity(id: id, name: "Tax")
         _ = try await action.perform()

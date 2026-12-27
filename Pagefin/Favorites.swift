@@ -243,7 +243,7 @@ private struct FavoriteEditor: View {
                     Text("Match any keyword or phrase")
                 } footer: {
                     Text(
-                        "Separate with commas. Leave empty to use manually. Matches are suggestions unless you enable automatic filing."
+                        "Separate with commas. Leave empty to use manually. Automatic filing pauses if a page needs review. Folder copies have no PDF password."
                     )
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
@@ -328,10 +328,7 @@ extension Session {
         }
         let matches = ExportFavorite.matching(options, pages: document.pages)
         suggestions = matches
-        if matches.count == 1, let item = matches.first, item.automatic, item.bookmark != nil,
-            !document.pages.contains(where: { $0.awaitingOCR == true || $0.recognition == .failed }),
-            document.pageIssue == nil
-        {
+        if let item = ExportFavorite.automaticDestination(matches, scan: document) {
             await exportFavorite(item)
         }
     }

@@ -58,6 +58,21 @@ struct ExportFavorite: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
+    // A confident match on one page cannot vouch for the rest of the batch.
+    static func automaticDestination(_ matches: [Self], scan: Scan) -> Self? {
+        guard matches.count == 1, let item = matches.first, item.automatic, item.bookmark != nil,
+            !scan.pages.isEmpty, scan.pageIssue == nil
+        else { return nil }
+        for page in scan.pages {
+            guard page.awaitingOCR != true,
+                let recognition = page.recognition, recognition != .failed, recognition != .empty,
+                !page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                page.quality?.isEmpty != false
+            else { return nil }
+        }
+        return item
+    }
+
     /// Keep the original files if a provider fails partway through writing a batch.
     static func copy(_ files: [URL], into folder: URL) throws -> [URL] {
         let fm = FileManager.default

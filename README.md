@@ -16,7 +16,7 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ## Run the iPhone app
 
-Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose your team in Signing & Capabilities. The project has no external packages or signing credentials.
+Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose the same signing team for Pagefin and PagefinWidgets in Signing & Capabilities. If you change the app ID, give the extension the same prefix followed by .widgets. The project has no external packages or signing credentials.
 
 - On **iPhone**, tap Scan on Library, Tools or Settings. By default, Apple handles page detection, automatic or manual shutter, corners and perspective correction. Keep scanning until the batch is ready, then finish in the system camera. Adjust any cut-off edges there. Pagefin cannot recover anything outside the image Apple returns.
 - Pagefin saves the returned pages in order, recognizes their text and opens Review. If interrupted during recognition, open the draft to finish the remaining pages.
@@ -33,7 +33,16 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 
 [Compare Pagefin with QuickScan and CamScanner](docs/FEATURE-COMPARISON.md) · [What to build next](docs/FEATURE-COMPARISON.md#what-would-save-the-most-time-next)
 
-## Trying the camera in build 7
+## Faster filing in build 8
+
+1. Open **Settings → Export favorites → New favorite**. For example, name it **Receipts**, select **PDF**, choose a size limit and use **Date and merchant**. Pagefin guesses the merchant from the first few lines of text. The date comes from the document’s last edit.
+2. Pick a folder in Files or leave the destination on the share sheet. Hold **Scan** and tap **Receipts** to use it for a new batch. You can also use **Edit → Export favorites** in Review. A folder favorite writes a copy when processing finishes. Repeated names receive a number. It never replaces the original scan.
+3. For a suggestion, add comma-separated phrases like **receipt, sales tax**. A normal new scan or import can show a matching favorite after recognition. Tap to export or dismiss it. To skip the tap for a single match, choose a folder, turn on automatic filing and confirm. Multiple matches, incomplete recognition, quality warnings or page-order issues require review. An explicitly selected favorite takes precedence.
+4. Choose the starred favorite in Settings. Add **Scan document** or **Scan to favorite** to the Home or Lock Screen. The medium Scan widget offers both. Shortcuts also lets you choose a specific favorite. These launch the camera in Pagefin. Finish the batch to process it.
+
+**Privacy.** A Files folder may sync outside this iPhone. Check its provider before enabling a rule. OCR can misread a keyword. Favorite copies have no PDF password. Use **Export → Require PDF password** for sensitive documents.
+
+## Trying the camera in build 8
 
 Choose **Settings → Scanning → Scanner → Pagefin Experimental**. The selection applies to Scan, Add pages, Retake and the ID and passport layouts. Switch back to **Apple Scanner** there at any time. Imports still offer Files and Photos.
 
@@ -42,7 +51,7 @@ Choose **Settings → Scanning → Scanner → Pagefin Experimental**. The selec
 3. Tap the thumbnail to undo the last capture. **Done** sends the batch to Pagefin for recognition. Check the crop and text in Review. Automatic cropping can lose margins. A manual shot keeps the whole frame when the outline is uncertain.
 4. For a test report, enable both **Detailed logging** and **Camera measurements** in **Settings → Diagnostics** before opening Scan. Afterward, return to Diagnostics and tap Share. Stop logging and clear the report when finished.
 
-Experimental capture saves the analyzed video frame, using the 4K preset when available and HD otherwise. The camera holds pending pages in protected temporary files until Done. Only pages already handed off and staged can recover through drafts. [Replay results and remaining limitations](scripts/replay/live/README.md) · [How to read diagnostics](docs/TESTING.md#camera-measurements)
+Experimental capture saves the analyzed video frame, using the 4K preset when available and HD otherwise. The camera holds pending pages in protected temporary files until Done. Only pages already handed off and staged can recover through drafts. [Replay results and remaining limitations](scripts/replay/live/BUILD8.md) · [How to read diagnostics](docs/TESTING.md#camera-measurements)
 
 ## Reading small print in build 6
 
@@ -59,10 +68,11 @@ Corrections to existing lines keep their measured positions in the exported PDF.
 - **Scan** opens the camera selected in Settings. In Tools, **ID card** combines each pair of sides onto one page. **Passport** centers each scanned page on a white sheet. Check both layouts before sharing. They have no identity verification or exact physical sizing.
 - **QR code** reads a live code or saved photo. Check the result before opening HTTPS links. The app never opens a scanned address automatically.
 - **Library → Folders** groups scans. The menu beside each row lets you move a scan or set a password. Tap Edit and drag the handles to reorder. Locks hide items inside Pagefin and reengage when it enters the background. The app uses iOS file protection and stores a salted password verifier. It does not separately encrypt each library item with its password. **Export → Require PDF password** protects an individual PDF copy. Regular Share, review copies and Print have no PDF password.
-- **Edit → Sign page** adds drawn ink to the selected image. Choose Place, drag on the page and adjust the size. Signing preserves the OCR text. No reusable signature or signing certificate is stored.
+- **Edit → Sign page** opens a signature pad. Draw once or explicitly save a named signature. Each unlock uses Face ID or Touch ID. Swipe left in Saved signatures to delete a template. Templates live in this device’s keychain. Changing enrolled biometrics or removing the device passcode can make them unavailable. Marks already applied to scans remain visible.
+- **Sign page → Stamp** offers Paid, Received, custom text, colors and an optional date. Save stamps for reuse or use one once. Stamp presets are regular settings. Choose **Place**, drag the mark, resize it and tap **Apply**. Both signatures and stamps become pixels on the page. They preserve the previous OCR and add no digital certificate.
 - **Edit → Clean up page → Filters** offers gray, ink and color adjustments, plus noise reduction. **Edit → Print PDF** opens the system print sheet.
 - **Edit → Comments** adds page notes and quoted replies. Use **Share review copy** to include them in the PDF. Import a returned PDF to read its text annotations. Other apps may flatten notes. Standard Pagefin sharing omits Pagefin notes. Copies do not sync or trigger remote notifications.
-- **Create PDF** accepts PDFs, images, TXT and CSV. DOCX, XLSX, XLSM, PPTX and PPTM convert to a text rendition, without charts, graphics, macros or original layout. Legacy DOC, XLS and PPT depend on iOS preview support. Complex files may fail or lose content. The web option loads a public HTTPS site in a temporary browser and uses its print layout. Check the result before sharing.
+- **Create PDF** accepts PDFs, images, TXT and CSV. For DOCX, XLSX and PPTX, Pagefin tries an iOS print preview and checks for expected text. If that fails, a local converter lays out paragraphs and cells with page breaks between slides and sheets. XLSM and PPTM always use this converter. Macros are never run. Legacy DOC, XLS and PPT depend on iOS preview support. The local converter omits graphics, charts, formatting and formula calculation. Verify the resulting pages against the source, especially totals, dates, hidden data and page breaks. Office conversions open in Review before export. The web option loads a public HTTPS site in a temporary browser and uses its print layout. Check the result before sharing.
 - Choose installed apps and cloud locations from the iOS share sheet and Files. No subscription, hosted document service or automatic upload is required.
 
 ## Choosing a tool
@@ -78,7 +88,7 @@ The document tools below can start with a scan in Library. The buttons above you
 | Extract text | Copy printed text into a message or look up a reference number. | Files or Photos |
 | PDF to images | Send a single page as a picture or export a range as separately numbered JPEG or PNG files. | PDF from Files |
 | Tables to Excel | Check the rows of a price list or invoice, then save the table as an XLSX file. | Files or Photos |
-| Sign document | Draw a signature and place it on a page. | Files or Photos |
+| Sign document | Draw, reuse a signature or place a stamp. | Files or Photos |
 | Create PDF | Save a web page or make a PDF from images or text. | Files, Photos or a web address |
 | Handwriting | Try to turn a handwritten note into editable text. Check the result before saving it. | Files or Photos |
 

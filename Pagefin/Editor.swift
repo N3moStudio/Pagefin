@@ -249,6 +249,20 @@ struct Editor: View {
             if session.filed != nil || !session.suggestions.isEmpty {
                 FilingNotice(session: session)
             }
+            if session.reviewOffice {
+                HStack(spacing: 10) {
+                    Label(
+                        "Compare with the Office file. Page breaks, images and tables may differ.",
+                        systemImage: "doc.text.magnifyingglass")
+                    Spacer(minLength: 0)
+                    Button {
+                        session.reviewOffice = false
+                    } label: {
+                        Image(systemName: "xmark").frame(width: 40, height: 44)
+                    }
+                    .accessibilityLabel("Dismiss layout notice")
+                }.font(.footnote).padding(.leading, 12).background(look.paper, in: .rect(cornerRadius: 16))
+            }
             if let page = session.current, let quality = page.quality, !quality.isEmpty {
                 HStack {
                     Label(quality.map(\.rawValue).joined(separator: " · "), systemImage: "exclamationmark.triangle")

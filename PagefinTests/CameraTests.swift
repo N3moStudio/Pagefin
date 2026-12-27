@@ -41,6 +41,37 @@ final class CameraTests: XCTestCase {
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    func testPaleCardNeedsPrintBeforeItCanAutoCapture() throws {
+        let width = 432
+        let height = 768
+        var bytes = Data(repeating: 216, count: width * height * 4)
+        var detector = LiveAnalysis()
+        var shutter = LiveShutter()
+        for index in 0..<12 {
+            let printed = index >= 6
+            bytes.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+                for y in 286..<482 {
+                    for x in 61..<371 {
+                        let offset = (width * y + x) * 4
+                        let ink = printed && y >= 315 && y < 446 && (y - 315) % 32 < 3 && (103..<333).contains(x)
+                        let luma: UInt8 = ink ? 32 : 229
+                        buffer[offset] = luma
+                        buffer[offset + 1] = luma
+                        buffer[offset + 2] = luma
+                    }
+                }
+            }
+            let frame = bytes.withUnsafeBytes { detector.read($0, width: width, height: height, stride: width * 4) }
+            let shutterFired = shutter.update(frame, at: Double(index) / 8, auto: true)
+            XCTAssertEqual(shutterFired, index == 9)
+            if shutterFired {
+                XCTAssertEqual(try XCTUnwrap(frame.corners.first).x, 61.0 / 432, accuracy: 0.01)
+                XCTAssertEqual(try XCTUnwrap(frame.corners.last).y, 482.0 / 768, accuracy: 0.01)
+                shutter.saved()
+            }
+        }
+    }
+
     func testPendingPageRoundTrip() throws {
         let page = try PendingCapture(Processor.fixtureImage(2))
         XCTAssertLessThanOrEqual(page.thumbnail.size.height, 128)

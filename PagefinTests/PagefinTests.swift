@@ -335,6 +335,36 @@ extension PagefinTests {
         XCTAssertEqual(try JSONDecoder().decode(ExportFavorite.self, from: JSONEncoder().encode(preset)), preset)
     }
 
+    func testAutomaticFilingRequiresOneApprovedFolderAndReadablePages() {
+        var favorite = ExportFavorite(name: "Tax", bookmark: Data([1]), keywords: "Tax", automatic: true)
+        var invoice = page("Tax receipt")
+        invoice.recognition = .automatic
+        var scan = Scan(pages: [invoice])
+        func route() -> ExportFavorite? { ExportFavorite.automaticDestination([favorite], scan: scan) }
+        XCTAssertEqual(route(), favorite)
+        XCTAssertNil(ExportFavorite.automaticDestination([favorite, favorite], scan: scan))
+        favorite.automatic = false
+        XCTAssertNil(route())
+        favorite.automatic = true
+        favorite.bookmark = nil
+        XCTAssertNil(route())
+        favorite.bookmark = Data([2])
+        var second = page("Account summary")
+        second.recognition = .failed
+        scan.pages.append(second)
+        XCTAssertNil(route())
+        scan.pages[1].recognition = .automatic
+        scan.pages[1].awaitingOCR = true
+        XCTAssertNil(route())
+        scan.pages[1].awaitingOCR = nil
+        scan.pages[1].quality = [.clipped]
+        XCTAssertNil(route())
+        scan.pages[1].quality = []
+        XCTAssertEqual(route(), favorite)
+        scan.pages[1].recognition = .empty
+        XCTAssertNil(route())
+    }
+
     func testFilingRollsBackFailedBatchesAndKeepsExistingFiles() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let folder = dir.appendingPathComponent("Filed")
