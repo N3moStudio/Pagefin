@@ -191,6 +191,50 @@ final class BuildNineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: freshURL.path))
         XCTAssertEqual(try archive.load(), [local])
     }
+    @MainActor func testBrokenLatestImageCanRecoverEarlierDraftWithoutLeakingStagedPages() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try Archive(folder: root.appendingPathComponent("source"))
+        let folder = root.appendingPathComponent("versions")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let library = Library(folder: root.appendingPathComponent("target"))
+        let target = try XCTUnwrap(library.archive)
+        let page = try await Processor(archive: source).fixture(1)
+        var scan = Scan.copy([page, page], title: "Sample")
+        for time in [1000, 2000] {
+            scan.modified = Date(timeIntervalSince1970: Double(time) / 1000)
+            var snapshot = try ScanSnapshot(scan, archive: source)
+            if time == 2000 { snapshot.images[1].append(0) }
+            let url = folder.appendingPathComponent("\(scan.id)_\(time).pagefin")
+            try SnapshotPublication.publish(PropertyListEncoder().encode(snapshot), to: url)
+        }
+        let history = try XCTUnwrap(SnapshotHistory.list(in: folder)[scan.id])
+        func load(_ revision: SnapshotRevision) throws -> Scan {
+            try ScanSnapshot.read(revision.url, matching: revision).restore(into: target)
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: target.folder.path).sorted()
+        XCTAssertThrowsError(try history.restoreMissing(allowEarlier: false, load: load))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.folder.path).sorted(), files)
+        let recovered = try history.restoreMissing(allowEarlier: true, load: load)
+        XCTAssertTrue(recovered.recovered)
+        XCTAssertEqual(SnapshotRevision.stamp(recovered.scan), 1000)
+        XCTAssertEqual(recovered.scan.pages.map(\.id), scan.pages.map(\.id))
+        let images = try FileManager.default.contentsOfDirectory(atPath: target.folder.path).filter {
+            $0.hasSuffix(".jpg")
+        }
+        XCTAssertEqual(images.count, 4)
+        try library.insertCopies([recovered.scan])
+        XCTAssertEqual(library.scans.first?.id, scan.id)
+        XCTAssertTrue(library.syncable.isEmpty)
+        XCTAssertThrowsError(try library.insertCopies([recovered.scan]))
+        library.delete(recovered.scan)
+        let presentAtStart = library.documentIDs
+        try library.erase([scan.id])
+        XCTAssertTrue(presentAtStart.contains(scan.id))
+        XCTAssertFalse(library.contains(scan.id))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
+    }
+
     @MainActor func testCombinedCardRestoresFrontAndBackTogether() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -66,6 +66,17 @@ This branch is separate from the pending Build 9 release. The previous editor ro
 
 Check camera focus, motion, book turns, glare, real Live Activities, App Group signing, app-to-app delivery, form saving, and interrupted multi-device sync using test documents. Keep the original until you have reviewed every page of the resulting file. Local and simulated tests cannot validate those real-world conditions.
 
+### Missing backup recovery on `fix/backup-recovery`
+
+This change is separate from the pending Build 9 release. The regression reproduced on the old selection logic when two damaged backups hid two intact older copies. **Restore missing backups** now tries earlier copies of a missing scan in descending time order after confirming damage. It marks an older recovery as a draft in **Continue scanning**. Review the pages before saving. Automatic sync and updates to existing scans still use the newest version only. Cancellation, access failures, size limits and an unsupported format stop recovery. The app skips scans present at the start of the sync even if the user deletes them while the provider responds.
+
+The writer reads back a staged file before moving it to a new versioned filename. A forced stop can leave a `Pagefin-*.partial` file in the chosen private folder. Treat it as sensitive. The history reader ignores these files. The check covers the staged bytes and does not confirm delivery to a remote server or revalidate all old backups.
+
+- **Linux** — `swift test` passed 36 tests including six snapshot tests. A temporary combination with library recovery at `36e235d` and redaction at `3acf444` passed all 50 tests. A separate harness ran seven coordinator scenarios with a simulated provider and in-memory settings. No real account or sync folder was used.
+- **Interruption exercise** — 36 disposable local writers published generated snapshots. Of 35 forced stops, 24 left the earlier revision current and 11 had completed publication. One writer finished normally. All 36 restarts found a complete revision and the previous backup remained byte-identical.
+- **Portable regression** — `bash scripts/test-portable.sh` passed 2,500 stack edits, 183 fully visible corner cases, four shutter tests and 694 camera scenes. The camera captured 331 targets correctly, ignored 342 controls and skipped 21 targets with zero wrong or duplicate shots.
+- **Pending iOS** — run `testBrokenLatestImageCanRecoverEarlierDraftWithoutLeakingStagedPages` in Xcode. It damages the second JPEG, checks cleanup and restores the previous version. Verify coordinated writes, provider access loss, external device delivery and low storage using synthetic scans on an iPhone. [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) has yet to start the final Build 9 simulator suite because of the account payment or spending limit restriction.
+
 ## Build 8 verification
 
 [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/runs/52066941749) passed 45 unit and processing tests, 14 UI tests and a separate dark appearance rerun on iPhone 17 Simulator. [Release verification](https://github.com/N3moStudio/Pagefin/actions/runs/52068274382) took the unsigned device package from the same run at commit `3539460`. The package check verifies the widget extension, its version and the app launch scheme.

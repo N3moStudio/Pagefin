@@ -2,18 +2,13 @@ import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A portable snapshot has visible images only. Hidden originals, lock keys,
-/// local paths and signature templates never enter this format.
-struct ScanSnapshot: Codable, Sendable {
-    let version: Int
-    var scan: Scan
-    var images: [Data]
+extension ScanSnapshot {
     init(_ document: Scan, archive: Archive) throws {
         guard document.canSync else { throw ScannerError.storage }
         version = 1
         scan = document
         images = []
-        var budget = 90_000_000
+        var budget = Self.imageLimit
         for i in scan.pages.indices {
             let url = archive.image(scan.pages[i].image)
             guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= budget else {
@@ -29,9 +24,7 @@ struct ScanSnapshot: Codable, Sendable {
         }
     }
     func restore(into archive: Archive) throws -> Scan {
-        guard version == 1, scan.canSync, scan.pages.count == images.count,
-            Set(scan.pages.map(\.id)).count == images.count
-        else { throw ScannerError.unreadable }
+        try validate()
         var result = scan
         var created = [URL]()
         var success = false
@@ -40,15 +33,19 @@ struct ScanSnapshot: Codable, Sendable {
                 for url in created { try? FileManager.default.removeItem(at: url) }
             }
         }
-        var budget = 90_000_000
         for (i, bytes) in images.enumerated() {
+            try Task.checkCancellation()
             try autoreleasepool {
-                guard bytes.count <= budget, bytes.starts(with: [0xff, 0xd8]),
-                    SHA256.hash(data: bytes).description == scan.pages[i].signature
-                else { throw ScannerError.unreadable }
-                budget -= bytes.count
+                guard SHA256.hash(data: bytes).description == scan.pages[i].signature else {
+                    throw SnapshotError.damaged
+                }
                 let id = UUID()
-                let thumb = try Processor.decoded(bytes, maxEdge: 220)
+                let thumb: UIImage
+                do {
+                    thumb = try Processor.decoded(bytes, maxEdge: 220)
+                } catch ScannerError.unreadable {
+                    throw SnapshotError.damaged
+                }
                 result.pages[i].image = id
                 result.pages[i].original = nil
                 result.pages[i].beforeEdits = nil
@@ -75,73 +72,46 @@ actor SnapshotFolder {
         self.root = folder
         self.archive = archive
     }
-    struct Revision: Sendable {
-        let id: UUID
-        let time: Int64
-        let url: URL
-    }
-    static func stamp(_ scan: Scan) -> Int64 {
-        let milliseconds = (scan.modified.timeIntervalSince1970 * 1000).rounded()
-        return Int64(exactly: milliseconds) ?? 0
-    }
-    func changes() throws -> [UUID: Revision] {
+    func changes() throws -> [UUID: SnapshotHistory] {
         guard root.startAccessingSecurityScopedResource() else { throw ScannerError.storage }
         defer { root.stopAccessingSecurityScopedResource() }
-        var latest = [UUID: Revision]()
-        let entries = try FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: [.isSymbolicLinkKey])
-        for file in entries where file.pathExtension == "pagefin" {
-            let pieces = file.deletingPathExtension().lastPathComponent.components(separatedBy: "_")
-            guard pieces.count == 2, let id = UUID(uuidString: pieces[0]), let time = Int64(pieces[1]), time > 0,
-                try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
-                time > (latest[id]?.time ?? 0)
-            else { continue }
-            latest[id] = Revision(id: id, time: time, url: file)
-        }
-        return latest
+        return try SnapshotHistory.list(in: root)
     }
 
     func upload(_ scan: Scan) throws {
         let snapshot = try ScanSnapshot(scan, archive: archive)
+        try snapshot.validate()
         let data = try PropertyListEncoder().encode(snapshot)
-        guard data.count <= 110_000_000 else { throw ScannerError.tooLarge }
         guard root.startAccessingSecurityScopedResource() else { throw ScannerError.storage }
         defer { root.stopAccessingSecurityScopedResource() }
-        let file = root.appendingPathComponent("\(scan.id.uuidString)_\(Self.stamp(scan)).pagefin")
+        let file = root.appendingPathComponent("\(scan.id.uuidString)_\(SnapshotRevision.stamp(scan)).pagefin")
         var failure: NSError?
         var result: Result<Void, Error>?
-        let tmp = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try data.write(to: tmp, options: [.atomic, .completeFileProtection])
-        defer { try? FileManager.default.removeItem(at: tmp) }
         NSFileCoordinator().coordinate(writingItemAt: file, options: [], error: &failure) { url in
-            result = Result { try FileManager.default.copyItem(at: tmp, to: url) }
+            result = Result { try SnapshotPublication.publish(data, to: url) }
         }
         if let failure { throw failure }
         guard let result else { throw ScannerError.storage }
         try result.get()
     }
 
-    func download(_ revision: Revision) throws -> Scan {
+    func download(_ revision: SnapshotRevision) throws -> Scan {
         guard root.startAccessingSecurityScopedResource() else { throw ScannerError.storage }
         defer { root.stopAccessingSecurityScopedResource() }
         var failure: NSError?
         var result: Result<ScanSnapshot, Error>?
         NSFileCoordinator().coordinate(readingItemAt: revision.url, options: [], error: &failure) { url in
-            result = Result {
-                let attrs = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-                guard attrs.isRegularFile == true, attrs.isSymbolicLink != true, let size = attrs.fileSize,
-                    size <= 110_000_000
-                else { throw ScannerError.unreadable }
-                return try PropertyListDecoder().decode(ScanSnapshot.self, from: Data(contentsOf: url))
-            }
+            result = Result { try ScanSnapshot.read(url, matching: revision) }
         }
         if let failure { throw failure }
         guard let result else { throw ScannerError.storage }
-        let snapshot = try result.get()
-        guard snapshot.scan.id == revision.id, Self.stamp(snapshot.scan) == revision.time else {
-            throw ScannerError.unreadable
+        return try result.get().restore(into: archive)
+    }
+
+    func restoreMissing(_ history: SnapshotHistory, allowEarlier: Bool) throws -> SnapshotHistory.Restore {
+        try history.restoreMissing(allowEarlier: allowEarlier) { revision in
+            try autoreleasepool { try download(revision) }
         }
-        return try snapshot.restore(into: archive)
     }
 }
 
@@ -158,9 +128,19 @@ actor SnapshotFolder {
             library.endBackup()
             running = false
         }
+        let presentAtStart = library.documentIDs
         var saved = 0
         var received = 0
         var failures = 0
+        var recovered = 0
+        var damaged = 0
+        var unsupported = 0
+        var unavailable = 0
+        var interrupted = false
+        var canContinue: Bool {
+            !Task.isCancelled && prefs.data(forKey: "cloudFolder") == data
+                && UIApplication.shared.applicationState == .active
+        }
         do {
             let directory = try SnapshotFolder(bookmark: data, archive: storage)
             let remote = try await directory.changes()
@@ -168,21 +148,21 @@ actor SnapshotFolder {
             let local = library.syncable
             let ids = Set(local.map(\.id)).union(remote.keys)
             for (i, id) in ids.enumerated() {
-                guard !Task.isCancelled, prefs.data(forKey: "cloudFolder") == data,
-                    UIApplication.shared.applicationState == .active
-                else {
+                guard canContinue else {
+                    interrupted = true
                     break
                 }
                 status = "Checking \(i+1) of \(ids.count)…"
                 let key = id.uuidString
                 let current = local.first { $0.id == id }
                 let old = known[key]?.int64Value
+                let latest = remote[id]?.latest
                 do {
                     if let current, library.syncable.contains(current) {
-                        let stamp = SnapshotFolder.stamp(current)
-                        if let item = remote[id], item.time > stamp {
+                        let stamp = SnapshotRevision.stamp(current)
+                        if let item = latest, item.time > stamp {
                             let newer = try await directory.download(item)
-                            guard !Task.isCancelled, library.syncable.contains(current) else {
+                            guard canContinue, library.syncable.contains(current) else {
                                 library.clean()
                                 continue
                             }
@@ -190,41 +170,80 @@ actor SnapshotFolder {
                             received += 1
                             known[key] = NSNumber(value: item.time)
                         } else {
-                            if remote[id]?.time != stamp {
-                                if let item = remote[id], old != item.time {
-                                    let conflict = try await directory.download(item)
-                                    guard !Task.isCancelled, library.syncable.contains(current) else {
-                                        library.clean()
-                                        continue
+                            if latest?.time != stamp {
+                                if let item = latest, old != item.time {
+                                    do {
+                                        let conflict = try await directory.download(item)
+                                        guard canContinue, library.syncable.contains(current) else {
+                                            library.clean()
+                                            continue
+                                        }
+                                        try library.keepConflict(conflict)
+                                    } catch SnapshotError.damaged {
+                                        // The local edit is newer. A broken previous file must
+                                        // not block saving it under a new versioned filename.
+                                        damaged += 1
                                     }
-                                    try library.keepConflict(conflict)
                                 }
-                                guard library.syncable.contains(current) else { continue }
+                                guard canContinue, library.syncable.contains(current) else { continue }
                                 try await directory.upload(current)
                                 saved += 1
                             }
                             known[key] = NSNumber(value: stamp)
                         }
-                    } else if let item = remote[id], !library.contains(id), restore || old == nil {
-                        let scan = try await directory.download(item)
-                        guard !Task.isCancelled, !library.contains(id) else {
+                    } else if let history = remote[id], !presentAtStart.contains(id), !library.contains(id),
+                        restore || old == nil
+                    {
+                        let result = try await directory.restoreMissing(history, allowEarlier: restore)
+                        guard canContinue, !library.contains(id) else {
                             library.clean()
                             continue
                         }
-                        try library.insertCopies([scan])
-                        received += 1
-                        known[key] = NSNumber(value: item.time)
+                        try library.insertCopies([result.scan])
+                        if result.recovered { recovered += 1 } else { received += 1 }
+                        known[key] = NSNumber(value: SnapshotRevision.stamp(result.scan))
+                    }
+                    guard prefs.data(forKey: "cloudFolder") == data else {
+                        interrupted = true
+                        break
                     }
                     prefs.set(known, forKey: "cloudRevisions")
+                } catch SnapshotError.damaged {
+                    damaged += 1
+                    failures += 1
+                    library.clean()
+                } catch SnapshotError.unsupportedVersion {
+                    unsupported += 1
+                    failures += 1
+                    library.clean()
+                } catch is CancellationError {
+                    interrupted = true
+                    library.clean()
+                    break
                 } catch {
+                    unavailable += 1
                     failures += 1
                     library.clean()
                 }
             }
-            status = "\(saved) backed up · \(received) downloaded · \(failures) failed"
-            if failures > 0 {
-                status += ". Check folder access and file availability. Each scan can contain up to 90 MB of images."
+            var report = ["\(saved) backed up · \(received) downloaded · \(failures) failed"]
+            if interrupted || !canContinue { report.append("Sync stopped early. Try again with Pagefin open.") }
+            if recovered > 0 {
+                report.append(
+                    "\(recovered) recovered from earlier backups. Review the drafts in Continue scanning before saving."
+                )
             }
+            if damaged > 0 {
+                report.append(
+                    "Some backups are damaged. If a scan is missing, tap Restore missing backups.")
+            }
+            if unsupported > 0 {
+                report.append("This version of Pagefin can’t read some backups. Check for an app update.")
+            }
+            if unavailable > 0 {
+                report.append("Check folder access and file availability. Each scan can contain up to 90 MB of images.")
+            }
+            status = report.joined(separator: "\n")
         } catch { status = "Folder unavailable. Check Files or choose the folder again." }
     }
 }
@@ -304,6 +323,10 @@ struct CloudPanel: View {
             "Restore missing backups and sync unlocked scans?", isPresented: $restoring, titleVisibility: .visible
         ) {
             Button("Restore and sync") { Task { await sync.sync(library, restore: true) } }
+        } message: {
+            Text(
+                "If the newest backup of a missing scan is damaged, Pagefin will try earlier copies and keep the recovered version as a draft."
+            )
         }.confirmationDialog(
             "Automatically sync unlocked scans with \(folderName)?", isPresented: $allow, titleVisibility: .visible
         ) {
