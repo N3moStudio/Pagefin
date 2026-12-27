@@ -107,6 +107,20 @@ The experimental-camera UI test checks Apple’s default, persists the Pagefin c
 
 The [manual compatibility workflow](../.github/workflows/compatibility.yml) builds the Release configuration for an unsigned generic iPhone and runs the simulator suite on an Intel host. This checks the camera code omitted by simulator-only compile conditions. A successful build still requires an iPhone to exercise the camera.
 
+## Retake and undo on the editing branch
+
+The `fix/retake-edit-protection` branch is based on `ae8eaf7`. Two regression tests first reproduced four failures. A retake dropped the existing discussion. Undo brought back a deleted comment, lost a new comment and overwrote corrected text and edited table cells.
+
+In **Review → Retake**, compare the two images and choose **Keep original**, **Use retake** or **Keep both pages**. If replacing the current page could lose edits or a retained image, **Use retake** offers the choice to keep both in a confirmation dialog. That puts the new page immediately after the original. If you replace a page, its comments follow it. The new image keeps its own OCR and tables.
+
+Select the affected page to **Undo retake**. History follows each page through reordering and multiple retakes while the editor stays open. The app asks before discarding edits made to the new image or notes imported with it. Keeping both during Undo restores the original and puts the edited retake next. Existing comments stay with the original, and new comments stay with the retake. Deleted comments stay deleted. Closing the editor ends undo history. Save both pages before closing if you need both versions later.
+
+Linux checks passed for 38 Swift tests on this branch and 72 in a temporary copy with the six earlier fixes applied. The portable suite also passed 2,500 stack edits, all 183 fully visible corner cases and four shutter tests. The 694 bundled camera scenes produced 331 correct captures, 342 idle controls and 21 skips with no wrong or extra shots.
+
+A separate 5,000-step synthetic exercise checked page identity, order and contents across retakes, moves, keeping both and stale decisions. A local harness using the editor methods with a simulated storage failure verified that the earlier draft remained readable and retrying saved the intended order.
+
+The [Build 9 iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) was blocked before startup by GitHub billing. Debug simulator and Release device sources passed syntax checks only. Run the full iOS suite when available, including `testKeepBothAfterSigningRetakeSurvivesLibraryReopen` and `testUndoRetakeOffersToKeepTheCorrectedVersion`. Also cancel each confirmation on an iPhone and verify that neither the current page nor its position changes.
+
 ## Automated coverage
 
 | Test | Evidence |

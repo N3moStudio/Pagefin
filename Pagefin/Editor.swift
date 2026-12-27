@@ -130,10 +130,7 @@ struct Editor: View {
         }
         .confirmationDialog("Remove this page?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove page", role: .destructive) {
-                let index = session.selected
-                session.selected = max(0, index - 1)
-                session.commit { $0.pages.remove(at: index) }
-                session.undo = nil
+                session.removeCurrentPage()
             }
         }
         .alert(
@@ -298,7 +295,7 @@ struct Editor: View {
             if detectGaps, let issue = document.pageIssue {
                 SequenceWarning(session: session, issue: issue)
             }
-            if session.undo != nil { Button("Undo retake") { session.undoRetake() } }
+            if let undo = session.undoRetake { RetakeButton(session: session, edit: undo) }
             HStack {
                 Button {
                     session.panel = .text
@@ -442,7 +439,7 @@ struct RetakeComparison: View {
                 Text("Original").tag(false)
                 Text("Retake").tag(true)
             }.pickerStyle(.segmented)
-            if let page = newer ? session.pending : session.current {
+            if let page = newer ? session.pending?.incoming : session.pending?.current {
                 GeometryReader { bounds in
                     ScrollView([.horizontal, .vertical]) {
                         PageImage(url: session.archive.image(page.image))
@@ -453,11 +450,63 @@ struct RetakeComparison: View {
             Slider(value: $zoom, in: 1...4).accessibilityLabel("Zoom")
             HStack {
                 Button("Keep original") { dismiss() }.buttonStyle(.glass)
-                Button("Use retake") {
-                    session.useRetake()
+                if let edit = session.pending {
+                    RetakeButton(session: session, edit: edit).buttonStyle(.glassProminent)
+                }
+            }
+            if let edit = session.pending, !edit.needsConfirmation {
+                Button("Keep both pages") {
+                    if !session.applyRetake(edit, choice: .keepBoth) {
+                        session.message = "This page changed. Review it and try again."
+                    }
                     dismiss()
-                }.buttonStyle(.glassProminent)
+                }.font(.subheadline)
             }
         }.padding()
+    }
+}
+
+private struct RetakeButton: View {
+    let session: Session
+    let edit: RetakeEdit
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirming: RetakeEdit?
+
+    var body: some View {
+        Button(edit.isUndo ? "Undo retake" : "Use retake") {
+            if edit.needsConfirmation {
+                confirming = edit
+            } else {
+                apply(edit, choice: .automatic)
+            }
+        }
+        .confirmationDialog(
+            edit.isUndo ? "Restore the previous page?" : "Replace this page?",
+            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible, presenting: confirming
+        ) { change in
+            Button("Keep both pages") { apply(change, choice: .keepBoth) }
+            Button(change.isUndo ? "Discard retake" : "Replace page", role: .destructive) {
+                apply(change, choice: .replace)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { change in
+            if change.isUndo {
+                Text(
+                    "Discarding the retake removes its edits and any notes imported with it. Keep both to save the retake after the original."
+                )
+            } else {
+                Text(
+                    "Replacing this page removes its edits and any saved original image. Page comments stay. Keep both to add the retake as the next page."
+                )
+            }
+        }
+    }
+
+    private func apply(_ change: RetakeEdit, choice: RetakeEdit.Choice) {
+        if !session.applyRetake(change, choice: choice) {
+            session.message = "This page changed. Review it and try again."
+        }
+        if !change.isUndo { dismiss() }
     }
 }

@@ -25,8 +25,9 @@ final class Session: Identifiable {
     var message: String?
     var progress: String?
     var unsaved = false
-    var pending: Sheet?
-    var undo: Sheet?
+    var pending: RetakeEdit?
+    private var retakes = RetakeHistory()
+    var undoRetake: RetakeEdit? { current.flatMap { retakes.undo(for: $0) } }
     var insertion: Int?
     var retaking = false
     var format = Format.pdf
@@ -84,8 +85,8 @@ final class Session: Identifiable {
     func accept(_ page: Sheet) {
         Trace.log(
             "page.add", ["retake": retaking ? 1 : 0, "insert": insertion ?? -1, "warnings": page.quality?.count ?? 0])
-        if retaking, current != nil {
-            pending = page
+        if retaking, let current {
+            pending = RetakeEdit(current: current, incoming: page)
             route = .review
             retaking = false
             panel = .compare
@@ -103,22 +104,23 @@ final class Session: Identifiable {
         if insertion != nil { insertion = at + 1 }
     }
 
-    func useRetake() {
-        guard let pending, current != nil else { return }
-        let index = selected
-        Trace.log("page.retake")
-        let previous = current
-        commit { _ = $0.replace(at: index, with: pending) }
-        undo = previous
-        self.pending = nil
+    func applyRetake(_ edit: RetakeEdit, choice: RetakeEdit.Choice = .automatic) -> Bool {
+        guard edit.isUndo ? current?.id == edit.current.id : pending == edit else { return false }
+        var updated = document
+        guard let index = retakes.apply(edit, to: &updated, choice: choice) else { return false }
+        Trace.log(edit.isUndo ? "page.undoRetake" : "page.retake", ["both": choice == .keepBoth ? 1 : 0])
+        commit { $0 = updated }
+        selected = index
+        pending = nil
+        return true
     }
 
-    func undoRetake() {
-        guard let undo, let index = document.pages.firstIndex(where: { $0.id == undo.id }) else { return }
-        Trace.log("page.undoRetake")
-        commit { _ = $0.replace(at: index, with: undo) }
-        selected = index
-        self.undo = nil
+    func removeCurrentPage() {
+        guard let current, document.pages.count > 1 else { return }
+        let index = selected
+        retakes.remove(current.id)
+        selected = max(0, index - 1)
+        commit { $0.pages.remove(at: index) }
     }
 
     func move(from id: UUID, to target: UUID) {
