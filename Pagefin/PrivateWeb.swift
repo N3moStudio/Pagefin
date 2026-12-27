@@ -86,9 +86,9 @@ struct PrivateWebSession: View {
 
     private enum Stage: String {
         case loading = "Checking Keychain…"
-        case create = "Create a private PIN"
-        case confirm = "Confirm your PIN"
-        case unlock = "Enter your PIN"
+        case create = "Create Pagefin PIN"
+        case confirm = "Confirm Pagefin PIN"
+        case unlock = "Enter Pagefin PIN"
         case failed = "Private web unavailable"
     }
 
@@ -96,28 +96,29 @@ struct PrivateWebSession: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button {
-                    gate.close()
-                } label: {
-                    Image(systemName: "xmark").frame(width: 32, height: 32)
-                }.buttonStyle(.glass).accessibilityLabel("Close private web").accessibilityIdentifier("closePrivate")
-                Spacer()
-                if let selected {
+            if let selected {
+                HStack {
+                    Button {
+                        gate.close()
+                    } label: {
+                        Image(systemName: "xmark").frame(width: 32, height: 32)
+                    }.buttonStyle(.glass).accessibilityLabel("Close private web").accessibilityIdentifier(
+                        "closePrivate")
+                    Spacer()
                     Label(connection.origin, systemImage: "lock.fill")
                         .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     accountMenu(selected)
-                } else {
-                    Text("Private web").font(.headline)
-                    Spacer()
-                    Color.clear.frame(width: 48, height: 1)
-                }
-            }.padding(.horizontal, 14).padding(.vertical, 8)
-            if let selected {
+                }.padding(.horizontal, 14).padding(.vertical, 8)
                 browser(selected)
             } else {
-                keypad
+                PrivatePINPad(
+                    prompt: stage.rawValue,
+                    hint: stage == .create
+                        ? "Choose 8 digits for Private Web.\nUse a different code from your iPhone." : nil,
+                    error: error, count: working ? PrivateWebPolicy.digits : digits.count,
+                    busy: stage == .loading || working, showKeys: stage != .loading && stage != .failed,
+                    onKey: enter, delete: { if !digits.isEmpty { digits.removeLast() } }, cancel: gate.close)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -139,61 +140,11 @@ struct PrivateWebSession: View {
         }
     }
 
-    private var keypad: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                Image(systemName: "lock.shield").font(.system(size: 40)).foregroundStyle(look.accent)
-                Text(stage.rawValue).font(.title2.bold()).accessibilityIdentifier("privatePrompt")
-                if stage == .create {
-                    Text(
-                        "Use eight digits to protect Instagram on the web. Sign-ins stay on this iPhone. Leaving Pagefin locks this space."
-                    )
-                    .font(.subheadline).foregroundStyle(look.muted)
-                }
-                if stage == .loading || working { ProgressView() }
-                if stage != .failed && stage != .loading {
-                    HStack(spacing: 12) {
-                        ForEach(0..<PrivateWebPolicy.digits, id: \.self) { index in
-                            Image(systemName: index < digits.count ? "circle.fill" : "circle")
-                        }
-                    }.font(.footnote).accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(digits.count) of 8 digits entered")
-                }
-                if let error {
-                    Text(error).font(.subheadline).foregroundStyle(.red).accessibilityIdentifier("privateError")
-                }
-                if stage != .failed && stage != .loading {
-                    Grid(horizontalSpacing: 22, verticalSpacing: 12) {
-                        ForEach(0..<3, id: \.self) { row in
-                            GridRow { ForEach(1...3, id: \.self) { column in key(row * 3 + column) } }
-                        }
-                        GridRow {
-                            Color.clear.frame(width: 58, height: 58)
-                            key(0)
-                            Button {
-                                if !digits.isEmpty { digits.removeLast() }
-                            } label: {
-                                Image(systemName: "delete.left").font(.title2).frame(width: 58, height: 58)
-                            }.accessibilityLabel("Delete digit")
-                        }
-                    }.disabled(working)
-                }
-            }
-            .multilineTextAlignment(.center).frame(maxWidth: 340)
-            .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 24)
-        }
-    }
-
-    private func key(_ number: Int) -> some View {
-        Button {
-            guard !working, digits.count < PrivateWebPolicy.digits else { return }
-            error = nil
-            digits.append(String(number))
-            if digits.count == PrivateWebPolicy.digits { submit() }
-        } label: {
-            Text(String(number)).font(.title.bold()).monospacedDigit().frame(width: 74, height: 64)
-                .background(look.paper, in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.plain).accessibilityIdentifier("privateKey\(number)")
+    private func enter(_ number: Int) {
+        guard !working, digits.count < PrivateWebPolicy.digits else { return }
+        error = nil
+        digits.append(String(number))
+        if digits.count == PrivateWebPolicy.digits { submit() }
     }
 
     private func submit() {

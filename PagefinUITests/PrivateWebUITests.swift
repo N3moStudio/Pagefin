@@ -45,9 +45,21 @@ final class PrivateWebUITests: XCTestCase {
         let account = app.staticTexts["privateAccount"]
         openPrivate()
         capture("Private PIN setup")
+        let two = app.buttons["privateKey2"]
+        let zero = app.buttons["privateKey0"]
+        XCTAssertTrue(zero.isHittable)
+        XCTAssertEqual(two.frame.width, two.frame.height, accuracy: 1)
+        XCTAssertEqual(two.frame.midX, zero.frame.midX, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(two.frame.width, 56)
+        let edit = app.buttons["privateEdit"]
+        XCTAssertEqual(edit.label, "Cancel")
+        tap(two)
+        XCTAssertEqual(edit.label, "Delete")
+        tap(edit)
+        XCTAssertEqual(edit.label, "Cancel")
         let pin = "18640273"
         enter(pin)
-        XCTAssertTrue(app.staticTexts["privatePrompt"].wait(for: \.label, toEqual: "Confirm your PIN", timeout: 10))
+        XCTAssertTrue(app.staticTexts["privatePrompt"].wait(for: \.label, toEqual: "Confirm Pagefin PIN", timeout: 10))
         enter(pin)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(
@@ -74,6 +86,9 @@ final class PrivateWebUITests: XCTestCase {
         tap(app.buttons["closePrivate"])
         checkLibrary()
         openPrivate()
-        XCTAssertEqual(app.staticTexts["privatePrompt"].label, "Enter your PIN")
+        XCTAssertEqual(app.staticTexts["privatePrompt"].label, "Enter Pagefin PIN")
+        capture("Pagefin PIN keypad")
+        tap(edit)
+        checkLibrary()
     }
 }

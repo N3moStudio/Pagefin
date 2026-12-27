@@ -2,7 +2,7 @@
 
 ## Find it
 
-Open **Settings → About Pagefin**. Tap the lock beside the studio name or hold the Crease icon for a second. Enter an eight-digit PIN twice on first use. Choose a PIN you will remember. This preview has no forgotten-PIN recovery.
+Open **Settings → About Pagefin**. Tap the lock beside the studio name or hold the Crease icon for a second. Enter an eight-digit PIN twice on first use. Choose a separate PIN from your iPhone passcode. Tap Delete to correct a digit. Cancel returns to Library when the dots are empty. The keys follow Pagefin’s Glass and Reduce Transparency settings. This preview has no forgotten-PIN recovery.
 
 Once unlocked, the web view opens Instagram over HTTPS. Sign in on the website. Pagefin never needs your Instagram password for the PIN. Check the site name in the header before entering credentials. Network access, sign-in challenges and available features depend on the service. Links outside Instagram and the supported Facebook sign-in hosts stay closed.
 
