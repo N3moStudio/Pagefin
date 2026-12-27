@@ -30,7 +30,13 @@ struct DocumentCamera: UIViewControllerRepresentable {
     }
 }
 
+enum ScannerEngine: String, CaseIterable {
+    case apple, pagefin
+    var title: String { self == .apple ? "Apple Scanner" : "Pagefin Experimental" }
+}
+
 struct ScannerScreen: View {
+    @AppStorage("scannerEngine") private var engine = ScannerEngine.apple
     @Bindable var session: Session
     let cancel: () -> Void
     @State private var unavailable = false
@@ -40,7 +46,9 @@ struct ScannerScreen: View {
     var body: some View {
         Group {
             #if targetEnvironment(simulator) && DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-UITesting") {
+            if ProcessInfo.processInfo.arguments.contains("-UITesting") && engine == .pagefin {
+                ExperimentalCamera(session: session, cancel: cancel)
+            } else if ProcessInfo.processInfo.arguments.contains("-UITesting") {
                 // VisionKit requires a physical camera. Drive the actual finish
                 // callback with ordered page images in simulator UI tests only.
                 VStack(spacing: 20) {
@@ -60,6 +68,8 @@ struct ScannerScreen: View {
             #else
             if unavailable {
                 fallback
+            } else if authorized && engine == .pagefin {
+                ExperimentalCamera(session: session, cancel: cancel)
             } else if authorized {
                 DocumentCamera { result in
                     session.receiveScan(count: result.pageCount) { result.imageOfPage(at: $0) }
@@ -72,13 +82,13 @@ struct ScannerScreen: View {
                 }.ignoresSafeArea()
             } else {
                 ProgressView().task {
-                    guard VNDocumentCameraViewController.isSupported else {
+                    guard engine == .pagefin || VNDocumentCameraViewController.isSupported else {
                         Trace.log("scanner.unsupported")
                         unavailable = true
                         return
                     }
                     let allowed = await AVCaptureDevice.requestAccess(for: .video)
-                    Trace.log("scanner.permission", ["allowed": allowed ? 1 : 0])
+                    Trace.log("scanner.permission", ["allowed": allowed ? 1 : 0, "experimental": engine == .pagefin ? 1 : 0])
                     if allowed { authorized = true } else { unavailable = true }
                 }
             }

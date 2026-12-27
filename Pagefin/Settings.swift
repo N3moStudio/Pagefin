@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.look) private var look
+    @AppStorage("scannerEngine") private var engine = ScannerEngine.apple
     @AppStorage("detectGaps") private var detectGaps = true
     @AppStorage("suggestName") private var suggestName = true
     @AppStorage("diagnosticsEnabled") private var logging = false
@@ -31,6 +32,13 @@ struct SettingsView: View {
                     }.padding(16).background(look.paper, in: .rect(cornerRadius: 23))
                 }.accessibilityIdentifier("appearance")
 
+                group("Scanning") {
+                    NavigationLink {
+                        ScannerSettings(engine: $engine)
+                    } label: {
+                        row("viewfinder", "Scanner", value: engine == .apple ? "Apple" : "Pagefin · Experimental")
+                    }.accessibilityIdentifier("scannerSettings")
+                }
                 group("Library") {
                     Toggle(isOn: $suggestName) {
                         row("textformat", "Suggest file names", detail: "Use the text on the first page.")
@@ -277,5 +285,61 @@ struct About: View {
                 }.padding().background(look.paper, in: .rect(cornerRadius: 18))
             }.padding()
         }.background(look.background).navigationTitle("About Pagefin").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ScannerSettings: View {
+    @Environment(\.look) private var look
+    @Binding var engine: ScannerEngine
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Choose which camera opens when you tap Scan, add a page or retake one.")
+                    .font(.subheadline).foregroundStyle(look.muted)
+                VStack(spacing: 0) {
+                    ForEach(ScannerEngine.allCases, id: \.self) { option in
+                        if option == .pagefin { Divider().padding(.leading, 52) }
+                        Button {
+                            engine = option
+                            Trace.log("scanner.selected", ["experimental": option == .pagefin ? 1 : 0])
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                Image(systemName: option == .apple ? "doc.viewfinder" : "camera.aperture")
+                                    .font(.title2).frame(width: 28).foregroundStyle(look.accent)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(option.title).font(.headline)
+                                    Text(
+                                        option == .apple
+                                            ? "Default. Apple detects edges, captures pages and lets you adjust the crop."
+                                            : "Watch the outline, hold steady for Auto or tap the shutter. Check each crop after Done."
+                                    )
+                                    .font(.subheadline).foregroundStyle(look.muted)
+                                }.fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                if engine == option {
+                                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(
+                                        look.accent)
+                                }
+                            }.padding(.vertical, 15).contentShape(.rect)
+                        }.buttonStyle(.plain).accessibilityIdentifier("scanner-" + option.rawValue)
+                            .accessibilityAddTraits(engine == option ? .isSelected : [])
+                    }
+                }.padding(.horizontal, 14).background(look.paper, in: .rect(cornerRadius: 20))
+                Label(
+                    "Both cameras process text on this iPhone after you finish scanning.",
+                    systemImage: "text.viewfinder"
+                )
+                .font(.footnote).foregroundStyle(look.muted)
+                if engine == .pagefin {
+                    Label(
+                        "Testing Pagefin? Turn on detailed logging and camera measurements in Settings → Diagnostics.",
+                        systemImage: "waveform.path.ecg"
+                    )
+                    .font(.footnote).foregroundStyle(look.muted)
+                }
+            }.padding(18)
+        }.foregroundStyle(look.ink).background(look.background)
+            .navigationTitle("Scanner").navigationBarTitleDisplayMode(.inline)
     }
 }

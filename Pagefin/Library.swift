@@ -72,6 +72,10 @@ final class Library {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-UITesting") {
                 url = url.deletingLastPathComponent().appendingPathComponent("PagefinUITests", isDirectory: true)
+                if ProcessInfo.processInfo.arguments.contains("-ResetUITests") {
+                    UserDefaults.standard.removeObject(forKey: "scannerEngine")
+                    UserDefaults.standard.removeObject(forKey: "scannerTesting")
+                }
                 if ProcessInfo.processInfo.arguments.contains("-ResetUITests"),
                     FileManager.default.fileExists(atPath: url.path)
                 {

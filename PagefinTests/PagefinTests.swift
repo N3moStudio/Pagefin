@@ -257,3 +257,64 @@ extension PagefinTests {
         XCTAssertTrue(Tool.handwriting.purpose.contains("ink"))
     }
 }
+
+extension PagefinTests {
+    private var outline: LiveFrame {
+        LiveFrame(
+            corners: [
+                CGPoint(x: 0.12, y: 0.2), CGPoint(x: 0.88, y: 0.2),
+                CGPoint(x: 0.88, y: 0.8), CGPoint(x: 0.12, y: 0.8),
+            ],
+            mode: 1, edgeScore: 73, light: 180, sharpness: 330, detail: 65)
+    }
+
+    func testShutterRequiresStablePageAndRemoval() {
+        var shutter = LiveShutter()
+        for i in 0..<4 {
+            XCTAssertEqual(shutter.update(outline, at: Double(i) / 8, auto: true), i == 3)
+        }
+        XCTAssertEqual(shutter.steadyMS, 375)
+        shutter.saved()
+        for i in 4..<20 {
+            // A momentary loss of detection must not duplicate the page.
+            let frame = (6...10).contains(i) ? LiveFrame() : outline
+            XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true))
+        }
+        for i in 0..<16 {
+            XCTAssertFalse(shutter.update(LiveFrame(light: 150, detail: 22), at: 2.5 + Double(i) / 100, auto: true))
+        }
+        XCTAssertEqual(shutter.guide, .turn)
+        for i in 20..<28 { XCTAssertFalse(shutter.update(LiveFrame(), at: Double(i) / 8, auto: true)) }
+        for i in 28..<32 {
+            XCTAssertEqual(shutter.update(outline, at: Double(i) / 8, auto: true), i == 31)
+        }
+    }
+
+    func testShutterRejectsGlareBlurWeakEdgesAndJumps() {
+        var shutter = LiveShutter()
+        for i in 0..<16 {
+            var frame = outline
+            if i.isMultiple(of: 2) { frame.corners[1].x -= 0.055 }
+            XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true))
+        }
+        for reason in [LiveShutter.Guide.dark, .focus, .reflection, .angle, .contrast, .back, .searching] {
+            var frame = outline
+            switch reason {
+            case .dark: frame.light = 24
+            case .focus: frame.sharpness = 60
+            case .reflection: frame.glare = true
+            case .angle: frame.skew = 155
+            case .contrast: frame.edgeScore = 44
+            case .back: frame.corners[0].x = 0.002
+            default: frame.mode = 0
+            }
+            for i in 0..<6 { XCTAssertFalse(shutter.update(frame, at: 3 + Double(i) / 8, auto: true)) }
+            XCTAssertEqual(shutter.guide, reason)
+        }
+        XCTAssertEqual(outline.vertices["trX"], 880)
+        XCTAssertEqual(outline.vertices.count, 8)
+        for i in 0..<10 { XCTAssertFalse(shutter.update(outline, at: 5 + Double(i) / 8, auto: false)) }
+        XCTAssertEqual(shutter.guide, .ready)
+        XCTAssertFalse(shutter.update(outline, at: 12, auto: true))
+    }
+}

@@ -163,7 +163,7 @@ final class Session: Identifiable {
         }
     }
 
-    func receiveScan(count: Int, page: @escaping @MainActor (Int) -> UIImage) {
+    func receiveScan(count: Int, page: @escaping @MainActor (Int) throws -> UIImage) {
         guard route == .camera, progress == nil else { return }
         let layout = captureStyle
         captureStyle = nil
@@ -179,10 +179,10 @@ final class Session: Identifiable {
                     let image: UIImage
                     if let layout {
                         let first = index * batch
-                        let images = (first..<min(first + batch, count)).map { page($0) }
+                        let images = try (first..<min(first + batch, count)).map { try page($0) }
                         image = try layout.compose(images)
                     } else {
-                        image = page(index)
+                        image = try page(index)
                     }
                     let staged = try await processor.stage(image)
                     if retaking {

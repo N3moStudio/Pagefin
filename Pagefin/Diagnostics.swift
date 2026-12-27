@@ -4,6 +4,8 @@ struct DiagnosticsView: View {
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("diagnosticsEnabled") private var logging = false
+    @AppStorage("scannerEngine") private var engine = ScannerEngine.apple
+    @AppStorage("scannerTesting") private var testing = false
     @State private var snapshot = Trace.Snapshot()
     @State private var confirmClear = false
     @State private var copied = false
@@ -13,7 +15,7 @@ struct DiagnosticsView: View {
         let config = [
             "Pagefin \(About.version) · \(device.model) · iOS \(device.systemVersion)",
             "\(look.palette.name) · \(look.scheme == .dark ? "Dark" : "Light") · \(look.solid ? "Solid" : "Liquid Glass") · \(look.label)",
-            "Reduce motion \(reduceMotion ? "on" : "off") · Apple document scanner",
+            "Reduce motion \(reduceMotion ? "on" : "off") · \(engine.title)",
             "Events in UTC, durations in milliseconds",
         ].joined(separator: "\n")
         return config + "\n\n" + snapshot.text
@@ -39,6 +41,17 @@ struct DiagnosticsView: View {
                         "Up to 512 KB is kept locally. Turning logging off stops recording. Clear the log to erase it.")
                 }.font(.subheadline).foregroundStyle(look.muted).padding().background(
                     look.paper, in: .rect(cornerRadius: 18))
+                if logging {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(isOn: $testing) {
+                            Label("Camera measurements", systemImage: "viewfinder").font(.headline)
+                        }.foregroundStyle(look.ink).accessibilityIdentifier("cameraMeasurements")
+                        Text(
+                            "Pagefin Experimental only. Include edge scores, corner positions, motion, lighting, missed outlines, capture times, frame rate and memory use. The scores are estimates."
+                        )
+                    }.font(.subheadline).foregroundStyle(look.muted).padding()
+                        .background(look.paper, in: .rect(cornerRadius: 18))
+                }
                 if snapshot.failed {
                     Label(
                         "Some events could not be saved or read. Check available storage and try again.",
@@ -83,6 +96,7 @@ struct DiagnosticsView: View {
             .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
             .onAppear { reload() }
             .onChange(of: logging) { _, enabled in
+                if !enabled { testing = false }
                 Trace.shared.setEnabled(enabled)
                 reload()
             }

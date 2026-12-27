@@ -400,3 +400,71 @@ final class PagefinUITests: XCTestCase {
         add(attachment)
     }
 }
+
+extension PagefinUITests {
+    @MainActor
+    func testExperimentalCameraChoiceAndBatch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Settings"].tap()
+        let settings = app.buttons["scannerSettings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let apple = app.buttons["scanner-apple"]
+        let pagefin = app.buttons["scanner-pagefin"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 8))
+        XCTAssertTrue(apple.isSelected)
+        pagefin.tap()
+        XCTAssertTrue(pagefin.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        attach("Scanner choice")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["diagnostics"].tap()
+        let log = app.switches["logging"].firstMatch
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        if (log.value as? String) == "0" {
+            log.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        let testing = app.switches["cameraMeasurements"].firstMatch
+        XCTAssertTrue(testing.waitForExistence(timeout: 8))
+        testing.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        app.terminate()
+        app.launchArguments = ["-UITesting"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        let shutter = app.buttons["liveShutter"]
+        let done = app.buttons["liveDone"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 12))
+        XCTAssertTrue(done.wait(for: \.isEnabled, toEqual: true, timeout: 18))
+        XCTAssertEqual(done.label, "Done (1)")
+        XCTAssertFalse(app.buttons["Return two pages"].exists)
+        attach("Experimental auto capture")
+        app.buttons["liveMode"].tap()
+        shutter.tap()
+        XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (2)", timeout: 12))
+        app.buttons["Undo last capture"].tap()
+        XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (1)", timeout: 8))
+        shutter.tap()
+        XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (2)", timeout: 12))
+        attach("Experimental manual capture")
+        done.tap()
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["diagnostics"].tap()
+        let events = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'live.crop' AND label CONTAINS 'ocr.batch.end'"))
+        XCTAssertTrue(events.firstMatch.waitForExistence(timeout: 10))
+        log.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(testing.waitForNonExistence(timeout: 6))
+        app.navigationBars.buttons.firstMatch.tap()
+        settings.tap()
+        apple.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["quickScan"].tap()
+        XCTAssertTrue(app.buttons["Return two pages"].waitForExistence(timeout: 10))
+        app.buttons["Cancel scan"].tap()
+    }
+}
