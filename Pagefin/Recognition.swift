@@ -19,22 +19,51 @@ extension Processor {
         }
     }
 
-    static func recognize(_ cg: CGImage, handwriting: Bool) throws -> [TextLine] {
+    static func recognize(_ cg: CGImage, handwriting: Bool, thorough: Bool = false) throws -> [TextLine] {
         let start = Trace.now
+        let source = CIImage(cgImage: cg)
+        let primary = try readLines(source, minimumHeight: handwriting ? 0.005 : 0.008)
+        var lines = primary
+        let retry = thorough || handwriting || TextRecovery.needsRetry(primary)
+        if retry {
+            try Task.checkCancellation()
+            // Keep the original pixels for export. The second pass only sees a
+            // temporary luminance image with more separation between light inks.
+            let enhanced = source.applyingFilter(
+                "CIColorControls",
+                parameters: [
+                    kCIInputSaturationKey: 0, kCIInputContrastKey: handwriting ? 1.4 : 1.22,
+                    kCIInputBrightnessKey: handwriting ? -0.12 : -0.08,
+                ]
+            ).applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.45])
+            do {
+                let additional = try readLines(enhanced, minimumHeight: 0.004)
+                lines = TextRecovery.combine(primary, with: additional)
+                if primary.isEmpty && lines.isEmpty { lines = additional }
+            } catch {
+                // A failed optional pass must never discard the first reading.
+                if primary.isEmpty { throw error }
+                Trace.log("ocr.enhancementFailed", ["code": (error as NSError).code])
+            }
+        }
+        let scores = lines.compactMap(\.confidence)
+        let mean = scores.reduce(0, +) / Float(max(1, scores.count))
+        Trace.log(
+            "ocr.completed",
+            [
+                "ms": Trace.ms(start), "handwriting": handwriting ? 1 : 0,
+                "passes": retry ? 2 : 1, "added": lines.count - primary.count,
+                "lines": lines.count, "confidence": Int(mean * 100), "low": scores.filter { $0 < 0.65 }.count,
+            ])
+        return lines
+    }
+
+    private static func readLines(_ source: CIImage, minimumHeight: Float) throws -> [TextLine] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = true
-        if handwriting { request.minimumTextHeight = 0.005 }
-        var source = CIImage(cgImage: cg)
-        if handwriting {
-            source = source.applyingFilter(
-                "CIColorControls",
-                parameters: [
-                    kCIInputSaturationKey: 0, kCIInputContrastKey: 1.4,
-                ]
-            ).applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.45])
-        }
+        request.minimumTextHeight = minimumHeight
         try VNImageRequestHandler(ciImage: source, options: [:]).perform([request])
         let lines: [TextLine] = (request.results ?? []).compactMap { observation in
             let candidates = observation.topCandidates(3)
@@ -51,14 +80,6 @@ extension Processor {
                 alternatives: alternatives.isEmpty ? nil : alternatives,
                 uncertainWords: uncertain.isEmpty ? nil : uncertain)
         }
-        let scores = lines.compactMap(\.confidence)
-        let mean = scores.reduce(0, +) / Float(max(1, scores.count))
-        Trace.log(
-            "ocr.completed",
-            [
-                "ms": Trace.ms(start), "handwriting": handwriting ? 1 : 0,
-                "lines": lines.count, "confidence": Int(mean * 100), "low": scores.filter { $0 < 0.65 }.count,
-            ])
         return lines
     }
 
@@ -67,7 +88,8 @@ extension Processor {
         let data = try Data(contentsOf: archive.image(page.image))
         guard let cg = try Self.decoded(data).cgImage else { throw ScannerError.unreadable }
         var result = page
-        result.lines = try Self.recognize(cg, handwriting: handwriting)
+        result.lines = try Self.recognize(cg, handwriting: handwriting, thorough: true)
+        result.quality = Self.inspect(cg, lines: result.lines)
         guard !result.lines.isEmpty else { throw ScannerError.noText }
         result.correction = nil
         result.recognition = handwriting ? .handwriting : .automatic

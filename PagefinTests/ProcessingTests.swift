@@ -43,6 +43,56 @@ final class ProcessingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: storage.image(first.image).path))
     }
 
+    func testFinePrintAndCorrectedPDFLayer() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = try Archive(folder: root)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let bounds = CGRect(x: 0, y: 0, width: 1400, height: 2000)
+        let receipt = UIGraphicsImageRenderer(bounds: bounds, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(bounds)
+            for (value, size, y) in [("Receipt", 72, 120), ("Invoice reference 74829", 30, 840),
+                                     ("Thank you for your order", 32, 925)] {
+                (value as NSString).draw(at: CGPoint(x: 100, y: CGFloat(y)), withAttributes: [
+                    .font: UIFont.systemFont(ofSize: CGFloat(size)), .foregroundColor: UIColor.black])
+            }
+        }
+        let processor = Processor(archive: storage)
+        var page = try await processor.save(receipt)
+        XCTAssertTrue(page.text.contains("74829"), page.text)
+        let retry = try await processor.retry(page, handwriting: false)
+        XCTAssertEqual(retry.text.components(separatedBy: "74829").count, 2)
+        page.lines = [TextLine(value: "StaleReference", box: CGRect(x: 0.1, y: 0.6, width: 0.5, height: 0.05))]
+        page.correction = "VerifiedReference"
+        let url = root.appendingPathComponent("corrected.pdf")
+        _ = try PDFWriter(archive: storage).render(pages: [page], into: url, quality: 0.9, limit: nil)
+        let content = try XCTUnwrap(PDFDocument(url: url)?.string)
+        XCTAssertTrue(content.contains("VerifiedReference"))
+        XCTAssertFalse(content.contains("StaleReference"))
+    }
+
+    func testHeaderDoesNotHideScannedBody() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = try Archive(folder: root)
+        let url = root.appendingPathComponent("mixed.pdf")
+        let body = Processor.fixtureImage(1)
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 600, height: 930))
+        try pdf.writePDF(to: url) { ctx in
+            ctx.beginPage()
+            ("Digital header" as NSString).draw(at: CGPoint(x: 35, y: 24),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 18), .foregroundColor: UIColor.black])
+            body.draw(in: CGRect(x: 0, y: 100, width: 600, height: 810))
+        }
+        let page = try await Processor(archive: storage).pdfPage(url, index: 0)
+        XCTAssertEqual(page.recognition, .embedded)
+        XCTAssertEqual(page.text.components(separatedBy: "Digital header").count, 2)
+        XCTAssertTrue(page.text.contains("2604"))
+    }
+
     func testCameraCropCleanupAndRestore() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

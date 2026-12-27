@@ -39,7 +39,7 @@ struct PDFWriter: Sendable {
                                 size: CGSize(width: photo.size.width * factor, height: photo.size.height * factor))
                             context.beginPage(withBounds: bounds, pageInfo: [:])
                             // One searchable text layer beneath the opaque page. No duplicate OCR from PDFKit.
-                            for line in page.lines
+                            for line in page.searchableLines
                             where line.box.height > 0 && line.box.width > 0 && !line.value.isEmpty {
                                 let box = CGRect(
                                     x: line.box.minX * bounds.width, y: (1 - line.box.maxY) * bounds.height,

@@ -109,6 +109,12 @@ actor Processor {
                 page.recognition = .failed
             }
         } else {
+            // Mixed PDFs sometimes have only a digital header or page number
+            // above a raster scan. Keep that text and fill uncovered regions.
+            if TextRecovery.sparseLayer(embedded), let extra = try? Self.recognize(cg, handwriting: false) {
+                page.lines = TextRecovery.combine(embedded, with: extra)
+                Trace.log("ocr.mixedPDF", ["added": page.lines.count - embedded.count])
+            }
             page.recognition = .embedded
         }
         if embedded.isEmpty { page.quality = Self.inspect(cg, lines: page.lines) }
