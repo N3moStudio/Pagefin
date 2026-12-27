@@ -505,17 +505,20 @@ final class PagefinUITests: XCTestCase {
             app.tabBars.buttons["Tools"].tap()
             app.buttons["tool-" + name].tap()
             let button = app.buttons[action]
-            XCTAssertTrue(button.waitForExistence(timeout: 8))
+            XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 15))
             button.tap()
+            // The first launch of a system picker can present a blank sheet for
+            // over 15 seconds before its controls join the accessibility tree.
+            let pickerTimeout: TimeInterval = 60
             let cancel = app.buttons["Cancel"].firstMatch
             if action == "toolPhotos" {
                 // Photos replaces the loading sheet, including its Cancel button,
                 // when the remote picker connects. Wait for the real toolbar.
                 let ready = app.navigationBars["Photos"].buttons["Collections"].firstMatch
-                XCTAssertTrue(ready.waitForExistence(timeout: 25))
+                XCTAssertTrue(ready.waitForExistence(timeout: pickerTimeout))
                 XCTAssertTrue(ready.wait(for: \.isHittable, toEqual: true, timeout: 10))
             }
-            XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+            XCTAssertTrue(cancel.waitForExistence(timeout: pickerTimeout))
             XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 10))
             XCTAssertFalse(button.isHittable, "The system picker must cover the source screen")
             attach(name + " picker")
