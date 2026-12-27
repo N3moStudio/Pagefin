@@ -1,6 +1,7 @@
 import CoreImage
 import PDFKit
 import Vision
+import WebKit
 import XCTest
 
 @testable import Pagefin
@@ -26,9 +27,11 @@ final class FeatureTests: XCTestCase {
             detected += 1
             XCTAssertTrue(PageEdits(corners: quad).valid)
             let worst = truth.map { p in quad.map { hypot($0.x - p.x, $0.y - p.y) }.min() ?? 1 }.max() ?? 1
+            XCTAssertLessThanOrEqual(worst, 0.05, "An incorrect automatic crop in \(name) risks losing content")
             if worst <= 0.05 { close += 1 }
             print("Replay \(name) max corner distance \(worst)")
         }
+        XCTAssertGreaterThanOrEqual(close, 3, "Keep finding clear sheets across different backgrounds")
         print("SmartDoc import replay returned \(detected)/10, within 0.05 on \(close)/10")
     }
 
@@ -119,6 +122,22 @@ final class FeatureTests: XCTestCase {
             let preview = try await processor.preview(page, edits: PageEdits(filter: filter, denoise: true))
             XCTAssertGreaterThan(preview.size.width, 100)
         }
+    }
+
+    @MainActor func testWebPrintLayout() async throws {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790), configuration: config)
+        view.loadHTMLString("<html><body><h1>Pagefin</h1><p>Printed from a web page.</p></body></html>", baseURL: nil)
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(100))
+            if !view.isLoading && view.estimatedProgress == 1 { break }
+        }
+        XCTAssertFalse(view.isLoading)
+        let url = try DocumentConverter.render(view.viewPrintFormatter())
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pdf = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertTrue(pdf.string?.contains("Pagefin") == true)
     }
 
     @MainActor func testCreatePDF() throws {

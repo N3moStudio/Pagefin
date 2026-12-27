@@ -35,10 +35,13 @@ struct PageEdits: Equatable, Sendable {
         if let boundary = PaperEdges.detect(pixels, width: w, height: h), plausible(boundary), supported(boundary) {
             return boundary
         }
+        if let outline = PaperEdges.contour(pixels, width: w, height: h), plausible(outline, minimumArea: 0.085) {
+            return outline
+        }
         let request = VNDetectDocumentSegmentationRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([request])
-        if let document = request.results?.first, let points = quad(document) { return points }
+        if let document = request.results?.first, let points = quad(document), supported(points) { return points }
         let fallback = VNDetectRectanglesRequest()
         fallback.minimumConfidence = 0.75
         fallback.minimumSize = 0.32
@@ -66,8 +69,8 @@ struct PageEdits: Equatable, Sendable {
         return points
     }
 
-    static func plausible(_ points: [CGPoint]) -> Bool {
-        guard PageEdits(corners: points).valid, area(points) > 0.22, area(points) < 0.98 else { return false }
+    static func plausible(_ points: [CGPoint], minimumArea: CGFloat = 0.22) -> Bool {
+        guard PageEdits(corners: points).valid, area(points) > minimumArea, area(points) < 0.98 else { return false }
         let centerX = points.reduce(CGFloat.zero) { $0 + $1.x } / 4
         let centerY = points.reduce(CGFloat.zero) { $0 + $1.y } / 4
         return (0.21...0.79).contains(centerX) && (0.21...0.79).contains(centerY)

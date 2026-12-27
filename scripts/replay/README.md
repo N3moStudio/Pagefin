@@ -22,3 +22,36 @@ python3 "$root/scripts/replay/run.py" . --opencv --out contours.csv
 ~~~
 
 The portable detector checks long bright-to-dark transitions and requires three supported sides. The second command uses an experimental OpenCV contour finder outside the shipped app. Both see identical 384 by 216 grayscale images. We measure how much the proposed and labeled regions overlap, divided by the area covered by either one, in camera coordinates. SmartDoc's official score also corrects perspective. Treat this as an internal regression check. The many adjacent frames are correlated. A clip with one good frame does not guarantee a successful automatic capture.
+
+## What the December replay measured
+
+| Scene | Frames | Outline found | At least 90% overlap |
+| --- | ---: | ---: | ---: |
+| Warm tabletop | 6,180 | 5,592 | 5,280 |
+| Diagonal shadow | 6,011 | 5,949 | 5,920 |
+| Bright side light | 5,952 | 5,952 | 5,951 |
+| Pale surface | 4,169 | 1,644 | 961 |
+| Cluttered desk | 2,577 | 0 | 0 |
+| **All** | **24,889** | **19,137** | **18,112** |
+
+The table describes the experimental OpenCV contour detector, using Pillow 13.0.0 and opencv-python-headless 5.1.0.95. The original Swift brightness check returned no outlines on the full set. It expects a centered bright sheet against a darker desk. Pagefin also consults Vision when the brightness check fails. Apple’s live camera runs separately.
+
+109 of 150 clips had at least one strong frame. A simulated shutter that takes the first group of four consecutive outlines where each corner stays within six pixels of the latest estimate chose 100 good crops, 6 poor crops and skipped 44 clips. These are first attempts, with one capture allowed per clip. The trigger never sees the labels. A real shutter would also need focus checks, exposure, a cooldown and duplicate prevention.
+
+Run the two additional scripts with the same environment.
+
+~~~sh
+python3 "$root/scripts/replay/controls.py"
+python3 "$root/scripts/replay/report.py" contours.csv Pagefin-scanner-replay.html
+~~~
+
+The controls include 40 synthetic bright sheets and 200 non-paper frames. Both detectors found the 40 sheets and ignored flat, rippled, shadowed and tiled backgrounds. Only the OpenCV detector chose all 40 dark rectangles, an undesirable result if the camera is pointed toward a screen. These simple controls do not estimate real-world false capture rates.
+
+## Decision
+
+Keep one-tap Scan on VisionKit. Run the large replay offline when the detection algorithm changes and the lightweight checks with the iPhone workflow. A future experiment should add independent footage of receipts, bent books, screens and hand movements. Gate any replacement on a repeatable advantage over the existing camera on physical phones. Do not treat this benchmark as a score for Apple or CamScanner.
+
+- [WeScan’s test suite](https://github.com/WeTransferArchive/WeScan/tree/master/Tests/WeScanTests) separates image fixtures, mock device behavior and capture stability. See [RectangleFeaturesFunnelTests](https://github.com/WeTransferArchive/WeScan/blob/master/Tests/WeScanTests/RectangleFeaturesFunnelTests.swift).
+- [OpenCV’s sample](https://docs.opencv.org/doc/doxygen/html/d2/d64/samples_2python_2snippets_2squares_8py-example.html) shows contour approximation. [OpenCV Document Scanner](https://github.com/andrewdcampbell/OpenCV-Document-Scanner) demonstrates batch document processing.
+- [SmartDoc’s evaluation guide](https://smartdoc.univ-lr.fr/smartdoc-2015-challenge-1/smartdoc-2015-challenge-1-evaluation/) explains the official per-frame metric.
+- [Apple’s document camera](https://developer.apple.com/documentation/visionkit/vndocumentcameraviewcontroller) gives the app the completed pages. [Apple’s camera sample](https://developer.apple.com/documentation/avfoundation/avcam-building-a-camera-app) describes the hardware requirement.

@@ -31,11 +31,22 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Tap the theme at the bottom right of the preview to switch palettes. Find build information in About Pagefin.
 - To report a problem, go to **Settings → Diagnostics**. Enable **Detailed logging**, reproduce the issue, then turn logging off. Copy or share the report. Pagefin keeps up to 512 KB on this iPhone until you clear it. Logs omit page images, recognized text, file names and paths. Nothing is sent automatically.
 
+## Free tools in build 5
+
+- **Scan** goes directly to Apple’s document camera. In Tools, **ID card** combines each pair of sides onto one page. **Passport** centers each scanned page on a white sheet. Check both layouts before sharing. They have no identity verification or exact physical sizing.
+- **QR code** reads a live code or saved photo. Check the result before opening HTTPS links. The app never opens a scanned address automatically.
+- **Library → Folders** groups scans. The menu beside each row lets you move a scan or set a password. Tap Edit and drag the handles to reorder. Locks hide items inside Pagefin and reengage when it enters the background. The app uses iOS file protection and stores a salted password verifier. It does not separately encrypt each library item with its password. **Export → Require PDF password** protects an individual PDF copy. Regular Share, review copies and Print have no PDF password.
+- **Edit → Sign page** adds drawn ink to the selected image. Choose Place, drag on the page and adjust the size. Signing preserves the OCR text. No reusable signature or signing certificate is stored.
+- **Edit → Clean up page → Filters** offers gray, ink and color adjustments, plus noise reduction. **Edit → Print PDF** opens the system print sheet.
+- **Edit → Comments** adds page notes and quoted replies. Use **Share review copy** to include them in the PDF. Import a returned PDF to read its text annotations. Other apps may flatten notes. Standard Pagefin sharing omits Pagefin notes. Copies do not sync or trigger remote notifications.
+- **Create PDF** accepts PDFs, images, TXT and CSV. DOCX, XLSX, XLSM, PPTX and PPTM convert to a text rendition, without charts, graphics, macros or original layout. Legacy DOC, XLS and PPT depend on iOS preview support. Complex files may fail or lose content. The web option loads a public HTTPS site in a temporary browser and uses its print layout. Check the result before sharing.
+- Choose installed apps and cloud locations from the iOS share sheet and Files. No subscription, hosted document service or automatic upload is required.
+
 ## Choosing a tool
 
 [Tools and inputs](design/native/tools.png) · [Export pages as images](design/native/images.png)
 
-Every tool can start with a scan in Library. The buttons above your saved scans open the iPhone file or photo picker. Pagefin works on a temporary copy when you choose a file this way. To keep it in Library, tap Save from Review.
+The document tools below can start with a scan in Library. The buttons above your saved scans open the iPhone file or photo picker. Pagefin works on a temporary copy when you choose a file this way. To keep it in Library, tap Save from Review.
 
 | Tool | When to use it | Other sources |
 | --- | --- | --- |
@@ -44,6 +55,8 @@ Every tool can start with a scan in Library. The buttons above your saved scans 
 | Extract text | Copy printed text into a message or look up a reference number. | Files or Photos |
 | PDF to images | Send a single page as a picture or export a range as separately numbered JPEG or PNG files. | PDF from Files |
 | Tables to Excel | Check the rows of a price list or invoice, then save the table as an XLSX file. | Files or Photos |
+| Sign document | Draw a signature and place it on a page. | Files or Photos |
+| Create PDF | Save a web page or make a PDF from images or text. | Files, Photos or a web address |
 | Handwriting | Try to turn a handwritten note into editable text. Check the result before saving it. | Files or Photos |
 
 **Handwriting** sharpens the page, boosts contrast and reruns the same on-device text recognizer with a lower threshold for small characters. Undo returns to the previous reading. Cursive, names and numbers can be unreliable.

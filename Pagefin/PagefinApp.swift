@@ -193,15 +193,17 @@ struct Home: View {
                                         tool: tool, open: { begin($0, .review, tool: tool) },
                                         pick: { pick($0, for: tool) })
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Image(systemName: tool.symbol).font(.title2).frame(height: 28).padding(
-                                            .bottom, 6)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Image(systemName: tool.symbol).font(.title3).frame(height: 23).padding(
+                                            .bottom, 2)
                                         Text(tool.rawValue).font(.headline).foregroundStyle(look.ink)
                                         Text(tool.detail).font(.subheadline).foregroundStyle(look.muted)
                                             .fixedSize(horizontal: false, vertical: true).frame(
                                                 minHeight: 34, alignment: .topLeading)
-                                    }.frame(maxWidth: .infinity, alignment: .leading).padding()
-                                        .background(look.paper, in: .rect(cornerRadius: 18))
+                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(
+                                        .vertical, 11
+                                    )
+                                    .background(look.paper, in: .rect(cornerRadius: 18))
                                 }.accessibilityIdentifier("tool-" + tool.id)
                             }
                         }.padding()

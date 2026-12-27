@@ -26,7 +26,9 @@ enum DocumentConverter {
             let text = try await Task.detached { try OfficeText.read(data, kind: kind) }.value
             return try printText(text)
         default:
-            return try await OfficePreview().convert(data, kind: kind)
+            let preview = OfficePreview()
+            defer { withExtendedLifetime(preview) {} }
+            return try await preview.convert(data, kind: kind)
         }
     }
     static func printText(_ text: String) throws -> URL {

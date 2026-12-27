@@ -86,7 +86,9 @@ enum PaperEdges {
 extension PaperEdges {
     /// Count sides with a consistent brightness step across most of their length.
     /// A rectangle alone can be a shadow or an internal table on a document.
-    static func supportedSides(_ points: [CGPoint], pixels: [UInt8], width: Int, height: Int) -> Int {
+    static func supportedSides(_ points: [CGPoint], pixels: [UInt8], width: Int, height: Int, brightOnly: Bool = false)
+        -> Int
+    {
         guard points.count == 4, width >= 32, height >= 32, width * height == pixels.count else { return 0 }
         let w = CGFloat(width)
         let h = CGFloat(height)
@@ -116,8 +118,91 @@ extension PaperEdges {
                 if inside - outside >= 9 { brighter += 1 }
                 if outside - inside >= 9 { darker += 1 }
             }
-            if max(brighter, darker) >= 10 { supported += 1 }
+            if (brightOnly ? brighter : max(brighter, darker)) >= 10 { supported += 1 }
         }
         return supported
+    }
+}
+
+extension PaperEdges {
+    // Detect a smaller sheet despite a gradual lighting change across the desk.
+    // Trace connected local transitions, then check four straight spans against
+    // the original image. Reject internal text, dark screens and broken edges.
+    static func contour(_ pixels: [UInt8], width w: Int, height h: Int) -> [CGPoint]? {
+        guard min(w, h) >= 80, max(w, h) <= 512, pixels.count == w * h else { return nil }
+        var contrast = [Int](repeating: 0, count: w * h)
+        for y in 2..<(h - 2) {
+            for i in (y * w + 2)..<(y * w + w - 2) {
+                let across = Int(pixels[i + 2]) + Int(pixels[i + 1]) - Int(pixels[i - 1]) - Int(pixels[i - 2])
+                let down = Int(pixels[i + 2 * w]) + Int(pixels[i + w]) - Int(pixels[i - w]) - Int(pixels[i - 2 * w])
+                contrast[i] = max(abs(across), abs(down))
+            }
+        }
+        var buffer = [Int]()
+        var best: [CGPoint]?
+        var largest = 0.085
+        for threshold in [56, 28, 14] {
+            var visited = contrast.map { $0 < threshold }
+            for i in visited.indices where !visited[i] {
+                buffer.removeAll(keepingCapacity: true)
+                buffer.append(i)
+                visited[i] = true
+                var a = i
+                var b = i
+                var c = i
+                var d = i
+                var minSum = Int.max
+                var maxSum = Int.min
+                var minDelta = Int.max
+                var maxDelta = Int.min
+                var cursor = 0
+                while cursor < buffer.count {
+                    let j = buffer[cursor]
+                    cursor += 1
+                    let y = j / w
+                    let x = j % w
+                    if x + y < minSum {
+                        minSum = x + y
+                        a = j
+                    }
+                    if x - y > maxDelta {
+                        maxDelta = x - y
+                        b = j
+                    }
+                    if x + y > maxSum {
+                        maxSum = x + y
+                        c = j
+                    }
+                    if x - y < minDelta {
+                        minDelta = x - y
+                        d = j
+                    }
+                    for row in [j - w, j, j + w] {
+                        for k in (row - 1)...(row + 1) where !visited[k] {
+                            visited[k] = true
+                            buffer.append(k)
+                        }
+                    }
+                }
+                guard buffer.count > min(w, h) else { continue }
+                let quad = [a, b, c, d].map {
+                    CGPoint(x: (CGFloat($0 % w) + 0.5) / CGFloat(w), y: (CGFloat($0 / w) + 0.5) / CGFloat(h))
+                }
+                var area: CGFloat = 0
+                for n in 0..<4 {
+                    let u = quad[n]
+                    let v = quad[(n + 1) % 4]
+                    area += (u.x * v.y - u.y * v.x) / 2
+                }
+                guard area > largest, area < 0.96,
+                    quad.allSatisfy({ $0.x > 0.01 && $0.x < 0.99 && $0.y > 0.01 && $0.y < 0.99 }),
+                    supportedSides(quad, pixels: pixels, width: w, height: h, brightOnly: true) == 4
+                else { continue }
+                largest = area
+                best = quad
+            }
+            if best != nil { break }
+        }
+        return best
     }
 }

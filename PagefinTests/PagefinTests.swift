@@ -159,6 +159,23 @@ final class PagefinTests: XCTestCase {
 }
 
 extension PagefinTests {
+    func testPaperAgainstUnevenLight() throws {
+        let w = 384
+        let h = 216
+        var pixels = (0..<(w * h)).map { UInt8(60 + ($0 % w) / 3) }
+        XCTAssertNil(PaperEdges.contour(pixels, width: w, height: h))
+        for y in 35..<175 {
+            for x in 140..<243 { pixels[y * w + x] = 15 }
+        }
+        XCTAssertNil(PaperEdges.contour(pixels, width: w, height: h), "A dark screen is not paper")
+        for y in 35..<175 {
+            for x in 140..<243 { pixels[y * w + x] = UInt8(204 + y / 7) }
+        }
+        let corners = try XCTUnwrap(PaperEdges.contour(pixels, width: w, height: h))
+        XCTAssertEqual(corners[0].x, 140.0 / 384, accuracy: 0.02)
+        XCTAssertEqual(corners[2].y, 175.0 / 216, accuracy: 0.02)
+    }
+
     func testImportedPhotoEdgeSupport() {
         let corners = [
             CGPoint(x: 0.2, y: 0.15), CGPoint(x: 0.8, y: 0.15), CGPoint(x: 0.8, y: 0.85), CGPoint(x: 0.2, y: 0.85),

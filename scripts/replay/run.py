@@ -5,11 +5,12 @@ import gzip
 import math
 import pathlib
 import subprocess
-from collections import defaultdict
+from collections import defaultdict, deque
 from PIL import Image, ImageDraw
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--opencv",action="store_true")
+parser.add_argument("--contour",action="store_true")
 parser.add_argument("dataset", type=pathlib.Path, help="Unpacked SmartDoc frames.tar.gz")
 parser.add_argument("--stride", type=int, default=1)
 parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("replay.csv"))
@@ -18,7 +19,7 @@ if args.stride < 1:
     parser.error("stride must be positive")
 root = pathlib.Path(__file__).resolve().parents[2]
 binary = args.out.resolve().parent / "pagefin-detector"
-command = [binary]
+command = [binary] + (["--contour"] if args.contour else [])
 if args.opencv:
     import sys
     command = [sys.executable, root / "scripts/replay/contours.py"]
@@ -33,12 +34,22 @@ def mask(points):
     ImageDraw.Draw(image).polygon([(round(x*768), round(y*432)) for x,y in points], 1)
     return int.from_bytes(image.tobytes(), "big")
 
+def steady(buffer):
+    """Use only previous predictions. Never use ground truth to pick the shutter frame."""
+    if len(buffer) < 4:
+        return False
+    return all(math.hypot((x-u)*384, (y-v)*216) <= 6
+               for previous in list(buffer)[:-1]
+               for (x,y),(u,v) in zip(previous,buffer[-1]))
+
+history = defaultdict(lambda: deque(maxlen=4))
+shutter = {}
 scores = defaultdict(list)
 sequences = defaultdict(list)
 with gzip.open(args.dataset / "metadata.csv.gz", "rt") as f, args.out.open("w") as out, \
      subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
     report = csv.writer(out)
-    report.writerow(["frame", "found", "iou", "max_corner_error_384px"])
+    report.writerow(["frame", "found", "iou", "max_corner_error_384px", "shutter", "corner_pairs"])
     for row in csv.DictReader(f):
         if (int(row["frame_index"]) - 1) % args.stride:
             continue
@@ -61,7 +72,16 @@ with gzip.open(args.dataset / "metadata.csv.gz", "rt") as f, args.out.open("w") 
             a,b = mask(corners),mask(truth)
             iou = (a & b).bit_count() / (a | b).bit_count()
             error = min(max(math.hypot((x-u)*384,(y-v)*216) for (x,y),(u,v) in zip(corners,truth[i:]+truth[:i])) for i in range(4))
-        report.writerow([name,int(found),round(iou,5),error])
+        clip = (row["bg_name"], row["model_name"])
+        trigger = False
+        if found:
+            history[clip].append(corners)
+            if clip not in shutter and steady(history[clip]):
+                shutter[clip] = iou
+                trigger = True
+        else:
+            history[clip].clear()
+        report.writerow([name,int(found),round(iou,7),error,int(trigger),result])
         for group in (row["bg_name"], "all"):
             scores[group].append((found, iou))
         sequences[(row["bg_name"], row["model_name"])].append(iou)
@@ -72,3 +92,6 @@ for group in sorted(scores):
     print(f"{group}: {len(rows)} frames, {sum(ok for ok,_ in rows)} outlines, "
           f"{sum(i >= .9 for _,i in rows)} with overlap >= 90%")
 print(f"{sum(max(v) >= .90 for v in sequences.values())}/{len(sequences)} clips had at least one good frame")
+print(f"First steady capture: {len(shutter)}/{len(sequences)} triggered, "
+      f"{sum(s >= 0.90 for s in shutter.values())} with overlap >= 90%, "
+      f"{sum(s < 0.90 for s in shutter.values())} below threshold")

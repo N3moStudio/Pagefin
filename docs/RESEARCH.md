@@ -1,5 +1,7 @@
 # Scanner benchmarks
 
+[Automated scanner replay and results](../scripts/replay/README.md) covers 24,889 labeled frames and 240 synthetic controls. The app retains Apple’s camera.
+
 The table records capabilities described by the publishers. It is a feature survey, with no hands-on comparison of scan accuracy, paid tiers or subscription prices.
 
 | Product | What matters for Pagefin | Decision |
