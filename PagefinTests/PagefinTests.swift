@@ -318,3 +318,37 @@ extension PagefinTests {
         XCTAssertFalse(shutter.update(outline, at: 12, auto: true))
     }
 }
+
+extension PagefinTests {
+    func testFavoritesMatchCompletePhrasesAndKeepAmbiguousMatches() throws {
+        let tax = ExportFavorite(name: "Taxes", keywords: "tax, income statement", automatic: true)
+        let travel = ExportFavorite(name: "Travel", keywords: "cafe, train", automatic: true)
+        let list = [tax, travel]
+        XCTAssertEqual(ExportFavorite.matching(list, pages: [page("Taxi, training")]), [])
+        XCTAssertEqual(ExportFavorite.matching(list, pages: [page("INCOME\nStatement")]), [tax])
+        XCTAssertEqual(ExportFavorite.matching(list, pages: [page("Café"), page("Tax")]), list)
+        XCTAssertEqual(ExportFavorite.matching(list, pages: [page("income"), page("statement")]), [])
+        let preset = ExportFavorite(name: "Studio", naming: .merchant)
+        let filename = preset.filename(for: Scan(pages: [page("Receipt\nMarina/Studio")]))
+        XCTAssertTrue(filename.contains("Marina"))
+        XCTAssertFalse(filename.contains("/"))
+        XCTAssertEqual(try JSONDecoder().decode(ExportFavorite.self, from: JSONEncoder().encode(preset)), preset)
+    }
+
+    func testFilingRollsBackFailedBatchesAndKeepsExistingFiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = dir.appendingPathComponent("Filed")
+        let file = dir.appendingPathComponent("Invoice.pdf")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data([1]).write(to: file)
+        let saved = try XCTUnwrap(ExportFavorite.copy([file], into: folder).first)
+        try Data([2]).write(to: file)
+        XCTAssertThrowsError(try ExportFavorite.copy([file, dir.appendingPathComponent("Missing")], into: folder))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Invoice.pdf"])
+        let copy = try XCTUnwrap(ExportFavorite.copy([file], into: folder).first)
+        XCTAssertEqual(copy.lastPathComponent, "Invoice 2.pdf")
+        XCTAssertEqual(try Data(contentsOf: saved), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: copy), Data([2]))
+    }
+}

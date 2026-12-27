@@ -39,17 +39,22 @@ struct SettingsView: View {
                         row("viewfinder", "Scanner", value: engine == .apple ? "Apple" : "Pagefin · Experimental")
                     }.accessibilityIdentifier("scannerSettings")
                 }
-                group("Library") {
+                group("Library & filing") {
                     Toggle(isOn: $suggestName) {
                         row("textformat", "Suggest file names", detail: "Use the text on the first page.")
                     }
-                }
-                group("Page review") {
+                    divider
                     Toggle(isOn: $detectGaps) {
                         row(
                             "checklist", "Check pages",
                             detail: "Flag gaps, duplicates and order issues.")
                     }
+                    divider
+                    NavigationLink {
+                        FavoritesView()
+                    } label: {
+                        row("star", "Export favorites", value: "Filing rules")
+                    }.accessibilityIdentifier("favorites")
                 }
                 group("Support & information") {
                     NavigationLink {

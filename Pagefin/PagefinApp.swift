@@ -71,6 +71,7 @@ struct Home: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
     @Environment(\.scenePhase) private var phase
+    private let launcher = ScanLauncher.shared
     @State private var active: Session?
     @State private var query = ""
     @State private var pendingDelete: Scan?
@@ -117,6 +118,21 @@ struct Home: View {
         active = Session(scan: scan, store: library, archive: storage, route: action, tool: tool)
     }
 
+    private func handleLaunch() {
+        guard phase == .active, let request = launcher.pending else { return }
+        launcher.pending = nil
+        guard active == nil, !files, !photos, !website, pendingDelete == nil else {
+            if let active { active.message = "Finish the current document before starting another scan." }
+            return
+        }
+        if request.needsFavorite && !Favorites.shared.items.contains(where: { $0.id == request.favorite }) {
+            library.problem = "Choose a favorite in Settings → Export favorites first."
+            return
+        }
+        begin()
+        active?.selectedFavorite = request.favorite
+    }
+
     private var scanButton: some View {
         HStack {
             Spacer()
@@ -140,6 +156,12 @@ struct Home: View {
                     begin()
                 } label: {
                     Label("New scan", systemImage: "text.viewfinder")
+                }
+                ForEach(Favorites.shared.items) { item in
+                    Button(item.name, systemImage: "star") {
+                        begin()
+                        active?.selectedFavorite = item.id
+                    }
                 }
                 Menu("Import", systemImage: "square.and.arrow.down") { importActions }
             }
@@ -219,7 +241,10 @@ struct Home: View {
                 }
             }
         }
+        .onOpenURL { launcher.open($0) }
+        .onChange(of: launcher.pending, initial: true) { _, _ in handleLaunch() }
         .onChange(of: phase) { _, next in
+            if next == .active { handleLaunch() }
             if next == .background {
                 library.lockAll()
                 pendingDelete = nil

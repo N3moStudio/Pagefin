@@ -4,6 +4,7 @@ struct Ink: Sendable {
     var strokes = [[CGPoint]]()
     var center = CGPoint(x: 0.6, y: 0.78)
     var width: CGFloat = 0.34
+    var stamp: Stamp?
 
     func rect(_ size: CGSize) -> CGRect {
         let w = min(size.width * width, size.height * 2.5)
@@ -14,6 +15,10 @@ struct Ink: Sendable {
     }
 
     func draw(in context: CGContext, rect: CGRect) {
+        if let stamp {
+            stamp.draw(in: context, rect: rect)
+            return
+        }
         context.setLineWidth(rect.width * 0.008)
         context.setStrokeColor(UIColor(red: 0.05, green: 0.12, blue: 0.31, alpha: 1).cgColor)
         context.setLineCap(.round)
@@ -58,6 +63,33 @@ struct SignView: View {
     @State private var image: UIImage?
     @State private var error: String?
     @State private var busy = false
+    @Environment(\.scenePhase) private var phase
+    @State private var stamp = Stamp()
+    @State private var stamping = false
+    @State private var askSave = false
+    @State private var signatureName = ""
+    @State private var saved = [SavedSignature]()
+    @State private var showingSaved = false
+    @State private var reused = false
+    @State private var savedMessage = false
+
+    private func unlock(_ operation: SignatureVault.Operation) {
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                let result = try await SignatureVault.shared.perform(operation)
+                guard phase != .background else { return }
+                if case .unlock = operation {
+                    saved = result
+                    showingSaved = true
+                } else {
+                    savedMessage = true
+                }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
     private func point(_ p: CGPoint, _ size: CGSize) -> CGPoint {
         CGPoint(x: min(1, max(0, p.x / max(1, size.width))), y: min(1, max(0, p.y / max(1, size.height))))
     }
@@ -85,7 +117,7 @@ struct SignView: View {
         NavigationStack {
             VStack(spacing: 18) {
                 if placing, let image {
-                    Text("Drag on the page to place your signature.").font(.subheadline)
+                    Text(stamping ? "Drag to place your stamp." : "Drag to place your signature.").font(.subheadline)
                     Image(uiImage: image).resizable().scaledToFit().overlay {
                         Canvas { context, size in
                             context.withCGContext { ink.draw(in: $0, rect: ink.rect(size)) }
@@ -103,19 +135,20 @@ struct SignView: View {
                         Text("Size")
                         Slider(value: $ink.width, in: 0.10...0.9)
                     }
-                    Button("Edit signature") { placing = false }
+                    Button(stamping ? "Edit stamp" : "Edit signature") {
+                        placing = false
+                        ink.stamp = nil
+                    }
                 } else {
-                    Text("Sign with your finger").font(.title3.bold())
-                    pad
-                    HStack {
-                        Button("Undo", systemImage: "arrow.uturn.backward") { _ = ink.strokes.popLast() }
-                        Spacer()
-                        Button("Clear", role: .destructive) { ink.strokes = [] }
-                    }.disabled(ink.strokes.isEmpty)
-                    Text(
-                        "Your drawing becomes part of page \(session.selected+1). Pagefin doesn’t save a reusable signature or add a digital certificate."
-                    )
-                    .font(.footnote).foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            Picker("Mark", selection: $stamping) {
+                                Text("Signature").tag(false)
+                                Text("Stamp").tag(true)
+                            }.pickerStyle(.segmented)
+                            if stamping { StampEditor(stamp: $stamp) } else { signatureTools }
+                        }.padding(.horizontal, 3)
+                    }.scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
                 if busy { ProgressView() }
@@ -124,17 +157,76 @@ struct SignView: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(placing ? "Apply" : "Place") {
-                            if placing { apply() } else { placing = true }
-                        }.disabled(image == nil || ink.strokes.isEmpty)
+                            if placing {
+                                apply()
+                            } else {
+                                stamp.text = stamp.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                ink.stamp = stamping ? stamp : nil
+                                placing = true
+                            }
+                        }.disabled(
+                            image == nil
+                                || (stamping
+                                    ? stamp.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    : ink.strokes.isEmpty)
+                        )
                     }
                 }
         }.disabled(busy).interactiveDismissDisabled(busy)
+            .sheet(isPresented: $showingSaved, onDismiss: { saved = [] }) {
+                SignaturePicker(items: saved) { record in
+                    ink.strokes = record.strokes
+                    reused = true
+                    error = nil
+                }
+            }
+            .alert("Save signature", isPresented: $askSave) {
+                TextField("Name", text: $signatureName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    let name = String(signatureName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+                    unlock(.save(SavedSignature(name: name, strokes: ink.strokes)))
+                    signatureName = ""
+                }.disabled(signatureName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } message: {
+                Text("Unlock with Face ID or Touch ID each time you reuse this signature.")
+            }
+            .alert("Signature saved", isPresented: $savedMessage) { Button("OK") {} }
+            .privacySensitive()
+            .onChange(of: phase) { _, value in
+                if value == .background {
+                    saved = []
+                    showingSaved = false
+                    if reused {
+                        ink = Ink()
+                        placing = false
+                        reused = false
+                    }
+                }
+            }
             .task {
                 guard let page = session.current else { return }
                 do { image = try await session.processor.preview(page) } catch {
                     self.error = error.localizedDescription
                 }
             }
+    }
+    @ViewBuilder private var signatureTools: some View {
+        Text("Sign with your finger").font(.title3.bold())
+        pad
+        HStack {
+            Button("Undo", systemImage: "arrow.uturn.backward") { _ = ink.strokes.popLast() }
+            Spacer()
+            Button("Clear", role: .destructive) { ink.strokes = [] }
+        }.disabled(ink.strokes.isEmpty)
+        Button("Saved signatures", systemImage: "lock.open") { unlock(.unlock) }
+            .buttonStyle(.glass)
+        Button("Save signature", systemImage: "plus.circle") { askSave = true }
+            .disabled(ink.strokes.isEmpty)
+        Text(
+            "Your mark becomes part of page \(session.selected + 1). Only save a signature if you want to reuse it. Signing adds no digital certificate."
+        )
+        .font(.footnote).foregroundStyle(.secondary)
     }
     private func apply() {
         guard let page = session.current else { return }

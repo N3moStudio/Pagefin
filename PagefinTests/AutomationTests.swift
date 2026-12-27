@@ -1,0 +1,86 @@
+import AppIntents
+import PDFKit
+import XCTest
+
+@testable import Pagefin
+
+#if targetEnvironment(simulator)
+final class AutomationTests: XCTestCase {
+    @MainActor func testFavoriteAndExport() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Favorites(directory: root)
+        let first = ExportFavorite(name: "Business", format: "Word")
+        let chosen = ExportFavorite(name: "Studio", naming: .title)
+        try store.update { catalog in
+            catalog.items = [first, chosen]
+            catalog.widget = chosen.id
+        }
+        XCTAssertEqual(Favorites(directory: root).preferred, chosen)
+        let archive = try XCTUnwrap(Library(folder: root.appendingPathComponent("Library")).archive)
+        let page = try await Processor(archive: archive).fixture(1)
+        let output = try chosen.deliver(Scan(title: "Contract", pages: [page]), archive: archive)
+        let url = try XCTUnwrap(output.files.first)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertEqual(url.lastPathComponent, "Contract.pdf")
+        XCTAssertEqual(PDFDocument(url: url)?.pageCount, 1)
+        try store.update { $0.items.removeLast() }
+        XCTAssertEqual(store.preferred, first)
+    }
+
+    @MainActor func testLaunchers() async throws {
+        let launcher = ScanLauncher.shared
+        defer { launcher.pending = nil }
+        launcher.pending = nil
+        launcher.open(try XCTUnwrap(URL(string: "pagefin://favorite?folder=untrusted")))
+        XCTAssertNil(launcher.pending)
+        launcher.open(try XCTUnwrap(URL(string: "pagefin://favorite")))
+        XCTAssertEqual(launcher.pending?.needsFavorite, true)
+        launcher.open(try XCTUnwrap(URL(string: "pagefin://scan")))
+        XCTAssertEqual(launcher.pending?.needsFavorite, false)
+        launcher.pending = nil
+        _ = try await StartPagefinScan().perform()
+        XCTAssertEqual(launcher.pending?.needsFavorite, false)
+        var action = ScanToFavorite()
+        let id = UUID()
+        action.favorite = FavoriteEntity(id: id, name: "Tax")
+        _ = try await action.perform()
+        XCTAssertEqual(launcher.pending?.favorite, id)
+        XCTAssertEqual(launcher.pending?.needsFavorite, true)
+    }
+
+    @MainActor func testStampAndTemplate() throws {
+        let stamp = Stamp(text: "RECEIVED", shade: .blue, date: true)
+        let ink = Ink(stamp: stamp)
+        let photo = Processor.fixtureImage(1)
+        let rendered = ink.render(on: photo)
+        XCTAssertEqual(photo.size, rendered.size)
+        XCTAssertNotEqual(photo.pngData(), rendered.pngData())
+        let record = SavedSignature(name: "Local", strokes: [[.zero, CGPoint(x: 1, y: 0.4)]])
+        let data = try PropertyListEncoder().encode([record])
+        let loaded = try PropertyListDecoder().decode([SavedSignature].self, from: data)
+        XCTAssertEqual(loaded.first?.strokes, record.strokes)
+        XCTAssertEqual(loaded.first?.id, record.id)
+    }
+
+    @MainActor func testPreservingPageAndGridLayout() throws {
+        let bytes = try WordDocument.make(pages: ["Terms", "Signature"])
+        let pages = try OfficeText.sections(bytes, kind: "docx")
+        XCTAssertEqual(pages, ["Terms", "Signature"])
+        let xml = """
+            <worksheet><sheetData><row><c r="A1"><v>12</v></c><c r="C1"><v>13</v></c></row></sheetData></worksheet>
+            """
+        let book = try WordDocument.package([("xl/worksheets/sheet2.xml", xml), ("xl/worksheets/sheet1.xml", xml)])
+        let sheets = try OfficeText.sections(book, kind: "xlsx")
+        XCTAssertEqual(sheets, ["12\t\t13\t", "12\t\t13\t"])
+        let html = try DocumentConverter.markup(sheets[0] + "\n<img src=x>", kind: "xlsx")
+        XCTAssertTrue(html.contains("<td>12</td><td></td><td>13</td>"))
+        XCTAssertFalse(html.contains("<img"))
+        let file = try DocumentConverter.structured(sheets, kind: "xlsx")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pdf = try XCTUnwrap(PDFDocument(url: file))
+        XCTAssertEqual(pdf.pageCount, 2)
+        XCTAssertTrue(pdf.string?.contains("13") == true)
+    }
+}
+#endif

@@ -105,6 +105,7 @@ struct Editor: View {
         ) { result in
             do { session.importFiles(try result.get()) } catch { session.message = error.localizedDescription }
         }
+        .sheet(item: $session.favoriteShare) { copy in FavoriteActivity(copy: copy).ignoresSafeArea() }
         .sheet(item: $session.panel, onDismiss: { session.pending = nil }) { panel in
             switch panel {
             case .compare: RetakeComparison(session: session)
@@ -155,6 +156,9 @@ struct Editor: View {
                         Text("\(document.pages.count) pages captured")
                     }
                     PageStrip(session: session)
+                    if session.filed != nil || !session.suggestions.isEmpty {
+                        FilingNotice(session: session)
+                    }
                 }
                 if session.transient {
                     Text("This is a temporary copy. Tap Save in Review to keep it in Library.").font(.footnote)
@@ -242,6 +246,9 @@ struct Editor: View {
                 }
             }.font(.subheadline).frame(minHeight: 44)
             PageStrip(session: session)
+            if session.filed != nil || !session.suggestions.isEmpty {
+                FilingNotice(session: session)
+            }
             if let page = session.current, let quality = page.quality, !quality.isEmpty {
                 HStack {
                     Label(quality.map(\.rawValue).joined(separator: " · "), systemImage: "exclamationmark.triangle")
@@ -275,6 +282,13 @@ struct Editor: View {
                     }
                     Button("Save PDF to Files", systemImage: "folder") {
                         quick.start(document, in: session.archive, saveOnly: true)
+                    }
+                    if !Favorites.shared.items.isEmpty {
+                        Menu("Export favorites", systemImage: "star") {
+                            ForEach(Favorites.shared.items) { item in
+                                Button("\(item.name) · \(item.destination)") { session.chooseFavorite(item) }
+                            }
+                        }
                     }
                     Menu("Category", systemImage: "tag") {
                         Button(

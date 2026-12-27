@@ -32,8 +32,14 @@ final class Session: Identifiable {
     var captureStyle: CaptureStyle?
     var initialTool: Tool?
     var transient: Bool
+    var canFileNewBatch: Bool
+    var selectedFavorite: UUID?
+    var suggestions = [ExportFavorite]()
+    var filed: String?
+    var favoriteShare: FavoriteShare?
 
     init(scan: Scan, store: Library, archive: Archive, route: Route, tool: Tool?) {
+        canFileNewBatch = scan.pages.isEmpty && tool == nil
         self.store = store
         self.archive = archive
         self.processor = Processor(archive: archive)
@@ -50,6 +56,8 @@ final class Session: Identifiable {
         var updated = document
         change(&updated)
         updated.draft = true
+        filed = nil
+        suggestions = []
         document = updated
         if !transient {
             do {
@@ -156,6 +164,7 @@ final class Session: Identifiable {
         Task {
             defer { progress = nil }
             do { try await action() } catch {
+                canFileNewBatch = false
                 Trace.log("session.failed", ["code": (error as NSError).code])
                 if !document.pages.isEmpty { review() } else { route = .choose }
                 message = error.localizedDescription
@@ -197,7 +206,7 @@ final class Session: Identifiable {
                 throw error
             }
             await recognizePending()
-            review()
+            await reviewBatch()
         }
     }
 
@@ -206,7 +215,7 @@ final class Session: Identifiable {
         Trace.log("ocr.resume")
         work { [self] in
             await recognizePending()
-            review()
+            await reviewBatch()
         }
     }
 
@@ -238,6 +247,11 @@ final class Session: Identifiable {
                 let source = url
                 defer { if removeAfterReading { try? FileManager.default.removeItem(at: source) } }
                 let url = try await DocumentConverter.convertIfNeeded(source)
+                if url != source, !["txt", "csv", "cvs"].contains(source.pathExtension.lowercased()) {
+                    // Review the rendered pages before any export or filing.
+                    if initialTool == .create { initialTool = nil }
+                    canFileNewBatch = false
+                }
                 defer { if url != source { try? FileManager.default.removeItem(at: url) } }
                 if url.pathExtension.lowercased() == "pdf" {
                     let count = try await processor.pdfCount(url)
@@ -251,7 +265,7 @@ final class Session: Identifiable {
                     accept(try await processor.capture(data, autoCrop: true))
                 }
             }
-            review()
+            await reviewBatch()
         }
     }
 
@@ -263,7 +277,7 @@ final class Session: Identifiable {
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }
                 accept(try await processor.capture(data, autoCrop: true))
             }
-            review()
+            await reviewBatch()
         }
     }
 }

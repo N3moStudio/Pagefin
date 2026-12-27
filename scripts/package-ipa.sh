@@ -45,6 +45,14 @@ with zipfile.ZipFile(source) as z:
             sys.exit(f"Unexpected {key} in device build: {info.get(key)}")
     if base + "embedded.mobileprovision" in z.namelist() or base + "_CodeSignature/CodeResources" in z.namelist():
         sys.exit("Expected an unsigned device build")
+    extension = base + "PlugIns/PagefinWidgets.appex/"
+    widget = plistlib.loads(z.read(extension + "Info.plist"))
+    assert widget["CFBundleIdentifier"] == info["CFBundleIdentifier"] + ".widgets"
+    assert widget["CFBundleVersion"] == info["CFBundleVersion"]
+    assert widget["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
+    assert z.getinfo(extension + "PagefinWidgets").file_size > 0
+    assert ["pagefin"] in [e["CFBundleURLSchemes"] for e in info["CFBundleURLTypes"]]
+    assert info["NSFaceIDUsageDescription"]
     binary = z.getinfo(base + "Pagefin")
     if not (binary.external_attr >> 16) & stat.S_IXUSR or binary.file_size == 0:
         sys.exit("Missing executable or lost execute permission")

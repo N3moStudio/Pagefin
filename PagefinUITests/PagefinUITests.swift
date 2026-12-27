@@ -27,6 +27,48 @@ final class PagefinUITests: XCTestCase {
         app.buttons["Sign page"].tap()
         XCTAssertTrue(app.buttons["Place"].waitForExistence(timeout: 10))
         attach("Sign page")
+        app.segmentedControls.buttons["Stamp"].tap()
+        app.buttons["Received"].tap()
+        attach("Received stamp")
+        let place = app.buttons["Place"]
+        XCTAssertTrue(place.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        place.tap()
+        let apply = app.buttons["Apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 8))
+        apply.tap()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].exists)
+    }
+
+    @MainActor func testFilingSuggestionAfterOCR() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["favorites"].tap()
+        app.buttons["addFavorite"].tap()
+        let name = app.textFields["favoriteName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        name.tap()
+        name.typeText("Contracts")
+        let keywords = app.textFields["favoriteKeywords"]
+        if !keywords.isHittable { app.swipeUp() }
+        keywords.tap()
+        keywords.typeText("Marina")
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["addFavorite"].wait(for: \.isHittable, toEqual: true, timeout: 8))
+        attach("Export favorites")
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["quickScan"].tap()
+        let finish = app.buttons["Return two pages"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["fileSuggestion"].exists)
+        finish.tap()
+        XCTAssertTrue(app.buttons["fileSuggestion"].waitForExistence(timeout: 60))
+        attach("Filing suggestion")
+        app.buttons["Dismiss filing notice"].tap()
+        XCTAssertTrue(app.buttons["fileSuggestion"].waitForNonExistence(timeout: 8))
     }
 
     @MainActor

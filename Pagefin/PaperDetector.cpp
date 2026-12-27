@@ -54,7 +54,7 @@ struct Image {
             }
         }
     }
-    void prepare() {
+    void prepare(int polarity) {
         for (auto &e : edges)
             e.clear();
         for (int i = 0; i < W * H; i++) {
@@ -77,6 +77,16 @@ struct Image {
             for (int &luma : gray)
                 luma = max(80, luma);
 #endif
+        // On pale desks and reflective cards, blue minus red can hide
+        // a real edge. Re-run the same geometry search on luminance, using
+        // opposite polarities for light sheets and dark cards.
+        if (polarity != 0) {
+            for (int i = 0; i < W * H; ++i) {
+                int y = (rgb[3 * i] + rgb[3 * i + 1] * 2 + rgb[3 * i + 2]) / 4;
+                tone[i] = polarity * y;
+                gray[i] = 100 + (polarity > 0 ? y : 255 - y) / 2;
+            }
+        }
         scan(0);
         scan(1);
     }
@@ -191,8 +201,8 @@ double corner(const Image &im, Point p, Point a, Point b) {
         }
     return best;
 }
-Fit detect(Image &im) {
-    im.prepare();
+Fit detect(Image &im, int polarity = 0) {
+    im.prepare(polarity);
     vector<Line> L[4];
     for (int i = 0; i < 4; ++i)
         L[i] = peaks(im.edges[i], i);
@@ -533,6 +543,31 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
     auto image = std::make_unique<Image>();
     camera.downsample(*image);
     auto coarse = detect(*image);
+#ifndef PF_LANDSCAPE_REPLAY
+    if (coarse.score < 6.4) {
+        for (int polarity : {1, -1}) {
+            Fit other = detect(*image, polarity);
+            if (other.score < 6.4 || !valid(other.p))
+                continue;
+            auto shape = geometry(other.p);
+            double aspect = min(shape.ratio, 1 / shape.ratio);
+            if (abs(shape.skew) > .065 || aspect < .54 || aspect > .84)
+                continue;
+            // Internal boxes and partial documents often touch the viewfinder
+            // or sit entirely to one side. Require a centered, fully visible
+            // target before accepting a luminance-only proposal.
+            bool centered = true;
+            for (int i = 0; i < 4; ++i) {
+                Point a = other.p[i], b = other.p[(i + 1) % 4];
+                if (a.x < W * .025 || a.x > W * .975 || a.y < H * .025 || a.y > H * .975 ||
+                    (b.x - a.x) * (H * .5 - a.y) - (b.y - a.y) * (W * .5 - a.x) < .012 * W * H)
+                    centered = false;
+            }
+            if (centered && other.score > coarse.score)
+                coarse = other;
+        }
+    }
+#endif
     score = int(clamp(coarse.score * 10., 0., 100.));
     if (coarse.score < 3.4 || !valid(coarse.p))
         return 0;
@@ -654,6 +689,7 @@ int pf_track(PFTracker *state, int mode, double corners[8]) {
 static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
     constexpr int N = 12;
     int tiles[N][N] = {}, clips[N][N] = {};
+    int histogram[256] = {};
     int samples = 0, sum = 0, saturated = 0, detail = 0, sharpness = 0;
     const auto gray = [&](int x, int y) {
         const auto p = rgb + 3 * (y * PF_WIDTH + x);
@@ -669,6 +705,7 @@ static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
             int x = pos(q[0].x, q[1].x, q[2].x, q[3].x, PF_WIDTH);
             int y = pos(q[0].y, q[1].y, q[2].y, q[3].y, PF_HEIGHT);
             int l = gray(x, y);
+            ++histogram[l];
             tiles[j/8][i/8] += l;
             clips[j/8][i/8] += l >= 251;
             saturated += l >= 251;
@@ -680,6 +717,12 @@ static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
         }
     }
     out.light = sum / samples;
+    // Sensor noise looks sharp in a flat patch. Require some pixels
+    // substantially darker than the page mean before auto capture.
+    int ink = 0;
+    for (int i = 0; i < out.light - 40; ++i)
+        ink += histogram[i];
+    out.ink = ink * 1000 / samples;
     out.highlights = 1000 * saturated / samples;
     out.sharpness = 100 * sharpness / samples;
     out.detail = 1000 * detail / samples;

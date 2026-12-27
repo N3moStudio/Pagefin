@@ -10,6 +10,7 @@ struct LiveFrame: Sendable {
     var glare = false
     var detail = 0
     var skew = 0
+    var ink = 10
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -49,14 +50,14 @@ struct LiveFrame: Sendable {
         if coverage < 70 { return .closer }
         if glare { return .reflection }
         if skew > 75 { return .angle }
-        if sharpness < 95 || detail < 4 { return .focus }
+        if sharpness < 95 || detail < 4 || ink < 3 { return .focus }
         if !trusted { return .contrast }
         return nil
     }
     var metrics: [String: Int] {
         [
             "fit": mode, "edgeScore": edgeScore, "luma": light, "sharpness": sharpness,
-            "clipped": highlights, "glare": glare ? 1 : 0, "detail": detail, "skew": skew,
+            "clipped": highlights, "glare": glare ? 1 : 0, "ink": ink, "detail": detail, "skew": skew,
             "area": coverage, "margin": margin,
         ]
     }

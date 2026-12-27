@@ -13,12 +13,16 @@ on:
     branches: [main]
     paths:
       - 'Pagefin*/**'
+      - 'PagefinLinks.plist'
+      - 'WidgetInfo.plist'
       - 'scripts/test-ios.sh'
       - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
   pull_request:
     paths:
       - 'Pagefin*/**'
+      - 'PagefinLinks.plist'
+      - 'WidgetInfo.plist'
       - 'scripts/test-ios.sh'
       - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
@@ -32,7 +36,7 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: ${{ inputs.host || 'macos-15' }}
+    runs-on: ${{ inputs.host || 'macos-26' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

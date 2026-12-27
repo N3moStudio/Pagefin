@@ -23,13 +23,43 @@ enum DocumentConverter {
             else { throw ScannerError.unreadable }
             return try printText(text)
         case "docx", "xlsx", "xlsm", "pptx", "pptm":
-            let text = try await Task.detached { try OfficeText.read(data, kind: kind) }.value
-            return try printText(text)
+            let sections = try await Task.detached { try OfficeText.sections(data, kind: kind) }.value
+            if ["docx", "xlsx", "pptx"].contains(kind) {
+                let preview = OfficePreview()
+                if let url = try? await preview.convert(data, kind: kind),
+                    hasExpectedContent(url, sections: sections)
+                {
+                    Trace.log("office.layout.preview")
+                    return url
+                }
+                try Task.checkCancellation()
+            }
+            Trace.log("office.layout.structured", ["sections": sections.count])
+            return try structured(sections, kind: kind)
         default:
             let preview = OfficePreview()
             defer { withExtendedLifetime(preview) {} }
             return try await preview.convert(data, kind: kind)
         }
+    }
+    // Some iOS previews can finish with a blank page or only the first sheet.
+    private static func hasExpectedContent(_ url: URL, sections: [String]) -> Bool {
+        func tokens(_ text: String) -> [String] {
+            text.lowercased().split(whereSeparator: { !$0.isNumber && !$0.isLetter }).map(String.init)
+        }
+        if let pdf = PDFDocument(url: url), pdf.pageCount >= sections.count, let output = pdf.string {
+            let found = Set(tokens(output))
+            if !found.isEmpty,
+                sections.allSatisfy({ section in
+                    let wanted = Set(tokens(section))
+                    return !wanted.isEmpty && wanted.intersection(found).count * 10 >= wanted.count * 9
+                })
+            {
+                return true
+            }
+        }
+        try? FileManager.default.removeItem(at: url)
+        return false
     }
     static func printText(_ text: String) throws -> URL {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ScannerError.noText }
@@ -66,15 +96,20 @@ enum DocumentConverter {
     }
 }
 
-// Older binary Office files depend on iOS preview support. Deny remote
+// Use iOS preview for layout when available. Deny remote
 // subresources and scripts. Each preview has an ephemeral, isolated store.
 @MainActor private final class OfficePreview: NSObject, WKNavigationDelegate {
     private var state: Bool?
     func convert(_ data: Data, kind: String) async throws -> URL {
         let types = [
+            "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "doc": "application/msword", "xls": "application/vnd.ms-excel", "ppt": "application/vnd.ms-powerpoint",
         ]
-        guard let mime = types[kind], data.starts(with: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) else {
+        let magic: [UInt8] =
+            kind.hasSuffix("x") ? [0x50, 0x4b, 0x03, 0x04] : [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
+        guard let mime = types[kind], data.starts(with: magic) else {
             throw ScannerError.unreadable
         }
         let config = WKWebViewConfiguration()

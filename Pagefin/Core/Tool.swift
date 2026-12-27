@@ -27,7 +27,7 @@ enum Tool: String, Identifiable, CaseIterable {
     var detail: String {
         switch self {
         case .create: "Turn a file or web page into a PDF."
-        case .sign: "Draw and place a signature."
+        case .sign: "Add a signature or stamp."
         case .compress: "Shrink a PDF for email or upload."
         case .word: "Make scanned text editable in Word."
         case .text: "Copy printed text from a page."
@@ -53,9 +53,9 @@ enum Tool: String, Identifiable, CaseIterable {
     var purpose: String {
         switch self {
         case .create:
-            "Combine images, convert text or Office files, or save a web page. Modern Office files convert as text, without graphics or original formatting. Older files depend on iOS preview support."
+            "Combine images, convert text or Office files, or save a web page. Office layouts depend on iOS preview support. Check for changed formatting or missing graphics before sharing."
         case .sign:
-            "Draw with your finger, then drag your signature into place. You can also sign another page from Edit."
+            "Draw once, reuse a protected signature or add a custom stamp. Drag the mark into place on the page."
         case .compress:
             "Set a size limit for an attachment, then check the finished PDF before sharing. Your original stays unchanged."
         case .word: "Turn the words on a page into paragraphs you can edit in Word. The layout may change."
