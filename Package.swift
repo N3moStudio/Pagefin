@@ -14,5 +14,5 @@ let package = Package(
                 "AutomationTests.swift", "BuildNineTests.swift", "CameraTests.swift", "FeatureTests.swift",
                 "PaletteTests.swift", "ProcessingTests.swift", "Replay",
             ],
-            sources: ["PagefinTests.swift", "TextRecoveryTests.swift"])
+            sources: ["PagefinTests.swift", "TextRecoveryTests.swift", "RedactionTests.swift"]),
     ])

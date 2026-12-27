@@ -78,7 +78,7 @@ final class BuildNineTests: XCTestCase {
         page.comments = [PageNote(author: "Private", body: "Hidden note")]
         page.correction = "123-SECRET"
         let scan = Scan(title: "Secret name", pages: [page])
-        var plan = MarkupPlan()
+        var plan = MarkupPlan(for: scan)
         plan.watermark = "SAMPLE"
         plan.numbers = true
         plan.marks[0] = [PageMark(kind: .redact, points: [.zero, CGPoint(x: 1, y: 1)])]
@@ -95,6 +95,47 @@ final class BuildNineTests: XCTestCase {
         XCTAssertLessThan(pixels[(h / 2) * w + w / 2], 10)
         XCTAssertEqual(page.text, "123-SECRET")
     }
+    @MainActor func testPartialRedactionsStayOnTheirOwnPagesAndRejectStaleExport() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try Archive(folder: root)
+        let size = CGSize(width: 400, height: 400)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let white = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            UIColor.white.setFill()
+            renderer.fill(CGRect(origin: .zero, size: size))
+        }
+        let source = try XCTUnwrap(white.jpegData(compressionQuality: 1))
+        let scan = Scan(pages: [Sheet(lines: []), Sheet(lines: [])])
+        for page in scan.pages { try source.write(to: archive.image(page.image)) }
+        var plan = MarkupPlan(for: scan)
+        for i in 0..<2 {
+            let x = CGFloat(100 + 200 * i)
+            let mark = try XCTUnwrap(
+                PageMark.redactionDrag(
+                    from: CGPoint(x: x + 60, y: 250), to: CGPoint(x: x - 60, y: 150), in: size))
+            plan.marks[i] = [mark]
+        }
+        var reordered = scan
+        reordered.pages.reverse()
+        XCTAssertThrowsError(try plan.export(reordered, archive: archive))
+        let url = try plan.export(scan, archive: archive)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let pdf = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(pdf.pageCount, 2)
+        for i in 0..<2 {
+            let page = try XCTUnwrap(pdf.page(at: i))
+            let image = try XCTUnwrap(page.thumbnail(of: size, for: .mediaBox).cgImage)
+            let (pixels, width, height) = Processor.grayscale(image)
+            let center = (height / 2) * width
+            XCTAssertLessThan(pixels[center + (i == 0 ? width / 4 : 3 * width / 4)], 10)
+            XCTAssertGreaterThan(pixels[center + (i == 0 ? 3 * width / 4 : width / 4)], 240)
+            XCTAssertEqual(try Data(contentsOf: archive.image(scan.pages[i].image)), source)
+        }
+    }
+
     @MainActor func testBackupRestoreAndConflictPreserveLocalEdits() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
