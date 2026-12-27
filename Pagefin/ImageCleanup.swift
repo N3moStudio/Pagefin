@@ -15,6 +15,8 @@ struct PageEdits: Equatable, Sendable {
     }
     var filter = Filter.original
     var denoise = false
+    var liftShadows = false
+    var removeFingers = false
     var contrast = false
     var valid: Bool {
         guard corners.count == 4 else { return false }
@@ -112,6 +114,7 @@ struct PageEdits: Equatable, Sendable {
                     "inputBottomRight": points[2], "inputBottomLeft": points[3],
                 ])
         }
+        if liftShadows { ci = EdgeCleanup.liftShadows(ci) }
         if denoise {
             let extent = ci.extent
             ci = ci.clampedToExtent().applyingFilter(
@@ -138,8 +141,9 @@ struct PageEdits: Equatable, Sendable {
         }
         let bounds = ci.extent
         guard bounds.width >= 10, bounds.height >= 10, max(bounds.width, bounds.height) <= 4800,
-            let corrected = CIContext().createCGImage(ci, from: bounds)
+            let transformed = CIContext().createCGImage(ci, from: bounds)
         else { throw ScannerError.unreadable }
+        let corrected = removeFingers ? try EdgeCleanup.clearFingers(transformed) : transformed
         guard abs(bow) > 0.001 else { return UIImage(cgImage: corrected) }
         // Displace the central band along a parabola, tapering to zero at top and bottom.
         // All four edges stay fixed so no source rows or margin notes disappear.

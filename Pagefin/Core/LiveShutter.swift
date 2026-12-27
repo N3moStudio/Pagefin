@@ -154,3 +154,55 @@ struct LiveShutter {
         return auto && guide == .ready
     }
 }
+
+// Compare two eligible frames from the same steady window. The image and
+// corners always travel together, including in the replay executable.
+struct FrameChoice {
+    static func preferPrior(_ prior: LiveFrame, over current: LiveFrame) -> Bool {
+        guard prior.problem == nil, current.problem == nil, prior.sharpness * 10 > current.sharpness * 11,
+            prior.edgeScore + 2 >= current.edgeScore, prior.highlights <= current.highlights + 5,
+            abs(prior.light - current.light) < 12
+        else { return false }
+        return zip(prior.corners, current.corners).allSatisfy { a, b in
+            hypot((a.x - b.x) * 432, (a.y - b.y) * 768) < 6
+        }
+    }
+}
+
+// Book mode requires a visible interruption and sustained new print. Never
+// re-arm on an exposure change or an isolated missing outline.
+struct PageTurn {
+    var reference = [Int]()
+    var settling = [Int]()
+    var interrupted = 0
+    var stable = 0
+    mutating func update(_ pattern: [Int]?, disrupted: Bool) -> Bool {
+        guard !reference.isEmpty else { return false }
+        if disrupted {
+            interrupted += 1
+            stable = 0
+            settling = []
+            return false
+        }
+        guard interrupted >= 2, let pattern, pattern.count == reference.count else { return false }
+        let different = zip(reference, pattern).filter { abs($0 - $1) > 16 }.count
+        if different * 100 < reference.count * 13 {
+            stable = 0
+            settling = []
+            return false
+        }
+        if settling.count == pattern.count
+            && zip(settling, pattern).filter({ abs($0 - $1) > 12 }).count * 16 < pattern.count
+        {
+            stable += 1
+        } else {
+            stable = 1
+            settling = pattern
+        }
+        if stable >= 4 {
+            self = PageTurn()
+            return true
+        }
+        return false
+    }
+}

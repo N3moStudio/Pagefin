@@ -44,6 +44,7 @@ struct ExperimentalCamera: View {
     @State private var hasTorch = false
     @State private var torch = false
     @State private var auto = true
+    @State private var book = false
     @State private var guide = LiveShutter.Guide.searching
     @State private var corners = [CGPoint]()
     @State private var pages = [PendingCapture]()
@@ -60,6 +61,10 @@ struct ExperimentalCamera: View {
         if !auto && (guide == .ready || guide == .steady || guide == .turn) { return "Tap the shutter to capture" }
         if guide == .turn && session.captureStyle == .idCard && !pages.count.isMultiple(of: 2) {
             return "Flip the card and capture the back"
+        }
+        if guide == .turn && book { return "Turn the page, then hold still" }
+        if guide == .back, let i = corners.firstIndex(where: { min($0.x, $0.y, 1 - $0.x, 1 - $0.y) < 0.025 }), i < 4 {
+            return "Include the " + ["top left", "top right", "bottom right", "bottom left"][i] + " corner"
         }
         return guide.text
     }
@@ -150,6 +155,15 @@ struct ExperimentalCamera: View {
                         .font(.subheadline.bold()).frame(minHeight: 28)
                 }.accessibilityIdentifier("liveMode").accessibilityHint("Switch automatic capture on or off")
                 Spacer()
+                if session.captureStyle == nil && !session.retaking {
+                    Button {
+                        book.toggle()
+                        feed.setBook(book)
+                    } label: {
+                        Image(systemName: book ? "book.fill" : "book").foregroundStyle(book ? Color.mint : Color.white)
+                            .frame(width: 26, height: 28)
+                    }.accessibilityLabel("Detect book page turns").accessibilityValue(book ? "On" : "Off")
+                }
                 Button {
                     feed.torch(!torch)
                 } label: {
@@ -173,6 +187,14 @@ struct ExperimentalCamera: View {
                     let outline = PageOutline(points: corners)
                     let color: Color = guide == .ready || guide == .steady ? .mint : .yellow
                     outline.fill(color.opacity(0.10))
+                    GeometryReader { proxy in
+                        ForEach(corners.indices, id: \.self) { i in
+                            let p = corners[i]
+                            Circle().fill(min(p.x, p.y, 1 - p.x, 1 - p.y) < 0.025 ? Color.red : color)
+                                .frame(width: 9, height: 9).position(
+                                    x: p.x * proxy.size.width, y: p.y * proxy.size.height)
+                        }
+                    }
                     outline.stroke(.black.opacity(0.65), lineWidth: 4)
                     outline.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                 } else {
@@ -253,7 +275,7 @@ struct ExperimentalCamera: View {
         // Drain any in-flight write before snapshotting the ordered batch.
         feed.stop {
             let batch = pages
-            session.receiveScan(count: batch.count) { try batch[$0].load() }
+            session.receiveScan(count: batch.count, originals: batch.map(\.original)) { try batch[$0].load() }
         }
     }
 }

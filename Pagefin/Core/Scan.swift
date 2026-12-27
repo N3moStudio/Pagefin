@@ -49,6 +49,8 @@ struct Scan: Codable, Identifiable, Equatable, Sendable {
     var pages: [Sheet] = []
     var ignoredGaps: Set<String> = []
 
+    var tags: [String]?
+    var deletedAt: Date?
     var awaitingTitle: Bool?
     var hasUnprocessedPages: Bool { pages.contains { $0.awaitingOCR == true } }
 

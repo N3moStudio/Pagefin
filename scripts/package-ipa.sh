@@ -52,7 +52,14 @@ with zipfile.ZipFile(source) as z:
     assert widget["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
     assert z.getinfo(extension + "PagefinWidgets").file_size > 0
     assert ["pagefin"] in [e["CFBundleURLSchemes"] for e in info["CFBundleURLTypes"]]
-    assert info["NSFaceIDUsageDescription"]
+    assert info["NSFaceIDUsageDescription"] and info["NSSupportsLiveActivities"]
+    assert len(info["UIApplicationShortcutItems"]) == 2
+    share = base + "PlugIns/PagefinShare.appex/"
+    ext = plistlib.loads(z.read(share + "Info.plist"))
+    assert ext["CFBundleIdentifier"] == info["CFBundleIdentifier"] + ".share"
+    assert ext["CFBundleVersion"] == info["CFBundleVersion"]
+    assert ext["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.share-services"
+    assert z.getinfo(share+"PagefinShare").file_size>0
     binary = z.getinfo(base + "Pagefin")
     if not (binary.external_attr >> 16) & stat.S_IXUSR or binary.file_size == 0:
         sys.exit("Missing executable or lost execute permission")

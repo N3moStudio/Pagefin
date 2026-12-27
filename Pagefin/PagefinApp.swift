@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 @main
 struct PagefinApp: App {
+    @UIApplicationDelegateAdaptor(PagefinDelegate.self) private var appDelegate
     @State private var library = Library()
     @AppStorage("mode") private var mode = 0
 
@@ -73,10 +74,12 @@ struct Home: View {
     @Environment(\.scenePhase) private var phase
     private let launcher = ScanLauncher.shared
     @State private var active: Session?
+    @State private var batch: SharedBatch?
     @State private var query = ""
     @State private var pendingDelete: Scan?
 
     @State private var importTool: Tool?
+    @State private var forms = false
     @State private var website = false
     @State private var files = false
     @State private var photos = false
@@ -174,7 +177,18 @@ struct Home: View {
             Tab("Library", systemImage: "tray.full") {
                 NavigationStack {
                     DocumentList(
-                        query: $query, open: { begin($0, .review) }, append: { begin($0) },
+                        query: $query,
+                        open: { scan in
+                            begin(scan, .review)
+                            if !query.isEmpty {
+                                active?.findText = query
+                                if let match = scan.pages.firstIndex(where: {
+                                    $0.text.localizedCaseInsensitiveContains(query)
+                                }) {
+                                    active?.selected = match
+                                }
+                            }
+                        }, append: { begin($0) },
                         delete: { pendingDelete = $0 }
                     )
                     .navigationTitle("Library").onAppear { Trace.log("tab.library") }
@@ -185,6 +199,14 @@ struct Home: View {
                             } label: {
                                 Label("Folders", systemImage: "folder")
                             }.accessibilityIdentifier("folders")
+                        }
+                        ToolbarItem(placement: .topBarLeading) {
+                            NavigationLink {
+                                Organizer()
+                            } label: {
+                                Label("Manage scans", systemImage: "checklist")
+                            }
+                            .accessibilityIdentifier("manageScans")
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu {
@@ -229,6 +251,10 @@ struct Home: View {
                                 }.accessibilityIdentifier("tool-" + tool.id)
                             }
                         }.padding()
+                        Button("Fill interactive PDF form", systemImage: "rectangle.and.pencil.and.ellipsis") {
+                            forms = true
+                        }
+                        .buttonStyle(.glass).padding(.bottom, 12)
                     }.background(look.background).navigationTitle("Tools").onAppear { Trace.log("tab.tools") }
                         .safeAreaInset(edge: .bottom, spacing: 0) { scanButton }
                 }
@@ -241,7 +267,41 @@ struct Home: View {
                 }
             }
         }
-        .onOpenURL { launcher.open($0) }
+        .onOpenURL { url in
+            if url.isFileURL {
+                guard active == nil else {
+                    active?.message = "Finish this scan before opening another file."
+                    return
+                }
+                begin(Scan(), .processing)
+                active?.canFileNewBatch = false
+                active?.importFiles([url])
+            } else {
+                launcher.open(url)
+            }
+        }
+        .alert(
+            "Import shared pages?", isPresented: Binding(get: { batch != nil }, set: { if !$0 { batch = nil } }),
+            presenting: batch
+        ) { item in
+            Button("Import") {
+                begin(Scan(), .processing)
+                active?.importFiles(item.urls, inbox: item.folder)
+            }
+            Button("Later", role: .cancel) {}
+            Button("Discard shared copy", role: .destructive) { try? FileManager.default.removeItem(at: item.folder) }
+        } message: { item in
+            Text("Pagefin received \(item.urls.count) files. Review them before saving.")
+        }
+        .task(id: phase) {
+            guard phase == .active, active == nil else { return }
+            if ProcessInfo.processInfo.arguments.contains("-UITesting") { return }
+            if let item = SharedBatch.first(), launcher.pending == nil {
+                batch = item
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "cloudAutomatic") { await CloudSync.shared.sync(library) }
+        }
         .onChange(of: launcher.pending, initial: true) { _, _ in handleLaunch() }
         .onChange(of: phase) { _, next in
             if next == .active { handleLaunch() }
@@ -251,6 +311,7 @@ struct Home: View {
                 if let active, library.isLocked(active.document.id) { self.active = nil }
             }
         }
+        .sheet(isPresented: $forms) { FormFiller() }
         .sheet(isPresented: $website) {
             WebPDF { location in
                 website = false
@@ -296,14 +357,14 @@ struct Home: View {
             Text(library.problem ?? "")
         }
         .confirmationDialog(
-            "Permanently delete this scan?",
+            "Move this scan to Recently Deleted?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible, presenting: pendingDelete
         ) { scan in
             Button("Delete scan", role: .destructive) { library.delete(scan) }
             Button("Cancel", role: .cancel) {}
         } message: { scan in
-            Text("“\(scan.title)” and its pages will be removed from Pagefin. This can’t be undone.")
+            Text("“\(scan.title)” can be restored in Manage scans → Recently Deleted.")
         }
     }
 }
@@ -330,11 +391,7 @@ struct DocumentList: View {
     var source: ToolInput?
 
     private var matches: [Scan] {
-        library.scans.filter { scan in
-            query.isEmpty || scan.category.rawValue.localizedCaseInsensitiveContains(query)
-                || scan.title.localizedCaseInsensitiveContains(query)
-                || scan.pages.contains { $0.text.localizedCaseInsensitiveContains(query) }
-        }
+        library.scans.filter { $0.matches(query) }
     }
 
     var body: some View {
@@ -441,10 +498,18 @@ struct DocumentList: View {
 
 struct PageImage: View {
     let url: URL
+    var matchPage: Sheet? = nil
+    var term = ""
     @State private var image: UIImage?
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() }
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit().overlay {
+                    if let matchPage { MatchOverlay(page: matchPage, term: term) }
+                }
+            } else {
+                ProgressView()
+            }
         }.task(id: url) {
             image = nil
             let bytes = await Task.detached(priority: .userInitiated) { [url] in try? Data(contentsOf: url) }.value

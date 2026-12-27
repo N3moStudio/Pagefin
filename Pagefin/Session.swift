@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class Session: Identifiable {
     enum Route { case camera, choose, processing, review }
     enum Panel: String, Identifiable, CaseIterable {
-        case text, export, compare, tables, handwriting, cleanup, sign, comments
+        case text, export, compare, tables, handwriting, cleanup, sign, comments, markup, split
         var id: String { rawValue }
     }
     let id = UUID()
@@ -20,6 +20,7 @@ final class Session: Identifiable {
     var panel: Panel? {
         didSet { Trace.log("session.panel", ["index": panel.flatMap { Panel.allCases.firstIndex(of: $0) } ?? -1]) }
     }
+    var findText = ""
     var selected = 0
     var message: String?
     var progress: String?
@@ -173,7 +174,7 @@ final class Session: Identifiable {
         }
     }
 
-    func receiveScan(count: Int, page: @escaping @MainActor (Int) throws -> UIImage) {
+    func receiveScan(count: Int, originals: [URL?] = [], page: @escaping @MainActor (Int) throws -> UIImage) {
         guard route == .camera, progress == nil else { return }
         let layout = captureStyle
         captureStyle = nil
@@ -194,7 +195,8 @@ final class Session: Identifiable {
                     } else {
                         image = try page(index)
                     }
-                    let staged = try await processor.stage(image)
+                    let original = layout == nil && originals.indices.contains(index) ? originals[index] : nil
+                    let staged = try await processor.stage(image, original: original)
                     if retaking {
                         progress = "Reading replacement page…"
                         accept(try await processor.read(staged))
@@ -223,6 +225,8 @@ final class Session: Identifiable {
     private func recognizePending() async {
         let indices = document.pages.indices.filter { document.pages[$0].awaitingOCR == true }
         let started = Trace.now
+        let activity = ReadingActivity()
+        activity.begin(indices.count)
         Trace.log("ocr.batch.start", ["pages": indices.count])
         for (offset, index) in indices.enumerated() {
             progress = "Reading text · Page \(offset + 1) of \(indices.count)"
@@ -235,12 +239,15 @@ final class Session: Identifiable {
                 result.awaitingOCR = nil
             }
             commit { $0.finishReading(result, at: index) }
+            await activity.update(offset + 1)
         }
+        await activity.end()
         Trace.log("ocr.batch.end", ["ms": Trace.ms(started), "pages": indices.count])
     }
 
-    func importFiles(_ urls: [URL], removeAfterReading: Bool = false) {
+    func importFiles(_ urls: [URL], removeAfterReading: Bool = false, inbox: URL? = nil) {
         work { [self] in
+            if inbox != nil { canFileNewBatch = false }
             Trace.log("import.files", ["count": urls.count])
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
@@ -267,6 +274,7 @@ final class Session: Identifiable {
                     accept(try await processor.capture(data, autoCrop: true))
                 }
             }
+            if let inbox, !unsaved { try? FileManager.default.removeItem(at: inbox) }
             await reviewBatch()
         }
     }

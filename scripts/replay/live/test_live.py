@@ -47,7 +47,7 @@ class LiveTests(unittest.TestCase):
                 values = proc.stdout.readline().decode().split()
                 self.assertIn(len(values), (8, 16))
                 outcomes.append(
-                    (int(values[0]), int(values[1]), list(map(float, values[8:])))
+                    (int(values[0]) > 0, int(values[1]), list(map(float, values[8:])))
                 )
             proc.stdin.close()
             self.assertEqual(proc.wait(), 0)

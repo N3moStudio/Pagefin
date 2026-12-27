@@ -1,6 +1,35 @@
 import XCTest
 
 final class PagefinUITests: XCTestCase {
+    @MainActor func testManageAndMarkup() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["quickScan"].tap()
+        let scan = app.buttons["Return one page"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        scan.tap()
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        app.buttons["Edit"].tap()
+        app.buttons["Markup & redact"].tap()
+        let close = app.navigationBars.buttons["Close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        attach("Markup")
+        close.tap()
+        app.navigationBars.buttons["Save"].tap()
+        let manage = app.buttons["manageScans"]
+        XCTAssertTrue(manage.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        manage.tap()
+        let row = app.buttons["selectScan"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        attach("Manage scans")
+        app.buttons["Export"].tap()
+        XCTAssertTrue(app.navigationBars["Batch export"].waitForExistence(timeout: 10))
+        attach("Batch export")
+    }
+
     @MainActor func testCardAndSignature() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -382,3 +382,65 @@ extension PagefinTests {
         XCTAssertEqual(try Data(contentsOf: copy), Data([2]))
     }
 }
+
+extension PagefinTests {
+    func testSplitKeepsSelectionOrderAndRejectsMistakes() throws {
+        let doc = Scan(title: "Mixed", pages: [page("one"), page("two"), page("three"), page("four")])
+        let selection = try XCTUnwrap(doc.extracted("4, 1–2", separate: false).first)
+        XCTAssertEqual(selection.pages.map(\.text), ["four", "one", "two"])
+        XCTAssertNotEqual(selection.pages[0].id, doc.pages[3].id)
+        XCTAssertEqual(try doc.extracted("", separate: true).count, 4)
+        for invalid in ["0", "1-9", "1,1", "2,,3", "-1", "1-2,2", "3-1", "1-2-3"] {
+            XCTAssertThrowsError(try doc.extracted(invalid, separate: true))
+        }
+    }
+    func testSmartFoldersAndTags() {
+        var a = page("Union Station")
+        a.signature = "image1"
+        var b = page("Invoice")
+        b.signature = "image2"
+        var first = Scan(pages: [a, b])
+        first.tags = Scan.tags(from: " Auto ,auto, 2026, ")
+        let second = Scan(pages: [a, b])
+        let third = Scan(pages: [b, a])
+        XCTAssertEqual(first.tags, ["Auto", "2026"])
+        XCTAssertTrue(first.matches("AUTO"))
+        XCTAssertTrue(first.matches("station"))
+        XCTAssertEqual(SmartGroup.duplicateIDs([first, second, third]), [first.id, second.id])
+    }
+    func testReceiptPreservesPrintedAmounts() {
+        let details = ReceiptDetails(
+            "Marina Cafe\nReceipt\n2026-09-11\nSubtotal  $12.00\nSales Tax  $1.20\nTotal $13.20")
+        XCTAssertEqual(details.merchant, "Marina Cafe")
+        XCTAssertEqual(details.date, "2026-09-11")
+        XCTAssertEqual(details.subtotal, "$12.00")
+        XCTAssertEqual(details.tax, "$1.20")
+        XCTAssertEqual(details.total, "$13.20")
+        XCTAssertNil(ReceiptDetails("Subtotal 42.00").total)
+    }
+    func testBookModeRejectsTransientDisruptionsAndSamePrint() {
+        let a = [Int](repeating: 5, count: 384)
+        let b = [Int](repeating: 37, count: 384)
+        var turn = PageTurn(reference: a)
+        for _ in 0..<5 { XCTAssertFalse(turn.update(b, disrupted: false)) }
+        for _ in 0..<3 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
+        for _ in 0..<7 { XCTAssertFalse(turn.update(a, disrupted: false)) }
+        for _ in 0..<3 { XCTAssertFalse(turn.update(b, disrupted: false)) }
+        XCTAssertTrue(turn.update(b, disrupted: false))
+        XCTAssertFalse(turn.update(b, disrupted: false))
+    }
+    func testSharperFrameNeedsMatchingStableCorners() {
+        var frame = LiveFrame(
+            corners: [
+                CGPoint(x: 0.15, y: 0.2), CGPoint(x: 0.85, y: 0.2), CGPoint(x: 0.85, y: 0.8), CGPoint(x: 0.15, y: 0.8),
+            ], mode: 1, edgeScore: 80, light: 170, sharpness: 130, detail: 75)
+        var prior = frame
+        prior.sharpness = 200
+        XCTAssertTrue(FrameChoice.preferPrior(prior, over: frame))
+        prior.glare = true
+        XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
+        prior.glare = false
+        frame.corners[0].x += 0.12
+        XCTAssertFalse(FrameChoice.preferPrior(prior, over: frame))
+    }
+}

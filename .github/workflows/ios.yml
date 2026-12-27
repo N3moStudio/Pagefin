@@ -15,6 +15,8 @@ on:
       - 'Pagefin*/**'
       - 'PagefinLinks.plist'
       - 'WidgetInfo.plist'
+      - 'ShareInfo.plist'
+      - 'Shared.entitlements'
       - 'scripts/test-ios.sh'
       - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
@@ -23,6 +25,8 @@ on:
       - 'Pagefin*/**'
       - 'PagefinLinks.plist'
       - 'WidgetInfo.plist'
+      - 'ShareInfo.plist'
+      - 'Shared.entitlements'
       - 'scripts/test-ios.sh'
       - 'scripts/package-ipa.sh'
       - '.github/workflows/ios.yml'
@@ -37,7 +41,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: ${{ inputs.host || 'macos-26' }}
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v5
         with:

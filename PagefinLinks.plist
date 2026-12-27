@@ -1,8 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleURLTypes</key><array><dict>
-<key>CFBundleURLName</key><string>studio.n3mo.Pagefin.scan</string>
-<key>CFBundleURLSchemes</key><array><string>pagefin</string></array>
-</dict></array>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Documents</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+				<string>public.image</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>studio.n3mo.Pagefin.scan</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pagefin</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>text.viewfinder</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Scan document</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>studio.n3mo.Pagefin.scan</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>star</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Scan to favorite</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>studio.n3mo.Pagefin.favorite</string>
+		</dict>
+	</array>
+</dict>
+</plist>

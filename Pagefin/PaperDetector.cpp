@@ -559,7 +559,7 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                 continue;
             auto shape = geometry(other.p);
             double aspect = min(shape.ratio, 1 / shape.ratio);
-            if (abs(shape.skew) > .065 || aspect < .54 || aspect > .84)
+            if (abs(shape.skew) > .075 || aspect < .54 || aspect > .84)
                 continue;
             // Internal boxes and partial documents often touch the viewfinder
             // or sit entirely to one side. Require a centered, fully visible

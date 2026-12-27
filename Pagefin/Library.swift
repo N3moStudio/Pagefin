@@ -9,10 +9,16 @@ final class Library {
     private(set) var index = LibraryIndex()
     private var unlocked: Set<UUID> = []
     var scans: [Scan] {
-        let visible = catalog.filter { !isLocked($0.id) }
+        let visible = catalog.filter { $0.deletedAt == nil && !isLocked($0.id) }
         guard !index.order.isEmpty else { return visible }
         let ranks = Dictionary(index.order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
         return visible.sorted { ranks[$0.id, default: -1] < ranks[$1.id, default: -1] }
+    }
+    var trash: [Scan] { catalog.filter { $0.deletedAt != nil && !isLocked($0.id) } }
+    var syncable: [Scan] {
+        scans.filter {
+            $0.canSync && index.keys[$0.id] == nil && index.membership[$0.id].map { index.keys[$0] == nil } != false
+        }
     }
     func lockedScans(in folder: UUID?) -> [UUID] {
         if let folder, isLocked(folder) { return [] }
@@ -108,20 +114,69 @@ final class Library {
     }
 
     func delete(_ scan: Scan) {
-        do {
-            guard let archive else { throw ScannerError.storage }
-            let next = catalog.filter { $0.id != scan.id }
-            try archive.save(next)
-            catalog = next
-            edit {
-                $0.membership[scan.id] = nil
-                $0.keys[scan.id] = nil
-                $0.order.removeAll { $0 == scan.id }
-            }
-            Trace.log("library.deleted")
-            try archive.removeUnusedImages(in: next)
-        } catch { problem = error.localizedDescription }
+        do { try moveToTrash([scan.id]) } catch { problem = error.localizedDescription }
     }
+
+    private func replaceCatalog(_ items: [Scan]) throws {
+        guard let archive else { throw ScannerError.storage }
+        try archive.save(items)
+        catalog = items
+    }
+    func insertCopies(_ copies: [Scan]) throws {
+        guard !copies.isEmpty, copies.allSatisfy({ !$0.pages.isEmpty }),
+            Set((catalog + copies).map(\.id)).count == catalog.count + copies.count
+        else { throw ScannerError.storage }
+        try replaceCatalog(copies + catalog)
+    }
+    func contains(_ id: UUID) -> Bool { catalog.contains { $0.id == id } }
+    func keepConflict(_ scan: Scan) throws {
+        var copy = scan
+        copy.id = UUID()
+        copy.title += " · Conflict"
+        copy.draft = true
+        try insertCopies([copy])
+    }
+    func applySync(_ scan: Scan, replacing prior: Scan, keepLocal: Bool) throws {
+        guard scan.id == prior.id, syncable.contains(prior) else { throw ScannerError.storage }
+        var next = catalog.filter { $0.id != scan.id }
+        if keepLocal {
+            var conflict = prior
+            conflict.id = UUID()
+            conflict.title += " · Conflict"
+            conflict.draft = true
+            next.insert(conflict, at: 0)
+        }
+        try replaceCatalog([scan] + next)
+    }
+    func moveToTrash(_ ids: Set<UUID>, restore: Bool = false) throws {
+        let available = Set((restore ? trash : scans).map(\.id))
+        guard ids.isSubset(of: available) else { throw ScannerError.locked }
+        var next = catalog
+        for i in next.indices where ids.contains(next[i].id) { next[i].deletedAt = restore ? nil : Date() }
+        try replaceCatalog(next)
+    }
+    func erase(_ ids: Set<UUID>) throws {
+        guard ids.isSubset(of: Set(trash.map(\.id))) else { throw ScannerError.locked }
+        try replaceCatalog(catalog.filter { !ids.contains($0.id) })
+        edit { state in
+            for id in ids {
+                state.membership[id] = nil
+                state.keys[id] = nil
+            }
+            state.order.removeAll { ids.contains($0) }
+        }
+        try archive?.removeUnusedImages(in: catalog)
+    }
+    func label(_ ids: Set<UUID>, text: String) throws {
+        guard ids.isSubset(of: Set(scans.map(\.id))) else { throw ScannerError.locked }
+        var next = catalog
+        for i in next.indices where ids.contains(next[i].id) {
+            next[i].tags = Scan.tags(from: text)
+            next[i].modified = Date()
+        }
+        try replaceCatalog(next)
+    }
+
 }
 
 enum ScannerError: LocalizedError {

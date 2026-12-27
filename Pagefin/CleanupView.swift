@@ -129,7 +129,14 @@ struct CleanupView: View {
             Picker("Filter", selection: $edits.filter) {
                 ForEach(PageEdits.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
-            Toggle("Reduce noise", isOn: $edits.denoise).font(.subheadline)
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Reduce noise", isOn: $edits.denoise)
+                Toggle("Lift shadows", isOn: $edits.liftShadows)
+                Toggle("Remove fingers at edges", isOn: $edits.removeFingers)
+                if edits.removeFingers {
+                    Text("Check the preview. Warm-colored marks near edges may disappear.").font(.caption)
+                }
+            }.font(.subheadline)
         case .preview:
             Text("Check the edges and text before applying.").font(.footnote)
             Button("Reset adjustments") { edits = PageEdits() }.buttonStyle(.glass)

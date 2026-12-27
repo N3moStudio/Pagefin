@@ -6,6 +6,7 @@ struct PagefinWidgets: WidgetBundle {
     var body: some Widget {
         ScanWidget()
         FavoriteWidget()
+        ReadingWidget()
     }
 }
 

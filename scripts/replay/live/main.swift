@@ -5,6 +5,7 @@ import Foundation
 var detector = LiveAnalysis()
 var shutter = LiveShutter()
 let input = FileHandle.standardInput
+var prior: LiveFrame?
 var index = 0
 let byteCount = 432 * 768 * 4
 while true {
@@ -14,11 +15,14 @@ while true {
     }
     if data.isEmpty { break }
     guard data.count == 432 * 768 * 4 else { fatalError("Incomplete frame") }
-    let frame = data.withUnsafeBytes { detector.read($0, width: 432, height: 768, stride: 432 * 4) }
+    var frame = data.withUnsafeBytes { detector.read($0, width: 432, height: 768, stride: 432 * 4) }
     let fired = shutter.update(frame, at: Double(index) / 8, auto: true)
+    let earlier = fired && prior.map { FrameChoice.preferPrior($0, over: frame) } == true
+    if earlier, let prior { frame = prior }
+    prior = shutter.guide == .steady ? frame : nil
     let result =
         [
-            fired ? 1 : 0, shutter.guide.rawValue, frame.mode, frame.edgeScore, frame.sharpness,
+            earlier ? 2 : (fired ? 1 : 0), shutter.guide.rawValue, frame.mode, frame.edgeScore, frame.sharpness,
             frame.detail, frame.light, frame.skew,
         ].map(String.init) + frame.corners.flatMap { ["\($0.x)", "\($0.y)"] }
     print(result.joined(separator: " "))

@@ -4,6 +4,7 @@ struct Transcript: View {
     @Bindable var session: Session
     var handwriting = false
     @Environment(\.dismiss) private var dismiss
+    @State private var details = false
     @State private var text = ""
     @State private var selection: TextSelection?
     @State private var proposed: Sheet?
@@ -72,6 +73,9 @@ struct Transcript: View {
                         }
                     }
                 }
+                Button("Page details & actions", systemImage: "text.magnifyingglass") { details = true }
+                    .font(.subheadline).disabled(text.isEmpty || busy)
+                    .sheet(isPresented: $details) { Insights(text: text, lines: page?.lines ?? []) }
                 TextEditor(text: $text, selection: $selection).focused($focused).accessibilityLabel("Page text")
                     .disabled(busy)
                 HStack {

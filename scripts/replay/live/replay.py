@@ -50,6 +50,7 @@ def run(binary, source, name, sequence):
     with subprocess.Popen(
         [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
+        previous_truth=None
         for index, (rgb, truth) in enumerate(sequence, 1):
             # Match upright camera rows and color order without using labels.
             bgra = cv.cvtColor(
@@ -65,14 +66,16 @@ def run(binary, source, name, sequence):
             report["samples"] = index
             reasons[int(result[1])] += 1
             report["outlines"] += int(result[2] != "0")
-            if result[0] != "1":
+            label=previous_truth if result[0]=="2" else truth
+            previous_truth=truth
+            if result[0] not in ("1","2"):
                 continue
             points = [
                 (float(y), 1 - float(x)) for x, y in zip(result[8::2], result[9::2])
             ]
             if len(points) != 4:
                 raise RuntimeError("Shutter fired without a complete outline")
-            kind, iou = ("false", None) if truth is None else score(points, truth)
+            kind, iou = ("false", None) if label is None else score(points, label)
             if report["captures"] == 0:
                 report.update(first=index, result=kind, iou=iou)
             else:

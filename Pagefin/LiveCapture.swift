@@ -10,14 +10,29 @@ final class PendingCapture: Identifiable, @unchecked Sendable {
     let thumbnail: UIImage
     private let url: URL
 
-    init(_ image: UIImage) throws {
+    private(set) var original: URL?
+    init(_ image: UIImage, original source: UIImage? = nil) throws {
         guard let data = image.jpegData(compressionQuality: 0.98) else { throw ScannerError.unreadable }
         thumbnail = try Processor.decoded(data, maxEdge: 128)
         url = URL.temporaryDirectory.appendingPathComponent("PagefinCamera-\(id.uuidString).jpg")
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        if let source {
+            let raw = url.appendingPathExtension("source")
+            do {
+                guard let bytes = source.jpegData(compressionQuality: 0.97) else { throw ScannerError.unreadable }
+                try bytes.write(to: raw, options: [.atomic, .completeFileProtection])
+                original = raw
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                throw error
+            }
+        }
     }
     func load() throws -> UIImage { try Processor.decoded(Data(contentsOf: url)) }
-    deinit { try? FileManager.default.removeItem(at: url) }
+    deinit {
+        try? FileManager.default.removeItem(at: url)
+        if let original { try? FileManager.default.removeItem(at: original) }
+    }
 }
 
 final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
@@ -43,6 +58,9 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private var handler: (@MainActor (Event) -> Void)?
     private var detector = LiveAnalysis()
     private var shutter = LiveShutter()
+    private var prior: (LiveFrame, CVPixelBuffer)?
+    private var book = false
+    private var turn = PageTurn()
     private var automatic = true
     private var manual = false
     private var paused = false
@@ -69,6 +87,8 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         queue.async { [self] in
             guard handler == nil else { return }
             handler = receive
+            prior = nil
+            turn = PageTurn()
             measuring = measurements
             onePage = single
             started = Trace.now
@@ -137,6 +157,8 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 if measuring { report(now: Trace.now) }
                 Trace.log("live.stop", ["pages": count, "ms": Trace.ms(started)])
                 handler = nil
+                prior = nil
+                turn = PageTurn()
                 manual = false
             }
             if let completion { DispatchQueue.main.async { completion() } }
@@ -155,6 +177,12 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         } catch { send(.problem("The torch is unavailable. Try adding light.")) }
     }
 
+    func setBook(_ enabled: Bool) {
+        queue.async { [self] in
+            book = enabled
+            turn = PageTurn()
+        }
+    }
     func setAuto(_ enabled: Bool) {
         queue.async { [self] in
             automatic = enabled
@@ -164,7 +192,10 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     func pause(_ value: Bool) {
         queue.async { [self] in
             paused = value
-            if value { manual = false }
+            if value {
+                manual = false
+                prior = nil
+            }
         }
     }
     func take() {
@@ -175,6 +206,8 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
     func undo() {
         queue.async { [self] in
+            prior = nil
+            turn = PageTurn()
             count = max(0, count - 1)
             waiting = Trace.now
             lastDetection = nil
@@ -205,13 +238,56 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             stride: CVPixelBufferGetBytesPerRow(pixels))
     }
 
+    // Normalized print contrast inside a 16 by 24 grid. Only the grid from the
+    // last shot is retained, in memory, while book mode is active.
+    private func pattern(_ buffer: CVPixelBuffer, _ outline: LiveFrame) -> [Int] {
+        let q = outline.corners
+        guard q.count == 4, CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return [] }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let p = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) else { return [] }
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        var result = [Int]()
+        for row in 0..<24 {
+            for column in 0..<16 {
+                var low = 255
+                var high = 0
+                for i in 0..<25 {
+                    let u = (CGFloat(column) + CGFloat(i % 5) * 0.2 + 0.1) / 16
+                    let v = (CGFloat(row) + CGFloat(i / 5) * 0.2 + 0.1) / 24
+                    func at(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
+                        ((1 - u) * a + u * b) * (1 - v) + ((1 - u) * d + u * c) * v
+                    }
+                    let x = Int(at(q[0].x, q[1].x, q[2].x, q[3].x) * CGFloat(width))
+                    let y = Int(at(q[0].y, q[1].y, q[2].y, q[3].y) * CGFloat(height))
+                    let l = Int(p[max(0, min(height - 1, y)) * stride + max(0, min(width - 1, x)) * 4 + 1])
+                    low = min(low, l)
+                    high = max(high, l)
+                }
+                result.append((high - low) / 3)
+            }
+        }
+        return result
+    }
+
     private func process(_ pixels: CVPixelBuffer) {
         guard handler != nil && !paused && (!onePage || count == 0) else { return }
         frames += 1
         let now = Trace.now
         guard manual || now - lastSample >= 0.075 else { return }
         lastSample = now
-        guard let frame = analyze(pixels) else { return }
+        guard var frame = analyze(pixels) else {
+            prior = nil
+            return
+        }
+        if book && automatic && shutter.guide == .turn {
+            let disrupted = frame.mode == 0 || frame.skew > 100
+            if turn.update(frame.problem == nil ? pattern(pixels, frame) : nil, disrupted: disrupted) {
+                shutter = LiveShutter()
+                Trace.log("live.bookTurn")
+            }
+        }
         let elapsed = Trace.ms(now)
         samples += 1
         analysisMS += elapsed
@@ -235,19 +311,30 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             }
             if now - lastReport >= 1 { report(now: now) }
         }
-        guard manual || fire else { return }
+        guard manual || fire else {
+            prior = automatic && guide == .steady ? (frame, pixels) : nil
+            return
+        }
+        var chosen = pixels
+        if !manual, let prior, FrameChoice.preferPrior(prior.0, over: frame) {
+            frame = prior.0
+            chosen = prior.1
+            Trace.log("live.sharperFrame")
+        }
+        prior = nil
         let tapped = manual
         manual = false
         do {
             let crop = PageEdits(corners: frame.corners)
-            let source = CIImage(cvPixelBuffer: pixels)
+            let source = CIImage(cvPixelBuffer: chosen)
             guard let cg = context.createCGImage(source, from: source.extent) else { throw ScannerError.unreadable }
             let image = UIImage(cgImage: cg)
             // With no trustworthy rectangle a deliberate tap keeps the whole frame.
             let useCrop = crop.valid && frame.trusted
             guard tapped || useCrop else { return }
             let result = useCrop ? try crop.render(image) : image
-            let page = try PendingCapture(result)
+            let page = try PendingCapture(result, original: useCrop ? image : nil)
+            turn = PageTurn(reference: book ? pattern(chosen, frame) : [])
             count += 1
             Trace.log(
                 "live.page",
