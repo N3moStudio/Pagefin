@@ -105,3 +105,19 @@ class ReplayTests(unittest.TestCase):
         row = replay("test", "wide", [(obs, None)] * 12)
         self.assertEqual(row["capture_result"], "unscored")
         self.assertIsNone(row["capture_iou"])
+
+
+class AuditTests(unittest.TestCase):
+    def test_skipped_sequence_categories(self):
+        from skip_audit import audit
+
+        obs = detect(fixture(), "card")
+        bright = replace(obs, highlight=0.3)
+        clipped = [(-0.1, 0), (1, 0), (1, 1), (0, 1)]
+        self.assertEqual(audit("test", [(None, clipped)] * 30)[-1], "Limited visibility")
+        self.assertEqual(audit("test", [(None, obs.points)] * 30)[-1], "Outline or framing")
+        self.assertEqual(audit("test", [(bright, obs.points)] * 30)[-1], "Highlights")
+        alternating = [(obs, obs.points), (None, obs.points)] * 15
+        self.assertEqual(audit("test", alternating)[-1], "Stability or timing")
+        with self.assertRaises(ValueError):
+            audit("test", [(obs, obs.points)] * 30)

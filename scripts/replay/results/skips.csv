@@ -1,0 +1,37 @@
+clip,visible,longest_visible,tracked,still_passes,highlight_blocks,would_fire_without_highlight_check,category
+01_alb_id/HS,21,14,1,0,0,0,Outline or framing
+01_alb_id/PA,11,10,0,0,0,0,Outline or framing
+01_alb_id/PS,10,7,0,0,0,0,Outline or framing
+04_aut_id/PS,6,6,0,0,0,0,Outline or framing
+06_bra_passport/CS,3,3,1,0,0,0,Limited visibility
+06_bra_passport/HS,13,6,9,0,0,0,Outline or framing
+06_bra_passport/KS,13,8,13,0,13,1,Highlights
+06_bra_passport/PA,0,0,0,0,0,0,Limited visibility
+06_bra_passport/PS,12,8,5,1,0,0,Stability or timing
+11_cze_passport/HS,2,2,0,0,0,0,Limited visibility
+11_cze_passport/KS,6,6,6,0,6,1,Highlights
+11_cze_passport/PA,0,0,3,0,0,0,Limited visibility
+11_cze_passport/PS,6,3,4,0,0,0,Limited visibility
+18_dza_passport/CS,13,7,1,0,0,0,Outline or framing
+18_dza_passport/HS,2,2,2,0,2,0,Limited visibility
+18_dza_passport/KS,7,7,7,0,6,1,Highlights
+18_dza_passport/PA,1,1,1,0,0,0,Limited visibility
+18_dza_passport/PS,1,1,0,0,0,0,Limited visibility
+21_esp_id_old/CS,14,5,11,10,0,0,Stability or timing
+21_esp_id_old/HS,16,16,16,0,9,0,Outline or framing
+21_esp_id_old/KS,14,10,14,0,14,1,Highlights
+21_esp_id_old/PA,13,6,1,0,0,0,Outline or framing
+21_esp_id_old/PS,1,1,0,0,0,0,Limited visibility
+26_hrv_drvlic/KS,19,18,19,0,19,1,Highlights
+26_hrv_drvlic/PA,0,0,0,0,0,0,Limited visibility
+26_hrv_drvlic/PS,5,4,6,4,0,0,Stability or timing
+31_jpn_drvlic/KS,30,30,30,0,30,1,Highlights
+31_jpn_drvlic/PS,4,4,0,0,0,0,Outline or framing
+41_srb_passport/HS,15,8,0,0,0,0,Outline or framing
+41_srb_passport/PA,0,0,0,0,0,0,Limited visibility
+41_srb_passport/PS,12,12,12,0,6,0,Outline or framing
+48_usa_passportcard/CS,11,4,12,8,0,0,Stability or timing
+48_usa_passportcard/HA,19,13,14,0,8,0,Outline or framing
+48_usa_passportcard/KS,21,10,21,0,20,1,Highlights
+48_usa_passportcard/PA,0,0,4,0,0,0,Limited visibility
+48_usa_passportcard/PS,7,6,11,0,11,1,Highlights
