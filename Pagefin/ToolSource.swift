@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ImportSource {
-    case files, photos
+    case files, photos, website
     #if targetEnvironment(simulator) && DEBUG
     case fixtures
     #endif
@@ -44,6 +44,12 @@ struct ToolInput: View {
                     action("Photos", icon: "photo", source: .photos)
                 }
             }
+            if tool == .create {
+                action("Web page", icon: "globe", source: .website)
+                Text("Files accepts PDF, images, text, CSV and supported Word, Excel and PowerPoint files.").font(
+                    .footnote
+                ).foregroundStyle(look.muted)
+            }
             #if targetEnvironment(simulator) && DEBUG
             if ProcessInfo.processInfo.arguments.contains("-ImportFixtures") {
                 Button("Test fixtures") { pick(.fixtures) }.buttonStyle(.borderless)
@@ -64,6 +70,6 @@ struct ToolInput: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityIdentifier(source == .files ? "toolFiles" : "toolPhotos")
+        .accessibilityIdentifier(source == .files ? "toolFiles" : (source == .website ? "toolWeb" : "toolPhotos"))
     }
 }

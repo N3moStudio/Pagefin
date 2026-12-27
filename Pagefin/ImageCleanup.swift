@@ -7,6 +7,14 @@ struct PageEdits: Equatable, Sendable {
     var corners = full
     var bow: Double = 0
     var strokes = [[CGPoint]]()
+    enum Filter: String, CaseIterable {
+        case original = "Original"
+        case gray = "Gray"
+        case ink = "Ink"
+        case color = "Color"
+    }
+    var filter = Filter.original
+    var denoise = false
     var contrast = false
     var valid: Bool {
         guard corners.count == 4 else { return false }
@@ -101,6 +109,26 @@ struct PageEdits: Equatable, Sendable {
                     "inputBottomRight": points[2], "inputBottomLeft": points[3],
                 ])
         }
+        if denoise {
+            let extent = ci.extent
+            ci = ci.clampedToExtent().applyingFilter(
+                "CINoiseReduction",
+                parameters: [
+                    "inputNoiseLevel": 0.035, "inputSharpness": 0.45,
+                ]
+            ).cropped(to: extent)
+        }
+        switch filter {
+        case .original: break
+        case .gray: ci = ci.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+        case .ink:
+            ci = ci.applyingFilter(
+                "CIColorControls",
+                parameters: [kCIInputSaturationKey: 0, kCIInputContrastKey: 1.8, kCIInputBrightnessKey: 0.04])
+        case .color:
+            ci = ci.applyingFilter(
+                "CIColorControls", parameters: [kCIInputSaturationKey: 1.2, kCIInputContrastKey: 1.09])
+        }
         if contrast {
             ci = ci.applyingFilter(
                 "CIColorControls", parameters: [kCIInputContrastKey: 1.24, kCIInputSaturationKey: 0.15])
@@ -143,6 +171,7 @@ extension Processor {
     func apply(_ edits: PageEdits, to page: Sheet) throws -> Sheet {
         let source = try Self.decoded(Data(contentsOf: archive.image(page.image)))
         var result = try save(edits.render(source))
+        result.comments = page.comments
         result.original = page.original ?? page.image
         result.beforeEdits = page.original == nil ? PageReading(page) : page.beforeEdits
         return result
@@ -165,6 +194,7 @@ extension Processor {
         } else {
             result = try save(Self.decoded(data))
         }
+        result.comments = page.comments
         return result
     }
 

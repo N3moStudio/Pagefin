@@ -9,10 +9,20 @@ struct TextLine: Codable, Equatable, Sendable {
     var uncertainWords: [String]?
 }
 
+struct PageNote: Codable, Equatable, Identifiable, Sendable {
+    var id = UUID()
+    var author: String
+    var body: String
+    var date = Date()
+    var replyTo: String?
+    var display: String { replyTo.map { "Reply to “" + $0 + "”\n" + body } ?? body }
+}
+
 struct Sheet: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var image = UUID()
     var lines: [TextLine]
+    var comments: [PageNote]?
     var correction: String?
     // Optional additions keep catalogs from earlier builds readable.
     // Nil for older catalogs and completed pages. Only scanner handoffs use this flag.

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class Session: Identifiable {
     enum Route { case camera, choose, processing, review }
     enum Panel: String, Identifiable, CaseIterable {
-        case text, export, compare, tables, handwriting, cleanup
+        case text, export, compare, tables, handwriting, cleanup, sign, comments
         var id: String { rawValue }
     }
     let id = UUID()
@@ -29,6 +29,7 @@ final class Session: Identifiable {
     var insertion: Int?
     var retaking = false
     var format = Format.pdf
+    var captureStyle: CaptureStyle?
     var initialTool: Tool?
     var transient: Bool
 
@@ -125,7 +126,11 @@ final class Session: Identifiable {
             self.initialTool = nil
             panel = initialTool == .tables ? .tables : .handwriting
             return
-        case .compress: format = .pdf
+        case .sign:
+            self.initialTool = nil
+            panel = .sign
+            return
+        case .compress, .create: format = .pdf
         case .word: format = .word
         case .text: format = .txt
         case .images: format = .jpeg
@@ -160,7 +165,10 @@ final class Session: Identifiable {
 
     func receiveScan(count: Int, page: @escaping @MainActor (Int) -> UIImage) {
         guard route == .camera, progress == nil else { return }
-        let total = retaking ? min(1, count) : count
+        let layout = captureStyle
+        captureStyle = nil
+        let batch = layout?.batch ?? 1
+        let total = retaking ? min(1, count) : (count + batch - 1) / batch
         Trace.log("scanner.finished", ["returned": count, "staging": total])
         route = .processing
         work { [self] in
@@ -168,7 +176,15 @@ final class Session: Identifiable {
             do {
                 for index in 0..<total {
                     progress = "Saving page \(index + 1) of \(total)…"
-                    let staged = try await processor.stage(page(index))
+                    let image: UIImage
+                    if let layout {
+                        let first = index * batch
+                        let images = (first..<min(first + batch, count)).map { page($0) }
+                        image = try layout.compose(images)
+                    } else {
+                        image = page(index)
+                    }
+                    let staged = try await processor.stage(image)
                     if retaking {
                         progress = "Reading replacement page…"
                         accept(try await processor.read(staged))
@@ -213,12 +229,16 @@ final class Session: Identifiable {
         Trace.log("ocr.batch.end", ["ms": Trace.ms(started), "pages": indices.count])
     }
 
-    func importFiles(_ urls: [URL]) {
+    func importFiles(_ urls: [URL], removeAfterReading: Bool = false) {
         work { [self] in
             Trace.log("import.files", ["count": urls.count])
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
+                let source = url
+                defer { if removeAfterReading { try? FileManager.default.removeItem(at: source) } }
+                let url = try await DocumentConverter.convertIfNeeded(source)
+                defer { if url != source { try? FileManager.default.removeItem(at: url) } }
                 if url.pathExtension.lowercased() == "pdf" {
                     let count = try await processor.pdfCount(url)
                     Trace.log("import.pdf", ["pages": count])

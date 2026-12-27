@@ -70,11 +70,13 @@ private struct PagefinWindow: View {
 struct Home: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
+    @Environment(\.scenePhase) private var phase
     @State private var active: Session?
     @State private var query = ""
     @State private var pendingDelete: Scan?
 
     @State private var importTool: Tool?
+    @State private var website = false
     @State private var files = false
     @State private var photos = false
     @State private var selection: [PhotosPickerItem] = []
@@ -82,6 +84,7 @@ struct Home: View {
     private func pick(_ source: ImportSource, for tool: Tool? = nil) {
         importTool = tool
         switch source {
+        case .website: website = true
         case .files: files = true
         case .photos: photos = true
         #if targetEnvironment(simulator) && DEBUG
@@ -154,15 +157,24 @@ struct Home: View {
                     )
                     .navigationTitle("Library").onAppear { Trace.log("tab.library") }
                     .toolbar {
-                        Menu {
-                            importActions
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "square.and.arrow.down")
-                                Text("Import")
-                            }
+                        ToolbarItem(placement: .topBarLeading) {
+                            NavigationLink {
+                                FolderBrowser { begin($0, .review) }
+                            } label: {
+                                Label("Folders", systemImage: "folder")
+                            }.accessibilityIdentifier("folders")
                         }
-                        .labelStyle(.titleAndIcon).accessibilityIdentifier("import")
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                importActions
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "square.and.arrow.down")
+                                    Text("Import")
+                                }
+                            }
+                            .labelStyle(.titleAndIcon).accessibilityIdentifier("import")
+                        }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { scanButton }
                 }
@@ -170,6 +182,10 @@ struct Home: View {
             Tab("Tools", systemImage: "square.grid.2x2") {
                 NavigationStack {
                     ScrollView {
+                        ScanModes { style in
+                            begin(Scan(title: style.rawValue))
+                            active?.captureStyle = style
+                        }.padding(.horizontal).padding(.top, 10)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 12) {
                             ForEach(Tool.allCases) { tool in
                                 NavigationLink {
@@ -201,9 +217,24 @@ struct Home: View {
                 }
             }
         }
+        .onChange(of: phase) { _, next in
+            if next == .background {
+                library.lockAll()
+                pendingDelete = nil
+                if let active, library.isLocked(active.document.id) { self.active = nil }
+            }
+        }
+        .sheet(isPresented: $website) {
+            WebPDF { location in
+                website = false
+                begin(Scan(), .processing, tool: .create)
+                active?.importFiles([location], removeAfterReading: true)
+            }
+        }
         .fileImporter(
             isPresented: $files,
-            allowedContentTypes: importTool?.pdfOnly == true ? [.pdf] : [.pdf, .image],
+            allowedContentTypes: importTool?.pdfOnly == true
+                ? [.pdf] : (importTool == .create ? DocumentConverter.types : [.pdf, .image]),
             allowsMultipleSelection: importTool?.pdfOnly != true
         ) { result in
             switch result {
@@ -226,7 +257,7 @@ struct Home: View {
         .fullScreenCover(
             item: $active,
             onDismiss: {
-                try? library.archive?.removeUnusedImages(in: library.scans)
+                library.clean()
             }
         ) { session in Editor(session: session) }
         .alert(
@@ -307,7 +338,9 @@ struct DocumentList: View {
                         } description: {
                             Text(
                                 source == nil
-                                    ? "Scan a page or import a PDF or photo. Documents stay on your iPhone."
+                                    ? (library.index.keys.isEmpty
+                                        ? "Scan a page or import a PDF or photo. Documents stay on your iPhone."
+                                        : "Open Folders to unlock your scans.")
                                     : "Saved scans will appear here. You can use a file above without adding it to Library."
                             )
                             .foregroundStyle(look.muted)
@@ -320,7 +353,7 @@ struct DocumentList: View {
             ForEach([true, false], id: \.self) { draft in
                 let group = matches.filter { $0.draft == draft }
                 if !group.isEmpty {
-                    Section(draft ? "Continue scanning" : "Recent") {
+                    Section(draft ? "Continue scanning" : (library.index.order.isEmpty ? "Recent" : "Scans")) {
                         ForEach(group) { scan in
                             Button {
                                 open(scan)
@@ -360,6 +393,7 @@ struct DocumentList: View {
                                             Label("Add pages", systemImage: "doc.badge.plus")
                                         }
                                     }
+                                    if source == nil { MoveMenu(id: scan.id) }
                                     if let delete {
                                         Button(role: .destructive) {
                                             delete(scan)

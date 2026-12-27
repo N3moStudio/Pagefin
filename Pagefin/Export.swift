@@ -9,7 +9,9 @@ struct Output: Sendable {
 struct PDFWriter: Sendable {
     let archive: Archive
 
-    func render(pages: [Sheet], into url: URL, quality: Double, limit: Int?) throws -> Output {
+    func render(
+        pages: [Sheet], into url: URL, quality: Double, limit: Int?, password: String? = nil, comments: Bool = false
+    ) throws -> Output {
         let upper = min(1.0, max(0.35, quality))
         // Measure each complete candidate, including fonts, OCR and PDF overhead.
         let profiles: [(Double, Int)] = [
@@ -63,6 +65,7 @@ struct PDFWriter: Sendable {
                 }
             }
             if let failure { throw failure }
+            try PDFOptions.finalize(url, pages: pages, password: password, comments: comments)
             let count = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             Trace.log("pdf.candidate", ["bytes": count, "edge": edge, "quality": Int(quality * 100)])
             guard count > 0 else { throw ScannerError.unreadable }
@@ -82,7 +85,10 @@ enum Format: String, CaseIterable, Identifiable, Sendable {
     case png = "PNG"
     var id: String { rawValue }
 
-    func export(pages: [Sheet], archive: Archive, name: String, quality: Double, limit: Int?) throws -> Output {
+    func export(
+        pages: [Sheet], archive: Archive, name: String, quality: Double, limit: Int?, password: String? = nil,
+        comments: Bool = false
+    ) throws -> Output {
         let started = Trace.now
         var outputBytes = 0
         defer {
@@ -104,7 +110,8 @@ enum Format: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .pdf:
             let result = try PDFWriter(archive: archive).render(
-                pages: pages, into: base.appendingPathExtension("pdf"), quality: quality, limit: limit)
+                pages: pages, into: base.appendingPathExtension("pdf"), quality: quality, limit: limit,
+                password: password, comments: comments)
             success = true
             outputBytes = result.bytes
             return result
@@ -168,6 +175,9 @@ struct ExportView: View {
     @State private var output: Output?
     @State private var busy = false
     @State private var error: String?
+    @State private var protect = false
+    @State private var password = ""
+    @State private var repeatPassword = ""
     @State private var first = 1
     @State private var last = 1
     @State private var job: Task<Void, Never>?
@@ -219,6 +229,16 @@ struct ExportView: View {
                                 .font(.footnote)
                         }
                     }
+                    Section {
+                        Toggle("Require PDF password", isOn: $protect)
+                        if protect {
+                            SecureField("Password", text: $password)
+                            SecureField("Confirm password", text: $repeatPassword)
+                            Text(
+                                "Use 8–32 English letters, numbers, spaces or symbols. Only this copy will require the password. It can’t be recovered."
+                            ).font(.footnote)
+                        }
+                    }
                 } else if format == .word {
                     Text("Text and corrections become editable paragraphs. The layout may change.").font(.footnote)
                 }
@@ -226,7 +246,7 @@ struct ExportView: View {
                     LabeledContent(
                         "Final size",
                         value: ByteCountFormatter.string(fromByteCount: Int64(output.bytes), countStyle: .file))
-                    if format == .pdf, let file = output.files.first {
+                    if format == .pdf, !protect, let file = output.files.first {
                         NavigationLink("Inspect PDF") { PDFPreview(file: file).navigationTitle("Preview") }
                     }
                     ShareLink(items: output.files) {
@@ -261,7 +281,16 @@ struct ExportView: View {
                 session.initialTool = nil
             }
         }
-        .onChange(of: format) { reset() }
+        .onChange(of: format) {
+            protect = false
+            reset()
+        }
+        .onChange(of: protect) {
+            password = ""
+            repeatPassword = ""
+            reset()
+        }
+        .onChange(of: password) { reset() }.onChange(of: repeatPassword) { reset() }
         .onChange(of: first) { reset() }.onChange(of: last) { reset() }
         .onChange(of: quality) { reset() }.onChange(of: limit) { reset() }.onChange(of: custom) { reset() }
         .onDisappear { job?.cancel() }
@@ -279,6 +308,11 @@ struct ExportView: View {
             error = "Enter a size from 0.01 to 1000 MB."
             return
         }
+        let secret = format == .pdf && protect ? password : nil
+        if let secret, !PDFOptions.valid(secret) || secret != repeatPassword {
+            error = "Enter matching passwords using 8–32 standard keyboard characters."
+            return
+        }
         let type = format
         let target = format != .pdf || limit == 0 ? nil : Int(mb * 1_000_000)
         let archive = session.archive
@@ -292,7 +326,8 @@ struct ExportView: View {
             do {
                 let task = Task.detached(priority: .userInitiated) {
                     try type.export(
-                        pages: pages, archive: archive, name: scan.filename, quality: fraction, limit: target)
+                        pages: pages, archive: archive, name: scan.filename, quality: fraction, limit: target,
+                        password: secret)
                 }
                 output = try await withTaskCancellationHandler {
                     try await task.value

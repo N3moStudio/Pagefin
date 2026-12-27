@@ -36,14 +36,24 @@ actor Processor {
         try autoreleasepool {
             guard let pdf = PDFDocument(url: url), let page = pdf.page(at: index) else { throw ScannerError.unreadable }
             defer { withExtendedLifetime(pdf) {} }
+            let comments = page.annotations.filter { $0.type == "Text" }
+            let notes = comments.compactMap { annotation -> PageNote? in
+                guard let body = annotation.contents, !body.isEmpty else { return nil }
+                return PageNote(
+                    author: annotation.userName ?? "Reviewer", body: body, date: annotation.modificationDate ?? Date())
+            }
+            // Keep comments out of the page pixels and ordinary exports.
+            for annotation in comments { page.removeAnnotation(annotation) }
             let size = page.bounds(for: .cropBox).size
             let edge = max(size.width, size.height)
             guard edge > 0, size.width > 0, size.height > 0 else { throw ScannerError.unreadable }
             let scale = 2400 / edge
             let raster = page.thumbnail(
                 of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
-            return try save(
+            var result = try save(
                 Self.decoded(raster.jpegData(compressionQuality: 0.98) ?? Data()), embedded: Self.embeddedLines(page))
+            result.comments = notes.isEmpty ? nil : notes
+            return result
         }
     }
 
@@ -72,7 +82,7 @@ actor Processor {
         try bytes.write(to: archive.image(page.image), options: [.atomic, .completeFileProtection])
         let thumbnail = try Self.decoded(bytes, maxEdge: 220)
         try thumbnail.jpegData(compressionQuality: 0.8)?.write(
-            to: archive.image(page.image, thumbnail: true), options: .atomic)
+            to: archive.image(page.image, thumbnail: true), options: [.atomic, .completeFileProtection])
     }
 
     func save(_ image: UIImage, embedded: [TextLine] = []) throws -> Sheet {

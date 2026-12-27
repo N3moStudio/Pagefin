@@ -12,7 +12,9 @@ final class QuickShare {
     var error: String?
     var preparing = false
 
-    func start(_ scan: Scan, in archive: Archive, saveOnly: Bool = false) {
+    func start(
+        _ scan: Scan, in archive: Archive, saveOnly: Bool = false, printOnly: Bool = false, comments: Bool = false
+    ) {
         guard !preparing && copy == nil else { return }
         Trace.log("share.start", ["saveToFiles": saveOnly ? 1 : 0, "pages": scan.pages.count])
         preparing = true
@@ -21,10 +23,20 @@ final class QuickShare {
             do {
                 let output = try await Task.detached(priority: .userInitiated) {
                     try Format.pdf.export(
-                        pages: scan.pages, archive: archive, name: scan.filename, quality: 0.9, limit: nil)
+                        pages: scan.pages, archive: archive, name: scan.filename, quality: 0.9, limit: nil,
+                        comments: comments)
                 }.value
                 guard let url = output.files.first else { throw ScannerError.unreadable }
                 Trace.log("share.ready", ["bytes": output.bytes])
+                if printOnly {
+                    let printer = UIPrintInteractionController.shared
+                    printer.printingItem = url
+                    let displayed = printer.present(animated: true) { _, _, failure in
+                        if let failure { self.error = failure.localizedDescription }
+                    }
+                    if !displayed { self.error = "Printing is unavailable on this device." }
+                    return
+                }
                 copy = PDFCopy(url: url, saveOnly: saveOnly)
             } catch {
                 Trace.log("share.failed", ["code": (error as NSError).code])

@@ -112,6 +112,8 @@ struct Editor: View {
             case .handwriting: Transcript(session: session, handwriting: true)
             case .tables: TableReview(session: session)
             case .cleanup: CleanupView(session: session)
+            case .sign: SignView(session: session)
+            case .comments: CommentsView(session: session)
             case .export: ExportView(session: session)
             }
         }
@@ -266,6 +268,11 @@ struct Editor: View {
                 Spacer()
                 Menu {
                     Button("Clean up page", systemImage: "crop") { session.panel = .cleanup }
+                    Button("Sign page", systemImage: "signature") { session.panel = .sign }
+                    Button("Comments", systemImage: "text.bubble") { session.panel = .comments }
+                    Button("Print PDF", systemImage: "printer") {
+                        quick.start(document, in: session.archive, printOnly: true)
+                    }
                     Button("Save PDF to Files", systemImage: "folder") {
                         quick.start(document, in: session.archive, saveOnly: true)
                     }

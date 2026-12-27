@@ -6,6 +6,7 @@ struct CleanupView: View {
         case erase = "Erase"
         case book = "Book"
         case preview = "Preview"
+        case filters = "Filters"
     }
     @Environment(\.dismiss) private var dismiss
     @Bindable var session: Session
@@ -20,7 +21,7 @@ struct CleanupView: View {
     @State private var message: String?
     @State private var confirm = false
     @State private var revert = false
-    private var rendered: Bool { mode == .book || mode == .preview }
+    private var rendered: Bool { mode == .book || mode == .preview || mode == .filters }
 
     var body: some View {
         NavigationStack {
@@ -124,6 +125,11 @@ struct CleanupView: View {
                 Slider(value: $edits.bow, in: -1...1).accessibilityLabel("Page curve")
                 Button("Reset") { edits.bow = 0 }
             }
+        case .filters:
+            Picker("Filter", selection: $edits.filter) {
+                ForEach(PageEdits.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
+            Toggle("Reduce noise", isOn: $edits.denoise).font(.subheadline)
         case .preview:
             Text("Check the edges and text before applying.").font(.footnote)
             Button("Reset adjustments") { edits = PageEdits() }.buttonStyle(.glass)

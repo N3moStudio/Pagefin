@@ -1,6 +1,34 @@
 import XCTest
 
 final class PagefinUITests: XCTestCase {
+    @MainActor func testCardAndSignature() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.buttons["folders"].tap()
+        app.buttons["New folder"].tap()
+        let name = app.textFields["Folder name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        name.tap()
+        name.typeText("Receipts")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Receipts"].waitForExistence(timeout: 8))
+        attach("Folders")
+        app.tabBars.buttons["Tools"].tap()
+        app.buttons["mode-ID card"].tap()
+        app.buttons["Start scan"].tap()
+        let finish = app.buttons["Return two pages"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        finish.tap()
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        attach("ID card")
+        app.buttons["Edit"].tap()
+        app.buttons["Sign page"].tap()
+        XCTAssertTrue(app.buttons["Place"].waitForExistence(timeout: 10))
+        attach("Sign page")
+    }
+
     @MainActor
     func testScannerHandoffAndCleanup() {
         continueAfterFailure = false

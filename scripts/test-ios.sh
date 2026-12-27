@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 xcodebuild -version
+xcrun swiftc -O Pagefin/Core/PaperEdges.swift scripts/corners/main.swift -o build/corner-check
+build/corner-check
 device="${SIMULATOR_ID:-}"
 if [[ -z "$device" ]]; then
   device=$(xcrun simctl list devices available --json | python3 -c '
