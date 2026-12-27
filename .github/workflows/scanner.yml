@@ -1,0 +1,44 @@
+name: Pagefin camera benchmark
+on:
+  push:
+    paths: &camera
+      - 'Pagefin/*Camera*.swift'
+      - 'Pagefin/Live*.swift'
+      - 'Pagefin/Core/LiveShutter.swift'
+      - 'Pagefin/PaperDetector.*'
+      - 'PagefinTests/Replay/**'
+      - 'scripts/replay/**'
+      - '.github/workflows/scanner.yml'
+  pull_request:
+    paths: *camera
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare replay dependencies
+        run: |
+          swift --version
+          python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow==11.3.0
+      - name: Exercise shutter and measure capture outcomes
+        run: |
+          bash scripts/replay/live/build.sh "$RUNNER_TEMP/portrait"
+          python scripts/replay/live/test_live.py
+          python scripts/replay/live/benchmark.py "$RUNNER_TEMP/portrait" --out build/camera
+      - name: Save per-scene results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: camera-replay
+          path: build/camera
+          retention-days: 21
