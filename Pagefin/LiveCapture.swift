@@ -179,12 +179,19 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
 
     func setBook(_ enabled: Bool) {
         queue.async { [self] in
+            if !turn.reference.isEmpty { shutter.saved() }
+            prior = nil
             book = enabled
             turn = PageTurn()
         }
     }
     func setAuto(_ enabled: Bool) {
         queue.async { [self] in
+            if !turn.reference.isEmpty {
+                turn.cancelCandidate()
+                shutter.saved()
+            }
+            prior = nil
             automatic = enabled
             Trace.log("live.auto", ["enabled": enabled ? 1 : 0])
         }
@@ -193,6 +200,10 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         queue.async { [self] in
             paused = value
             if value {
+                if !turn.reference.isEmpty {
+                    turn.cancelCandidate()
+                    shutter.saved()
+                }
                 manual = false
                 prior = nil
             }
@@ -238,37 +249,14 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             stride: CVPixelBufferGetBytesPerRow(pixels))
     }
 
-    // Normalized print contrast inside a 16 by 24 grid. Only the grid from the
-    // last shot is retained, in memory, while book mode is active.
     private func pattern(_ buffer: CVPixelBuffer, _ outline: LiveFrame) -> [Int] {
-        let q = outline.corners
-        guard q.count == 4, CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return [] }
+        guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return [] }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let p = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) else { return [] }
-        let width = CVPixelBufferGetWidth(buffer)
-        let height = CVPixelBufferGetHeight(buffer)
-        let stride = CVPixelBufferGetBytesPerRow(buffer)
-        var result = [Int]()
-        for row in 0..<24 {
-            for column in 0..<16 {
-                var low = 255
-                var high = 0
-                for i in 0..<25 {
-                    let u = (CGFloat(column) + CGFloat(i % 5) * 0.2 + 0.1) / 16
-                    let v = (CGFloat(row) + CGFloat(i / 5) * 0.2 + 0.1) / 24
-                    func at(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
-                        ((1 - u) * a + u * b) * (1 - v) + ((1 - u) * d + u * c) * v
-                    }
-                    let x = Int(at(q[0].x, q[1].x, q[2].x, q[3].x) * CGFloat(width))
-                    let y = Int(at(q[0].y, q[1].y, q[2].y, q[3].y) * CGFloat(height))
-                    let l = Int(p[max(0, min(height - 1, y)) * stride + max(0, min(width - 1, x)) * 4 + 1])
-                    low = min(low, l)
-                    high = max(high, l)
-                }
-                result.append((high - low) / 3)
-            }
-        }
-        return result
+        guard let bytes = CVPixelBufferGetBaseAddress(buffer) else { return [] }
+        return BookPrint.sample(
+            UnsafeRawBufferPointer(start: bytes, count: CVPixelBufferGetDataSize(buffer)),
+            width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer),
+            stride: CVPixelBufferGetBytesPerRow(buffer), corners: outline.corners)
     }
 
     private func process(_ pixels: CVPixelBuffer) {
@@ -281,13 +269,9 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             prior = nil
             return
         }
-        if book && automatic && shutter.guide == .turn {
-            let disrupted = frame.mode == 0 || frame.skew > 100
-            if turn.update(frame.problem == nil ? pattern(pixels, frame) : nil, disrupted: disrupted) {
-                shutter = LiveShutter()
-                Trace.log("live.bookTurn")
-            }
-        }
+        let grid = book && automatic && turn.needsPrint && frame.problem == nil ? pattern(pixels, frame) : nil
+        let previous = shutter.guide
+        let fire = shutter.update(frame, at: now, auto: automatic, turn: &turn, printGrid: grid)
         let elapsed = Trace.ms(now)
         samples += 1
         analysisMS += elapsed
@@ -297,8 +281,6 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         } else if lastDetection == nil {
             lastDetection = now
         }
-        let previous = shutter.guide
-        let fire = shutter.update(frame, at: now, auto: automatic, waitForNewPrint: book && !turn.reference.isEmpty)
         let guide = shutter.guide
         send(.outline(frame.corners, guide))
         if measuring {
@@ -334,6 +316,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             guard tapped || useCrop else { return }
             let result = useCrop ? try crop.render(image) : image
             let page = try PendingCapture(result, original: useCrop ? image : nil)
+            if !tapped && turn.ready { Trace.log("live.bookTurn") }
             turn = PageTurn(reference: book ? pattern(chosen, frame) : [])
             count += 1
             Trace.log(

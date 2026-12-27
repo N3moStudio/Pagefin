@@ -124,6 +124,28 @@ struct LiveShutter {
         jitter = 0
     }
 
+    // In book mode the print must remain different through the actual
+    // exposure. A provisional turn is not a successful save.
+    mutating func update(
+        _ frame: LiveFrame, at now: TimeInterval, auto: Bool, turn: inout PageTurn, printGrid: [Int]?
+    ) -> Bool {
+        if !turn.reference.isEmpty {
+            guard auto else {
+                turn.cancelCandidate()
+                saved()
+                return false
+            }
+            let disrupted = frame.mode == 0 || frame.skew > 100
+            let accepted = turn.update(frame.problem == nil ? printGrid : nil, disrupted: disrupted, at: now)
+            guard turn.ready else {
+                saved()
+                return false
+            }
+            if accepted { self = LiveShutter() }
+        }
+        return update(frame, at: now, auto: auto)
+    }
+
     mutating func update(_ frame: LiveFrame, at now: TimeInterval, auto: Bool, waitForNewPrint: Bool = false) -> Bool {
         if blocked {
             if waitForNewPrint {
@@ -190,47 +212,39 @@ struct FrameChoice {
 // Book mode requires a visible interruption and sustained new print. Never
 // re-arm on an exposure change or an isolated missing outline.
 struct PageTurn {
-    var reference = [Int]()
-    var settling = [Int]()
-    var interrupted = 0
-    var stable = 0
+    let reference: [Int]
+    private var settling = [Int]()
+    private var interrupted = 0
+    private var stable = 0
+    private var lastSample: TimeInterval?
 
-    // Distinguish a new layout from a change in exposure or contrast. A
-    // uniformly brighter page can move most cells by the same amount.
-    private func changed(_ sample: [Int]) -> Bool {
-        var different = 0
-        var x = 0.0
-        var y = 0.0
-        var xx = 0.0
-        var yy = 0.0
-        var xy = 0.0
-        for (old, new) in zip(reference, sample) {
-            let a = Double(old)
-            let b = Double(new)
-            x += a
-            y += b
-            xx += a * a
-            yy += b * b
-            xy += a * b
-            if abs(old - new) > 16 { different += 1 }
-        }
-        guard different * 100 >= reference.count * 13 else { return false }
-        let n = Double(reference.count)
-        let varianceA = n * xx - x * x
-        let varianceB = n * yy - y * y
-        guard varianceA > n * n * 4, varianceB > n * n * 4 else { return false }
-        return (n * xy - x * y) < 0.9 * sqrt(varianceA * varianceB)
+    init(reference: [Int] = []) { self.reference = reference }
+
+    var needsPrint: Bool { !reference.isEmpty && interrupted >= 2 }
+    var ready: Bool { stable >= 4 }
+
+    mutating func cancelCandidate() {
+        interrupted = 0
+        stable = 0
+        settling = []
+        lastSample = nil
     }
-    mutating func update(_ pattern: [Int]?, disrupted: Bool) -> Bool {
+
+    // A true result starts a new corner stability window. Keep checking
+    // the candidate until the caller replaces the reference after saving.
+    mutating func update(_ pattern: [Int]?, disrupted: Bool, at now: TimeInterval? = nil) -> Bool {
         guard !reference.isEmpty else { return false }
+        if let now, let lastSample, now <= lastSample || now - lastSample > 0.4 {
+            cancelCandidate()
+        }
+        lastSample = now
         if disrupted {
+            if stable > 0 { interrupted = 0 }
             interrupted = min(2, interrupted + 1)
             stable = 0
             settling = []
             return false
         }
-        // Require consecutive interruptions. A single dropped outline must
-        // not pair with another dropped outline minutes later.
         guard interrupted >= 2 else {
             interrupted = 0
             return false
@@ -240,24 +254,18 @@ struct PageTurn {
             settling = []
             return false
         }
-        guard changed(pattern) else {
-            interrupted = 0
-            stable = 0
-            settling = []
+        guard BookPrint.changed(from: reference, to: pattern) else {
+            cancelCandidate()
             return false
         }
         if settling.count == pattern.count
             && zip(settling, pattern).filter({ abs($0 - $1) > 12 }).count * 16 < pattern.count
         {
-            stable += 1
+            stable = min(5, stable + 1)
         } else {
             stable = 1
             settling = pattern
         }
-        if stable >= 4 {
-            self = PageTurn()
-            return true
-        }
-        return false
+        return stable == 4
     }
 }

@@ -431,6 +431,140 @@ extension PagefinTests {
         let copied = ReceiptDetails("=SUM(1,2)\nTotal $14.00").table
         XCTAssertTrue(copied.contains("\n'=SUM(1,2)\t"))
     }
+    func testBookModeKeepsTheSavedPrintUntilTheNextSuccessfulShot() {
+        let original = (0..<384).map { $0.isMultiple(of: 3) ? 6 : 56 }
+        let other = (0..<384).map { $0.isMultiple(of: 7) ? 54 : 3 }
+        var turn = PageTurn(reference: original)
+        var shutter = LiveShutter()
+        shutter.saved()
+        var time = 0.0
+        func step(_ page: [Int]?, auto: Bool = true) -> Bool {
+            time += 0.125
+            return shutter.update(
+                page == nil ? LiveFrame() : outline, at: time, auto: auto, turn: &turn, printGrid: page)
+        }
+        for frames in 4...6 {
+            for _ in 0..<2 { XCTAssertFalse(step(nil)) }
+            for _ in 0..<frames { XCTAssertFalse(step(other)) }
+            XCTAssertTrue(turn.ready)
+            XCTAssertEqual(shutter.guide, .steady)
+            for _ in 0..<9 { XCTAssertFalse(step(original)) }
+            XCTAssertEqual(shutter.guide, .turn)
+            XCTAssertFalse(turn.ready)
+            XCTAssertEqual(turn.reference, original)
+        }
+        for _ in 0..<2 { XCTAssertFalse(step(nil)) }
+        for _ in 0..<6 { XCTAssertFalse(step(other)) }
+        XCTAssertFalse(step(other, auto: false))
+        for _ in 0..<8 { XCTAssertFalse(step(other)) }
+        for _ in 0..<2 { XCTAssertFalse(step(nil)) }
+        for _ in 0..<6 { XCTAssertFalse(step(other)) }
+        time += 2
+        for _ in 0..<8 { XCTAssertFalse(step(other)) }
+        for _ in 0..<2 { XCTAssertFalse(step(nil)) }
+        for _ in 0..<6 { XCTAssertFalse(step(other)) }
+        XCTAssertTrue(step(other))
+        XCTAssertEqual(turn.reference, original)
+        // No saved() call. Simulate a failed write followed by the old page.
+        for _ in 0..<6 { XCTAssertFalse(step(original)) }
+        XCTAssertEqual(shutter.guide, .turn)
+    }
+
+    func testBookPrintHandlesPaddedCameraRowsAndInvalidInput() {
+        let width = 160
+        let height = 240
+        let stride = width * 4 + 64
+        var padded = [UInt8](repeating: 220, count: height * stride)
+        var packed = [UInt8](repeating: 220, count: height * width * 4)
+        for y in Swift.stride(from: 0, to: height, by: 20) {
+            for x in 0..<width {
+                padded[(y + 1) * stride + x * 4 + 1] = 40
+                packed[((y + 1) * width + x) * 4 + 1] = 40
+            }
+        }
+        let corners = [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        func sample(_ pixels: [UInt8], _ rowBytes: Int, _ q: [CGPoint]) -> [Int] {
+            pixels.withUnsafeBytes { BookPrint.sample($0, width: width, height: height, stride: rowBytes, corners: q) }
+        }
+        let grid = sample(packed, width * 4, corners)
+        XCTAssertEqual(grid.count, 384)
+        XCTAssertEqual(grid.max(), 60)
+        XCTAssertEqual(grid.min(), 0)
+        XCTAssertEqual(sample(padded, stride, corners), grid)
+        XCTAssertTrue(sample(Array(padded.dropLast()), stride, corners).isEmpty)
+        XCTAssertTrue(sample(packed, width * 4 - 1, corners).isEmpty)
+        XCTAssertTrue(sample(packed, width * 4, []).isEmpty)
+        var bad = corners
+        bad[1].x = .nan
+        XCTAssertTrue(sample(packed, width * 4, bad).isEmpty)
+    }
+
+    func testBookPrintKeepsRowsAlignedWhenTheTopEdgeIsFartherAway() {
+        let width = 160
+        let height = 960
+        let corners = [
+            CGPoint(x: 0.25, y: 0), CGPoint(x: 0.75, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1),
+        ]
+        // The far edge is half as wide as the near edge. Horizontal rules
+        // equally spaced on paper appear at v / (2 - v) on the camera.
+        var pixels = [UInt8](repeating: 220, count: height * width * 4)
+        for row in Swift.stride(from: 0, to: 24, by: 2) {
+            let v = (Double(row) + 0.5) / 24
+            let center = Int(v / (2 - v) * Double(height))
+            for y in (center - 1)...(center + 1) {
+                for x in 0..<width { pixels[(y * width + x) * 4 + 1] = 40 }
+            }
+        }
+        func sample(_ q: [CGPoint]) -> [Int] {
+            pixels.withUnsafeBytes {
+                BookPrint.sample($0, width: width, height: height, stride: width * 4, corners: q)
+            }
+        }
+        let grid = sample(corners)
+        XCTAssertEqual(grid.count, 384)
+        XCTAssertTrue(
+            grid.enumerated().allSatisfy { i, value in
+                value == ((i / 16).isMultiple(of: 2) ? 60 : 0)
+            })
+        XCTAssertTrue(sample(Array(repeating: .zero, count: 4)).isEmpty)
+        XCTAssertTrue(sample([corners[0], corners[2], corners[1], corners[3]]).isEmpty)
+    }
+
+    func testBookModeAcceptsDistinctSparsePagesAfterACompleteTurn() {
+        // Two lightly printed pages, each occupying one sixteenth of the
+        // grid, with no overlapping text. A few changed cells alone still
+        // cannot arm the shutter.
+        let left = (0..<384).map { $0 % 16 == 2 ? 55 : 4 }
+        let right = (0..<384).map { $0 % 16 == 13 ? 55 : 4 }
+        var turn = PageTurn(reference: left)
+        for _ in 0..<2 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
+        for _ in 0..<3 { XCTAssertFalse(turn.update(right, disrupted: false)) }
+        XCTAssertTrue(turn.update(right, disrupted: false))
+
+        var edited = left
+        for i in 0..<16 { edited[i] = 55 }
+        for _ in 0..<2 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
+        for _ in 0..<8 { XCTAssertFalse(turn.update(edited, disrupted: false)) }
+        XCTAssertFalse(turn.ready)
+    }
+
+    func testBookModeRejectsReframedPrintAfterLosingTheOutline() {
+        func pattern(_ dx: Int, _ dy: Int) -> [Int] {
+            var cells = [Int](repeating: 2, count: 16 * 24)
+            for y in 2...21 {
+                for x in 1...14 where (x * 7 + y * 11 + x * y) % 13 < 5 {
+                    cells[(y + dy) * 16 + x + dx] = dx == 0 && dy == 0 ? 60 : 48
+                }
+            }
+            return cells
+        }
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)] {
+            var turn = PageTurn(reference: pattern(0, 0))
+            for _ in 0..<3 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
+            for _ in 0..<8 { XCTAssertFalse(turn.update(pattern(dx, dy), disrupted: false)) }
+        }
+    }
+
     func testBookModeRejectsTransientDisruptionsAndSamePrint() {
         let a = (0..<384).map { $0.isMultiple(of: 3) ? 6 : 56 }
         let b = (0..<384).map { $0.isMultiple(of: 7) ? 54 : 3 }
