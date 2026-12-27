@@ -5,6 +5,9 @@ import Foundation
 var detector = LiveAnalysis()
 var shutter = LiveShutter()
 let input = FileHandle.standardInput
+let book = CommandLine.arguments.contains("--book")
+var turn = PageTurn()
+var priorPrint = [Int]()
 var prior: LiveFrame?
 var index = 0
 let byteCount = 432 * 768 * 4
@@ -16,7 +19,13 @@ while true {
     if data.isEmpty { break }
     guard data.count == 432 * 768 * 4 else { fatalError("Incomplete frame") }
     var frame = data.withUnsafeBytes { detector.read($0, width: 432, height: 768, stride: 432 * 4) }
-    let fired = shutter.update(frame, at: Double(index) / 8, auto: true)
+    let printGrid =
+        book && frame.problem == nil
+        ? data.withUnsafeBytes {
+            BookPrint.sample($0, width: 432, height: 768, stride: 432 * 4, corners: frame.corners)
+        }
+        : []
+    let fired = shutter.update(frame, at: Double(index) / 8, auto: true, turn: &turn, printGrid: printGrid)
     let earlier = fired && prior.map { FrameChoice.preferPrior($0, over: frame) } == true
     if earlier, let prior { frame = prior }
     prior = shutter.guide == .steady ? frame : nil
@@ -27,6 +36,11 @@ while true {
         ].map(String.init) + frame.corners.flatMap { ["\($0.x)", "\($0.y)"] }
     print(result.joined(separator: " "))
     fflush(stdout)
-    if fired { shutter.saved() }
+    if fired {
+        turn = PageTurn(reference: earlier ? priorPrint : printGrid)
+        if book { detector = LiveAnalysis() }
+        shutter.saved()
+    }
+    priorPrint = printGrid
     index += 1
 }

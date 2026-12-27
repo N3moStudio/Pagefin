@@ -12,7 +12,7 @@ The scanner preference and the recording controls are independent. Apple Scanner
 | live.sample | On guidance changes and about once per second. Fit 0 means missing, 1 edge fit, 2 print refinement and 3 tracked repair. Edge score is a heuristic vote on a 0–100 scale. Sharpness is a capped Laplacian measure scaled by 100. Luma is mean brightness, 0–255. Detail and clipped are fractions per thousand. Glare estimates a localized bright patch. |
 | live.performance | Input FPS counts delivered buffers, analysis FPS counts inspected buffers, dropped counts AVFoundation drops and misses counts inspected frames without a fit. Mean MS covers detector work. Peak MB is the process high-water mark in MiB. Input FPS cannot establish the display refresh rate. |
 | live.page, live.crop | Manual shutter and crop decisions, wait and save durations, input and output sizes. Corners run clockwise from top left in thousandths of the frame. Area and nearest margin use thousandths. Skew measures projected nonorthogonality. Jitter is maximum displacement in the 432 × 768 working image. Neither the score nor the corner estimates can verify ground truth on a phone. |
-| live.sharperFrame, live.bookTurn | The saved image came from the preceding eligible frame with its own corners, or the book mode accepted a changed print pattern after a disruption. Neither indicates OCR accuracy. |
+| live.sharperFrame, live.bookTurn | The saved image came from the preceding eligible frame with its own corners, or book mode saved a new page automatically after a disruption. Neither indicates OCR accuracy. |
 | live.undo, live.cancel, live.writeFailed | Removed pages, discarded batch and numeric save error. A replacement uses the normal comparison and undo flow. |
 | ocr.batch.start, ocr.completed, ocr.batch.end | Recognition starts after Done. Compare page count with the captured batch, then check time, passes and Vision’s mean confidence per page. Confidence estimates can disagree with transcription accuracy. |
 
@@ -160,6 +160,42 @@ The [manual compatibility workflow](../.github/workflows/compatibility.yml) buil
 Run **Product → Test** in Xcode, or use the [simulator script](../scripts/test-ios.sh). The [Actions workflow](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) also accepts manual runs. Select a host from the macOS 15 and 26 pools. The workflow selects an installed Xcode 26 and the script selects an available iPhone simulator. No provisioning profile or distribution certificate is required for that run. Open the run’s **Pagefin-simulator** artifact for its screenshots, log and Xcode test report. Artifacts expire after five days.
 
 VisionKit’s document camera requires an iPhone. In simulator Debug UI tests, the scanner screen supplies ordered generated page images to the same finish handler as VisionKit. Other fixtures use printed numbers 1, 2 and 3, a ruled invoice and a tilted page on a gray surface. The camera, its detection outline, exposure and shutter timing remain hardware checks. The test launch arguments isolate UI test scans in a dedicated directory. The reset argument clears that test directory in a debug build.
+
+## Book mode checks on the experimental scanner
+
+This work is on `fix/book-turn-duplicates`, based on `ae8eaf7`. Apple Scanner remains the default. In Pagefin Experimental, enable book mode to compare pages between automatic captures. The app keeps a small grid of print contrast in memory and replaces it after saving a page. It corrects for perspective before comparing neighboring positions, overall layout and fine print. A sheet that swings back while the camera settles cancels the new shot. The `live.bookTurn` event now follows a successful automatic save.
+
+The Linux replay uses the camera’s Swift comparison and shutter code. The generated tests cover a page swinging back, interruptions, a shifted or tilted sheet, sparse print, a failed save and two complete turns. A failed save is simulated by withholding the update to the saved page. No camera hardware or personal scans are involved.
+
+The [SmartDoc 2015](../scripts/replay/README.md) checks use recorded document images with labeled corners. Each staged trial repeats one frame six times, shows three blank frames, then repeats another frame nine times. The sheet can be the same or different. We used these examples during development. They measure repeatability under controlled conditions and cannot predict the success rate on a physical book.
+
+| Staged check | Trials | No first shot | Duplicates, baseline → new | Completed turns, baseline → new |
+| --- | ---: | ---: | ---: | ---: |
+| Frames 15 and 45, different layouts | 300 | 76 | 6/112 → 0/112 | 91/112 → 95/112 |
+| Frames 8 and 65, adjacent layouts | 300 | 66 | 4/117 → 0/117 | 83/117 → 86/117 |
+
+Across both sets the new code retained all 174 previously successful turns and captured seven more. It deferred 48 genuine turns and produced no wrong or extra captures. The baseline used the same staged trials with the prior sampling and shutter behavior.
+
+A missing first shot leaves no saved page to compare, so those trials are excluded from both rates. A deferred turn means the user would need to wait, reframe or tap the shutter. The replay checks each crop against the matching frame after the shutter fires and requires at least 90% overlap by intersection over union. It also fails on a duplicate or a drop below the baseline capture counts.
+
+In an additional local check, 56 staged transitions used moving footage before and after the interruption. The camera avoided duplicates on all 26 returning sheets and captured 23 of 26 new ones. Four trials lacked a first shot. This check used frames 32–40 and 18–26 of seven designs on each of the first four backgrounds, with a steady hold after each sequence. No incorrect or extra shots occurred.
+
+The continuous replay used every third frame from 150 single-document SmartDoc clips. On 8,346 frames, book mode captured 117 sheets correctly, skipped 33 and made no incorrect or extra captures. Those clips test camera motion with a single page. Physical page turns, autofocus and device latency still need iPhone testing.
+
+Swift tests passed on Linux, with 35 tests on this branch and 64 in a temporary copy containing the separate metadata, redaction, backup, OCR and faint-card changes. The portable suite also passed seven shutter tests, 2,500 stack operations and all 183 fully visible corner cases. Across the 694 bundled scenes, 331 targets were captured, 342 controls stayed idle and 21 targets were skipped. There were no incorrect or extra captures.
+
+The iOS 26 source passed syntax checks. The [iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) for Build 9 remains blocked before startup by GitHub billing. This branch has no simulator or device verification.
+
+To repeat the two staged sets and continuous replay, set `SMARTDOC15` to the extracted dataset folder containing `metadata.csv.gz` and use the [portable dependencies](#portable-checks).
+
+~~~sh
+bash scripts/test-portable.sh
+out=build/portable
+p=scripts/replay/live
+python3 "$p/book.py" "$out/portrait" --pages "$SMARTDOC15" --out "$out/book.csv"
+python3 "$p/book.py" "$out/portrait" --pages "$SMARTDOC15" --alternate --out "$out/adjacent.csv"
+python3 "$p/replay.py" "$out/portrait" --book --pages "$SMARTDOC15" --out "$out/book-video.csv"
+~~~
 
 ## Tool screens
 

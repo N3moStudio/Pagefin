@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 import cv2 as cv
@@ -35,7 +36,7 @@ COLUMNS = [
 ]
 
 
-def run(binary, source, name, sequence):
+def run(binary, source, name, sequence, *, book=False):
     report = {
         "source": source,
         "clip": name,
@@ -48,7 +49,7 @@ def run(binary, source, name, sequence):
     }
     reasons = Counter()
     with subprocess.Popen(
-        [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        [binary, "--book"] if book else [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
         previous_truth=None
         for index, (rgb, truth) in enumerate(sequence, 1):
@@ -123,7 +124,7 @@ def reference(path):
     return [(rgb, normalize(points, size))] * 5
 
 
-def replay(job):
+def replay(job, book=False):
     binary, source, name, path, rows, stride = job
     if source == "pages":
         sequence = paper(path, rows, stride)
@@ -133,7 +134,7 @@ def replay(job):
         sequence = card_frames(path)
     else:
         sequence = ((frame, None) for frame in frames(path))
-    return run(binary, source, name, sequence)
+    return run(binary, source, name, sequence, book=book)
 
 
 def jobs(args):
@@ -182,6 +183,7 @@ def main():
     parser.add_argument("--stride", type=int, default=3)
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--book", action="store_true", help="Check for duplicate book captures within each clip")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     tasks = list(jobs(args))
@@ -195,7 +197,7 @@ def main():
     ):
         writer = csv.DictWriter(fp, COLUMNS, lineterminator="\n")
         writer.writeheader()
-        for row in pool.map(replay, tasks):
+        for row in pool.map(replay, tasks, repeat(args.book)):
             writer.writerow(row)
             fp.flush()
             totals[(row["source"], row["result"])] += 1

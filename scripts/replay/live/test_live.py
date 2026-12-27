@@ -26,6 +26,16 @@ def printed(background=55, paper=215, shift=0):
     return image
 
 
+def book_page(second=False, dx=0, dy=0):
+    image = np.full((768, 432), 55, np.uint8)
+    image[148:620, 41:391] = 215
+    x = 194 if second else 60
+    for i in range(10):
+        cv.putText(image, "Budget 04" if second else "Volume 02", (x + dx, 186 + dy + 42 * i),
+                   cv.FONT_HERSHEY_SIMPLEX, .70, 20, 2, cv.LINE_AA)
+    return image
+
+
 class LiveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -36,10 +46,10 @@ class LiveTests(unittest.TestCase):
             ["bash", Path(__file__).with_name("build.sh"), cls.binary], check=True
         )
 
-    def process(self, frames):
+    def process(self, frames, *, book=False):
         outcomes = []
         with subprocess.Popen(
-            [self.binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            [self.binary] + (["--book"] if book else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE
         ) as proc:
             for frame in frames:
                 proc.stdin.write(cv.cvtColor(frame, cv.COLOR_GRAY2BGRA).tobytes())
@@ -79,6 +89,31 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(
             [i for i, e in enumerate(self.process(frames)) if e[0]], [3, 30]
         )
+
+    def test_book_holds_if_a_page_swings_back_before_the_shutter(self):
+        a, b = book_page(), book_page(second=True)
+        blank = np.full_like(a, 124)
+        for duration in (3, 4, 5, 6):
+            with self.subTest(duration=duration):
+                frames = [a] * 6 + [blank] * 3 + [b] * duration + [a] * 10
+                result = self.process(frames, book=True)
+                self.assertEqual([i for i, e in enumerate(result) if e[0]], [3])
+
+    def test_book_holds_after_reframing_the_same_print(self):
+        a = book_page()
+        blank = np.full_like(a, 124)
+        for dx, dy in ((11, 9), (0, 19), (-10, 20)):
+            with self.subTest(dx=dx, dy=dy):
+                frames = [a] * 6 + [blank] * 3 + [book_page(dx=dx, dy=dy)] * 10
+                result = self.process(frames, book=True)
+                self.assertEqual([i for i, e in enumerate(result) if e[0]], [3])
+
+    def test_book_accepts_two_complete_turns(self):
+        a, b = book_page(), book_page(second=True)
+        blank = np.full_like(a, 124)
+        frames = [a] * 6 + [blank] * 3 + [b] * 10 + [blank] * 3 + [a] * 10
+        result = self.process(frames, book=True)
+        self.assertEqual([i for i, e in enumerate(result) if e[0]], [3, 15, 28])
 
     def test_glare_focus_and_darkness(self):
         glare = printed()
