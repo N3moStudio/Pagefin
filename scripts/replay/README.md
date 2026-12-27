@@ -1,5 +1,7 @@
 # Replaying document detection
 
+[Card recovery](RECOVERY.md) covers 120 ID and passport clips, a motion check and a separate audit of narrow reflections. Enable the additional motion check with `--recover` on MIDV.
+
 The [card, passport and receipt report](FORMAT_TESTS.md) compares 100 ID videos, 47 mixed-document clips and five distraction videos. The two additional profiles run offline.
 
 [Motion checks and independent footage](FIELD_TESTS.md) covers the ten recovered late starts and 117 new videos. The updated shutter is available with `--motion`. The iPhone app continues to use VisionKit.
