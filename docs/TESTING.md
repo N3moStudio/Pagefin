@@ -91,6 +91,28 @@ The experimental-camera UI test checks Apple’s default, persists the Pagefin c
 
 [Import, tool sources and diagnostics](../design/native/import.png) · [Settings and themes](../design/native/preferences.png) · [Review and cleanup](../design/native/cleanup.png)
 
+## Automatic filing on `fix/automatic-filing-evidence`
+
+Previously, a receipt matching “Tax” could send an unrelated letter imported alongside it to the same folder. A weak or disputed reading of “Tax” could also authorize a copy. Four regression assertions reproduced these decisions on the original code.
+
+Each selected file or photo now needs a clear keyword match for the same favorite. One PDF or camera session counts as a single document, so a heading can cover its continuation pages. Page counts exist only during import. No source paths are saved for matching. Automatic filing still requires a single approved rule and readable pages without quality or page-order warnings.
+
+A line below 0.65 confidence, a flagged word or a conflicting reading cannot supply the required keyword. Embedded text without confidence scores and corrected text remain eligible. A weak match can still appear in Review. Selecting a suggested folder asks for confirmation with the destination, format and page count. An explicitly launched favorite keeps its existing behavior.
+
+Run the synthetic filing check independently of any storage provider.
+
+~~~sh
+mkdir -p build
+swiftc -O Pagefin/Core/*.swift scripts/filing-check/main.swift -o build/filing-check
+build/filing-check
+~~~
+
+The check covers six readings at each of four page positions and all eight ways to group the pages into files. All 10,368 decisions agreed with the expected result. Of those, 912 qualified for a copy and 9,456 stayed local. The check never writes a document.
+
+On Linux, `swift test` passed 34 tests. `bash scripts/test-portable.sh` passed 2,500 stack edits, all 183 fully visible corner cases, four shutter tests and 694 camera scenes. The replay recorded 331 correct captures, 342 idle controls, 21 skips and zero wrong or extra captures. A separate temporary checkout combining the seven earlier fixes passed 76 Swift tests.
+
+Device and simulator syntax checks passed. GitHub blocked [the Build 9 iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) before startup due to billing. The new `testMixedPDFImportKeepsAllPagesLocalForReview` and the confirmation UI still need iOS verification. With synthetic files, check that canceling the three-page confirmation leaves the scan intact and the destination empty.
+
 ## Earlier runs
 
 [An earlier full suite](https://github.com/N3moStudio/Pagefin/actions/runs/51884762510) passed on iPhone 17 Simulator, iOS 26.2, Xcode 26.3. All 12 core and processing tests and six UI tests passed. The unsigned iPhone Release build compiled successfully. This run also checks that Scan leaves About unobstructed and that both PDF actions appear in the Library menu. The [previous full suite](https://github.com/N3moStudio/Pagefin/actions/runs/51883637793) passed before the Settings layout adjustment.

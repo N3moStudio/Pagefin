@@ -1,5 +1,6 @@
 import AppIntents
 import PDFKit
+import UIKit
 import XCTest
 
 @testable import Pagefin
@@ -26,6 +27,46 @@ final class AutomationTests: XCTestCase {
         XCTAssertEqual(PDFDocument(url: url)?.pageCount, 1)
         try store.update { $0.items.removeLast() }
         XCTAssertEqual(store.preferred, first)
+    }
+
+    @MainActor func testMixedPDFImportKeepsAllPagesLocalForReview() async throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(folder: root.appendingPathComponent("Library"))
+        let archive = try XCTUnwrap(library.archive)
+        let favorites = Favorites(directory: root)
+        // An attempted export would surface an error. Never resolve a real provider bookmark.
+        let rule = ExportFavorite(name: "Taxes", bookmark: Data([1]), keywords: "Tax", automatic: true)
+        try favorites.update { $0.items = [rule] }
+        let invoice = root.appendingPathComponent("invoice.pdf")
+        let letter = root.appendingPathComponent("letter.pdf")
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 360, height: 480))
+        for (url, lines) in [(invoice, ["Tax receipt", "Charges"]), (letter, ["Private letter"])] {
+            try renderer.writePDF(to: url) { context in
+                for line in lines {
+                    context.beginPage()
+                    (line as NSString).draw(
+                        at: CGPoint(x: 30, y: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 22)])
+                }
+            }
+        }
+        let session = Session(
+            scan: Scan(), store: library, archive: archive, route: .choose, tool: nil, favorites: favorites)
+        session.importFiles([invoice, letter])
+        let deadline = ContinuousClock.now + .seconds(30)
+        while session.progress != nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNil(session.progress)
+        XCTAssertNil(session.message)
+        XCTAssertNil(session.filed)
+        XCTAssertNil(session.favoriteShare)
+        XCTAssertEqual(session.suggestions, [rule])
+        XCTAssertFalse(session.canFileNewBatch)
+        XCTAssertEqual(session.document.pages.count, 3)
+        XCTAssertEqual(try archive.load().first?.pages, session.document.pages)
+        // The same pages in one PDF would qualify. Only the file boundary should stop this export.
+        XCTAssertEqual(ExportFavorite.automaticDestination([rule], scan: session.document), rule)
     }
 
     @MainActor func testLaunchers() async throws {
