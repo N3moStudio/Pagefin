@@ -22,13 +22,13 @@ For a brief device check, capture two ordinary printed pages, pause over the fir
 
 ## Build 9 verification
 
-[Track the simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52076265603) · [Camera checks](../scripts/replay/live/BUILD9.md) · [Build guide](BUILD9.md)
+The [integrated iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52166157068) at `4482825` compiled the iPhone Release target with Xcode 26.3 and passed 114 unit and processing tests and 18 UI tests. The separate dark appearance run also passed. This includes the library, redaction, backup, OCR, camera, retake and filing fixes described below. The earlier pending notes describe each branch before integration. The main workflow repeats the suite before packaging an unsigned device build.
 
-The [first iPhone 17 simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52072500480) compiled the release and passed all 56 processing and unit tests plus 14 of 15 UI tests. The new markup test matched two Close buttons in the view hierarchy. The test now targets the markup sheet by identifier and waits for the review controls. The final run did not start on a Mac. The markup test correction, per-page OCR controls and the new recovery cases still require simulator verification. No Build 9 IPA has been published. Release packaging follows the full simulator suite and a separate dark appearance rerun.
+The [camera workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52156084596) and the portable checks passed. The integrated Linux run covered 76 Swift tests, 2,500 stack operations, 183 fully visible corner cases and seven shutter checks. In 766 synthetic replay scenes the camera captured 360 targets correctly, left 390 controls idle and skipped 16 targets. No wrong or extra captures were recorded. The 12 very pale targets at 6/255 contrast were captured. These measurements do not predict results for every real camera or background.
 
-The camera source in dc58ab7 matches [the tested branch](https://github.com/N3moStudio/Pagefin/actions/runs/52075783831). The same camera passed all portable gates again at dc58ab7. The initial 430 scenes included 14 deferred upright documents and two deferred reference captures. In 144 shaded desk scenes the camera deferred five faint cards. All 60 targets in 120 new noisy scenes passed. None of the three checks reported an incorrect capture or duplicate. See [the separate video results](../scripts/replay/live/BUILD9.md).
+[Build guide](BUILD9.md) · [Video and camera test details](../scripts/replay/live/BUILD9.md)
 
-The final portable run passed 30 Swift tests, 2,500 stack edits, the 183 fully visible corner cases, four shutter tests and all three camera regression checks. Across those 694 scenes, 331 printed targets were captured correctly, 342 controls stayed idle and 21 targets were skipped. None triggered an incorrect or additional capture. The portable tests cover the shared Swift model, camera and export logic. Xcode separately tests Apple OCR on a sample page, interactive markup, redacted PDF output, coordinated backup logic and card restoration.
+## Branch test history
 
 ### Library recovery on `fix/library-metadata-recovery`
 
