@@ -2,7 +2,16 @@
 
 Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app and its file formats independently of the web prototype.
 
+## OCR checks in build 6
+
+- [Text recovery](../PagefinTests/TextRecoveryTests.swift) checks that a second reading can fill gaps without duplicating lines, dropping embedded text, combining table cells or overwriting a disputed number. It covers insertions, replacements, deletions and an empty transcript.
+- [Processing tests](../PagefinTests/ProcessingTests.swift) run Vision on a generated receipt, retry it, inspect the corrected PDF search layer through PDFKit, and import an image-based document under a digital header. These tests verify specific strings. They do not measure a general OCR accuracy rate.
+- On a phone, compare the original and the corrected version in a second PDF viewer. Try a subtotal with a decimal separator, a long account reference, accents and very small print. A visually clear scan is still essential. Verify the saved text again after reordering and exporting pages.
+- The [camera recovery benchmark](../scripts/replay/RECOVERY.md) runs separately from the app. Its crop scores cannot establish how accurately Vision reads the accepted images.
+
 ## Simulator builds
+
+[Build 6](https://github.com/N3moStudio/Pagefin/actions/runs/52058177327) passed 33 unit and processing tests and 12 UI tests on iPhone 17 Simulator with iOS 26.2 and Xcode 26.3. The dark appearance check also passed. Vision found the small receipt reference and the scanned body beneath a digital header. PDFKit read the corrected test string without the old value. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52059567461) published the [unsigned package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.6) from commit `d4b7099`. The 1,300,433-byte IPA has SHA-256 `7a7b03017ebe9039607274849887220b8e4f4d3f3f7c4e690df3f5b160859362`.
 
 [Build 5](https://github.com/N3moStudio/Pagefin/actions/runs/52049056403) passed 27 unit and processing tests and 12 UI tests on iPhone 17 Simulator with iOS 26.2 and Xcode 26.3. The separate dark mode run passed. The [release workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52050192994) published the [unsigned iPhone build](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.5) from commit d287d35. The SHA-256 checksum of the 1,290,040-byte IPA is 6e2f7f99d3aa84766d96e650b20e261c0bb25744e8cfb12ec4fecb331ece1a3f.
 

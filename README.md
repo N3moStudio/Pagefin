@@ -27,11 +27,19 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 - **Edit → Clean up page** shows an offset magnifier while you drag a crop corner. You can also erase marks in margins, adjust curved book pages or boost contrast. Check Preview, then Apply to refresh recognition. Restore original returns to the earliest image retained by Pagefin. Edits and erased marks can be recovered from that image. Use a separate redaction tool for sensitive content.
 - **Text** highlights words to check. Tap a suggestion to select it. Retry OCR or try the handwriting pass and review its result before tapping Done. Search the Library for Receipt, Invoice or Contract. **Edit → Category** lets you correct the guess.
 - **Tools → Tables to Excel** looks for tables on one page at a time. Pick a thumbnail, inspect and edit cells, then prepare the file. Each table on that page becomes a sheet. Cells are literal text so leading zeroes and identifiers survive. Convert amounts to numbers in Excel before calculating totals.
-- In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word and plain text use edited text. PDF search uses machine recognition of the page image.
+- In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word, plain text and the PDF search layer use your saved corrections. The visible page stays the same. Anyone reading the scan can still see the original text. Use a dedicated redaction tool to hide private details.
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Tap the theme at the bottom right of the preview to switch palettes. Find build information in About Pagefin.
 - To report a problem, go to **Settings → Diagnostics**. Enable **Detailed logging**, reproduce the issue, then turn logging off. Copy or share the report. Pagefin keeps up to 512 KB on this iPhone until you clear it. Logs omit page images, recognized text, file names and paths. Nothing is sent automatically.
 
-## Free tools in build 5
+## Reading small print in build 6
+
+Pagefin looks for smaller printed characters during the first on-device reading. With fewer than three lines or at least a quarter of lines below 65% confidence, it tries a second reading with increased contrast and sharpening. **Text → Retry OCR** always requests the additional pass. Pagefin preserves existing high-confidence lines, rejects overlapping duplicates and looks for missing lines. Check amounts and identifiers against the original before sharing.
+
+When a PDF contains just a typed header or footer and a scanned body, Pagefin can keep the typed text and read the body. The mixed-page check runs when the PDF contains up to six lines confined to the top and bottom fifths of the page. Other partial text layers may require **Retry OCR**.
+
+Corrections to existing lines keep their measured positions in the exported PDF. Added lines have approximate positions. If you delete the transcript, the app omits the search layer for that page. Some PDF viewers may recognize the image independently.
+
+## Free document tools
 
 ![Tools, Folders and signature pad in the simulator](design/native/build5.png)
 
@@ -71,13 +79,13 @@ The document tools below can start with a scan in Library. The buttons above you
 
 ## Test automation
 
-[Build 5 passed 39 tests on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/52049056403), followed by the dark contrast rerun. The [unsigned iPhone package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.5) requires signing. See [the scanner replay](scripts/replay/README.md) for prototype results on 24,889 labeled frames and what still requires a physical iPhone.
+[Build 6 passed 45 tests on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/52058177327), followed by the dark appearance rerun. The [unsigned iPhone package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.6) requires signing. The [card recovery benchmark](scripts/replay/RECOVERY.md) covers 120 ID and passport videos. The [general paper benchmark](scripts/replay/README.md) uses 24,889 labeled frames. Both are offline experiments.
 
 [GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml) runs the shared scheme on a macOS runner when app, project or test files change on main or in a pull request. You can also run it manually. Run `bash scripts/test-ios.sh` on a Mac for the same checks. Set `SIMULATOR_ID` to select a specific installed device. Results include the Xcode log, test bundle and screenshots from synthetic scans. The UI tests use a separate library. See [test coverage and device checks](docs/TESTING.md).
 
 ## Current limits
 
-- Imported PDFs keep extractable text and its position on each page. Image-only pages use OCR. A scanned copy preserves the visible page as an image. Interactive forms, signature validity, links and vector graphics remain in the source file. A partial text layer may need **Text → Retry OCR**.
+- Imported PDFs keep extractable text and its position on each page. Image-only pages use OCR. A scanned copy preserves the visible page as an image. Interactive forms, signature validity, links and vector graphics remain in the source file. Check the original against Review when the PDF mixes photos with typed text.
 - Page checks compare printed numbers, long matching transcripts and identical images. Review offers suggestions for gaps, duplicates and order. These checks can miss inconsistent numbering. Only the user can move or remove a page.
 - The handwriting option enhances ink and reruns Vision OCR. Check names, totals, cursive and unusual scripts manually. The book slider corrects a smooth bow. The eraser paints white over a selected area and cannot reconstruct hidden letters.
 - Test focus, perspective, glare, camera permissions, interruptions and sharing with installed apps on an actual iPhone. This is development software. Keep original documents backed up. Deleting a scan is permanent after confirmation.
