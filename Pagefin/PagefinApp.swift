@@ -47,15 +47,14 @@ private struct PagefinWindow: View {
                 .allowsHitTesting(privateWeb.visit == nil)
                 .accessibilityHidden(privateWeb.visit != nil)
             if let visit = privateWeb.visit, phase == .active {
-                PrivateWebSession(gate: privateWeb, visit: visit)
-                    .id(visit).transition(.identity)
+                PrivateWebSurface(gate: privateWeb, visit: visit) {
+                    PrivateWebSession(gate: privateWeb, visit: visit)
+                        .modifier(InterfaceSize(step: look.step))
+                        .environment(\.look, look)
+                        .tint(look.accent)
+                }
+                .id(visit).ignoresSafeArea(.container).transition(.identity)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            privateWeb.close()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification)) { _ in
-            privateWeb.close()
         }
         .onChange(of: phase) { _, next in
             if next != .active { privateWeb.close() }

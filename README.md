@@ -14,6 +14,10 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
+## Build 10 preview · Private web
+
+[Private web](docs/PRIVATE-WEB.md) opens Instagram in separate PIN-protected web profiles. Open it with the lock in **Settings → About Pagefin**. Scanning works independently of the website.
+
 ## Run the iPhone app
 
 Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. On a physical iPhone, sign Pagefin, PagefinWidgets and PagefinShare with the same team. The extension IDs end in .widgets and .share. Provision the same App Group for the host and share extension. [Installation notes](docs/BUILD9.md#installation-and-testing) The project has no external packages or signing credentials.

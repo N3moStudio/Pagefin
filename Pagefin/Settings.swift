@@ -281,6 +281,7 @@ struct About: View {
         ScrollView {
             VStack(spacing: 10) {
                 Image("Crease").resizable().frame(width: 74, height: 74).clipShape(.rect(cornerRadius: 17))
+                    .accessibilityLabel("Pagefin icon").accessibilityIdentifier("privateIcon")
                     .onLongPressGesture(minimumDuration: 0.8) { privateWeb.open() }
                 Text("Pagefin").font(.title2.bold())
                 Text("by N3moStudio").foregroundStyle(.secondary)

@@ -151,19 +151,29 @@ final class PrivateWebTests: XCTestCase {
         XCTAssertFalse(others.contains { $0.name == "PagefinTest" })
         await first.httpCookieStore.deleteCookie(cookie)
 
-        let gate = PrivateWebGate()
+        let notifications = NotificationCenter()
+        let gate = PrivateWebGate(notifications: notifications)
         let initial = gate.libraryID
         gate.open()
         let visit = try XCTUnwrap(gate.visit)
         XCTAssertNotEqual(initial, gate.libraryID)
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let surface = UIView()
+        gate.surface = surface
         gate.browser = webView
-        gate.close()
+        notifications.post(name: UIScene.willDeactivateNotification, object: nil)
+        XCTAssertTrue(surface.isHidden)
         XCTAssertTrue(webView.isHidden)
+        XCTAssertNil(gate.surface)
         XCTAssertNil(gate.visit)
         XCTAssertNil(gate.browser)
         gate.open()
         XCTAssertNotEqual(gate.visit, visit)
+        let keypad = UIView()
+        gate.surface = keypad
+        notifications.post(name: UIApplication.willResignActiveNotification, object: nil)
+        XCTAssertTrue(keypad.isHidden)
+        XCTAssertNil(gate.visit)
     }
 
     func testPINIsPersistentAndSecondSetupCannotReplaceIt() async throws {

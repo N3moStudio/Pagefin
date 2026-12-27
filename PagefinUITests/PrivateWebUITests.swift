@@ -12,12 +12,24 @@ final class PrivateWebUITests: XCTestCase {
             XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 30))
             button.tap()
         }
-        func openPrivate() {
+        func capture(_ title: String) {
+            let snapshot = XCTAttachment(screenshot: app.screenshot())
+            snapshot.name = title
+            snapshot.lifetime = .keepAlways
+            add(snapshot)
+        }
+        func openPrivate(holdIcon: Bool = false) {
             tap(app.tabBars.buttons["Settings"])
             let about = app.buttons["about"]
             if !about.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
             tap(about)
-            tap(app.buttons["openPrivate"])
+            if holdIcon {
+                let icon = app.descendants(matching: .any)["privateIcon"].firstMatch
+                XCTAssertTrue(icon.wait(for: \.isHittable, toEqual: true, timeout: 20))
+                icon.press(forDuration: 1.2)
+            } else {
+                tap(app.buttons["openPrivate"])
+            }
             XCTAssertTrue(app.buttons["privateKey1"].waitForExistence(timeout: 20))
             XCTAssertFalse(app.webViews.firstMatch.exists)
         }
@@ -32,11 +44,15 @@ final class PrivateWebUITests: XCTestCase {
         }
         let account = app.staticTexts["privateAccount"]
         openPrivate()
+        capture("Private PIN setup")
         let pin = "18640273"
         enter(pin)
         XCTAssertTrue(app.staticTexts["privatePrompt"].wait(for: \.label, toEqual: "Confirm your PIN", timeout: 10))
         enter(pin)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(
+            app.webViews.staticTexts["Local private browser fixture"].firstMatch.waitForExistence(timeout: 30))
+        capture("Local test profile")
         tap(app.buttons["privateAccounts"])
         tap(app.buttons["Add account"])
         XCTAssertTrue(account.wait(for: \.label, toEqual: "Account 2", timeout: 20))
@@ -48,7 +64,8 @@ final class PrivateWebUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state == .runningBackgroundSuspended)
         app.activate()
         checkLibrary()
-        openPrivate()
+        capture("Library after Home")
+        openPrivate(holdIcon: true)
         enter("00000000")
         XCTAssertTrue(app.staticTexts["privateError"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.webViews.firstMatch.exists)

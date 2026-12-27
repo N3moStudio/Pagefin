@@ -2,10 +2,22 @@ import SwiftUI
 import WebKit
 
 @MainActor @Observable
-final class PrivateWebGate {
+final class PrivateWebGate: NSObject {
     private(set) var visit: UUID?
     private(set) var libraryID = UUID()
     @ObservationIgnored weak var browser: WKWebView?
+    @ObservationIgnored weak var surface: UIView?
+
+    init(notifications: NotificationCenter = .default) {
+        super.init()
+        // UIKit posts both on the main thread. Hide even when the user
+        // glances at the app switcher without fully entering the background.
+        for name in [UIApplication.willResignActiveNotification, UIScene.willDeactivateNotification] {
+            notifications.addObserver(self, selector: #selector(deactivate(_:)), name: name, object: nil)
+        }
+    }
+
+    @objc private func deactivate(_ note: Notification) { close() }
 
     func open() {
         guard visit == nil else { return }
@@ -18,12 +30,43 @@ final class PrivateWebGate {
         guard visit != nil else { return }
         // Do this synchronously, before the system snapshots the scene. Do not
         // rely on the completion of a sheet dismissal or on SwiftUI layout.
-        browser?.isHidden = true
-        browser?.endEditing(true)
-        browser?.stopLoading()
-        browser?.pauseAllMediaPlayback(completionHandler: nil)
+        surface?.isHidden = true
+        surface = nil
+        browser?.retireFromPagefin()
         browser = nil
         visit = nil
+    }
+}
+
+// Keep the entire browser, toolbar and PIN prompt on a single surface
+// above the already visible Library. Hiding it needs no layout pass.
+struct PrivateWebSurface<Content: View>: UIViewControllerRepresentable {
+    let gate: PrivateWebGate
+    let visit: UUID
+    @ViewBuilder var content: Content
+
+    func makeUIViewController(context: Context) -> UIHostingController<Content> {
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        host.view.isHidden = gate.visit != visit
+        if gate.visit == visit { gate.surface = host.view }
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<Content>, context: Context) {
+        if gate.visit == visit { host.rootView = content }
+    }
+}
+
+extension WKWebView {
+    fileprivate func retireFromPagefin() {
+        guard !isHidden else { return }
+        isHidden = true
+        endEditing(true)
+        navigationDelegate = nil
+        stopLoading()
+        pauseAllMediaPlayback(completionHandler: nil)
+        closeAllMediaPresentations(completionHandler: nil)
     }
 }
 
@@ -229,14 +272,10 @@ struct PrivateWebSession: View {
                 "Clear this account on this iPhone?", isPresented: $showClear, titleVisibility: .visible
             ) {
                 Button("Clear sign-in", role: .destructive) {
-                    working = true
-                    connection.view?.stopLoading()
-                    let store = WKWebsiteDataStore(forIdentifier: current)
-                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
-                        guard gate.visit == visit else { return }
-                        working = false
-                        gate.close()
-                    }
+                    let store =
+                        connection.view?.configuration.websiteDataStore ?? WKWebsiteDataStore(forIdentifier: current)
+                    gate.close()
+                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -246,9 +285,7 @@ struct PrivateWebSession: View {
 
     private func switchTo(_ profile: UUID?) {
         guard gate.visit == visit, selected != profile else { return }
-        connection.view?.isHidden = true
-        connection.view?.stopLoading()
-        connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+        connection.view?.retireFromPagefin()
         connection = WebConnection()
         selected = profile
         error = nil
@@ -260,7 +297,7 @@ struct PrivateWebSession: View {
             if let notice = error ?? connection.notice {
                 Text(notice).font(.footnote).padding(8).accessibilityIdentifier("webNotice")
             }
-            AccountWebView(profile: profile, gate: gate, connection: connection)
+            AccountWebView(profile: profile, gate: gate, visit: visit, connection: connection)
                 .id(profile)
             HStack {
                 Button("Back", systemImage: "chevron.left") { connection.view?.goBack() }
@@ -298,7 +335,9 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         guard let view else { return }
         #if DEBUG && targetEnvironment(simulator)
         if fixture {
-            view.loadHTMLString("<html><body><h1>Local private browser fixture</h1></body></html>", baseURL: nil)
+            view.loadHTMLString(
+                "<html><head><meta name='viewport' content='width=device-width'></head><body><p>Local private browser fixture</p></body></html>",
+                baseURL: nil)
             return
         }
         #endif
@@ -381,6 +420,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
 private struct AccountWebView: UIViewRepresentable {
     let profile: UUID
     let gate: PrivateWebGate
+    let visit: UUID
     let connection: WebConnection
 
     func makeUIView(context: Context) -> WKWebView {
@@ -390,6 +430,10 @@ private struct AccountWebView: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = false
         config.allowsAirPlayForMediaPlayback = false
         let view = WKWebView(frame: .zero, configuration: config)
+        guard gate.visit == visit else {
+            view.isHidden = true
+            return view
+        }
         view.allowsLinkPreview = false
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = connection
@@ -402,9 +446,6 @@ private struct AccountWebView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ view: WKWebView, coordinator: ()) {
-        view.isHidden = true
-        view.navigationDelegate = nil
-        view.stopLoading()
-        view.pauseAllMediaPlayback(completionHandler: nil)
+        view.retireFromPagefin()
     }
 }
