@@ -1,0 +1,104 @@
+"""Small deterministic scenes for the committed iPhone detector and shutter."""
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+
+
+def printed(background=55, paper=215, shift=0):
+    image = np.full((768, 432), background, np.uint8)
+    image[148:620, 41 + shift : 391 + shift] = paper
+    for y in range(180, 596, 50):
+        cv.putText(
+            image,
+            "Marina Studio",
+            (55 + shift, y),
+            cv.FONT_HERSHEY_SIMPLEX,
+            0.60,
+            10,
+            1,
+            cv.LINE_AA,
+        )
+    return image
+
+
+class LiveTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.binary = Path(temp.name, "replay")
+        subprocess.run(
+            ["bash", Path(__file__).with_name("build.sh"), cls.binary], check=True
+        )
+
+    def process(self, frames):
+        outcomes = []
+        with subprocess.Popen(
+            [self.binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        ) as proc:
+            for frame in frames:
+                proc.stdin.write(cv.cvtColor(frame, cv.COLOR_GRAY2BGRA).tobytes())
+                proc.stdin.flush()
+                values = proc.stdout.readline().decode().split()
+                self.assertIn(len(values), (8, 16))
+                outcomes.append(
+                    (int(values[0]), int(values[1]), list(map(float, values[8:])))
+                )
+            proc.stdin.close()
+            self.assertEqual(proc.wait(), 0)
+        return outcomes
+
+    def test_dark_and_light_desks_use_same_coordinates(self):
+        for background in [22, 65, 115, 160, 190]:
+            events = self.process([printed(background, 245)] * 8)
+            self.assertEqual([i for i, e in enumerate(events) if e[0]], [3])
+            for x, y in zip(
+                events[3][2],
+                [
+                    41 / 432,
+                    148 / 768,
+                    391 / 432,
+                    148 / 768,
+                    391 / 432,
+                    620 / 768,
+                    41 / 432,
+                    620 / 768,
+                ],
+            ):
+                self.assertAlmostEqual(x, y, delta=0.012)
+
+    def test_page_turn_and_temporary_dropout(self):
+        sheet = printed()
+        clear = np.full_like(sheet, 124)
+        frames = [sheet] * 8 + [clear] * 5 + [sheet] * 6 + [clear] * 8 + [sheet] * 9
+        self.assertEqual(
+            [i for i, e in enumerate(self.process(frames)) if e[0]], [3, 30]
+        )
+
+    def test_glare_focus_and_darkness(self):
+        glare = printed()
+        cv.circle(glare, (216, 330), 67, 255, -1)
+        for guide, image in [
+            (4, glare),
+            (6, cv.GaussianBlur(printed(), (19, 19), 6)),
+            (3, np.full_like(glare, 24)),
+        ]:
+            result = self.process([image] * 6)
+            self.assertEqual(result[-1][1], guide)
+            self.assertFalse(any(e[0] for e in result))
+
+    def test_motion_and_blank_rectangles(self):
+        moving = [printed(shift=15 * (-1) ** i) for i in range(10)]
+        blank = np.full((768, 432), 75, np.uint8)
+        blank[144:624, 43:389] = 238
+        result = self.process(moving + [blank] * 8)
+        self.assertFalse(any(e[0] for e in result))
+
+
+if __name__ == "__main__":
+    unittest.main()

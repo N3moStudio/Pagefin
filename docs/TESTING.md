@@ -2,6 +2,29 @@
 
 Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app and its file formats independently of the web prototype.
 
+## Camera measurements
+
+The scanner preference and the recording controls are independent. Apple Scanner is the default. Settings → Diagnostics → Detailed logging records session events, OCR confidence and processing durations. Camera measurements appears only while logging is on. It adds events for Pagefin Experimental. Disabling logging resets this extra switch. No test report is uploaded automatically. The rotating log holds up to 512 KB on the iPhone.
+
+| Event | How to read it |
+| --- | --- |
+| live.start, live.stop | Session duration, camera measurement state, single-page replacement and current page count. A background and foreground cycle starts a fresh measurement interval. |
+| live.sample | On guidance changes and about once per second. Fit 0 means missing, 1 edge fit, 2 print refinement and 3 tracked repair. Edge score is a heuristic vote on a 0–100 scale. Sharpness is a capped Laplacian measure scaled by 100. Luma is mean brightness, 0–255. Detail and clipped are fractions per thousand. Glare estimates a localized bright patch. |
+| live.performance | Input FPS counts delivered buffers, analysis FPS counts inspected buffers, dropped counts AVFoundation drops and misses counts inspected frames without a fit. Mean MS covers detector work. Peak MB is the process high-water mark in MiB. Input FPS cannot establish the display refresh rate. |
+| live.page, live.crop | Manual shutter and crop decisions, wait and save durations, input and output sizes. Corners run clockwise from top left in thousandths of the frame. Area and nearest margin use thousandths. Skew measures projected nonorthogonality. Jitter is maximum displacement in the 432 × 768 working image. Neither the score nor the corner estimates can verify ground truth on a phone. |
+| live.undo, live.cancel, live.writeFailed | Removed pages, discarded batch and numeric save error. A replacement uses the normal comparison and undo flow. |
+| ocr.batch.start, ocr.completed, ocr.batch.end | Recognition starts after Done. Compare page count with the captured batch, then check time, passes and Vision’s mean confidence per page. Confidence estimates can disagree with transcription accuracy. |
+
+Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 reflection, 5 angle, 6 focus, 7 stabilize, 8 ready, 9 turn the page and 10 low edge confidence. If the scanner waits for a page turn, move the sheet away to reveal a clear background or press the shutter. A manual shot with an uncertain outline retains the entire frame.
+
+For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
+
+## Build 7 verification
+
+[GitHub Actions](https://github.com/N3moStudio/Pagefin/actions/runs/52062361471) passed 37 unit and processing tests and 13 UI tests on iPhone 17 Simulator with iOS 26.5 and Xcode 26.6. The dark appearance rerun passed separately. [Release verification](https://github.com/N3moStudio/Pagefin/actions/runs/52063615660) used the tested device binary from commit `0b4aa6b`.
+
+The experimental-camera UI test checks Apple’s default, persists the Pagefin choice across relaunch, turns on both recording switches, captures a generated page automatically, captures manually, undoes the last shot and submits two pages. It verifies Review and the presence of crop and OCR events, then switches back to Apple. This uses generated camera buffers. The standard Apple UI fixture exercises the completion callback. Real focus, rotation, torch, thermal performance and permissions remain hardware checks.
+
 ## OCR checks in build 6
 
 - [Text recovery](../PagefinTests/TextRecoveryTests.swift) checks that a second reading can fill gaps without duplicating lines, dropping embedded text, combining table cells or overwriting a disputed number. It covers insertions, replacements, deletions and an empty transcript.

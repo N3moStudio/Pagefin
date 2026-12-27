@@ -6,7 +6,7 @@
 
 **Native developer build · iPhone · iOS 26+**
 
-Pagefin opens Apple’s document scanner directly and runs on-device text recognition when you finish scanning. It reads text, looks for tables and stores documents on the iPhone. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, Excel workbook, plain text, JPEG or PNG.
+Pagefin opens Apple’s document scanner by default and runs on-device text recognition when you finish scanning. It reads text, looks for tables and stores documents on the iPhone. The app works without signing in. It can import images and PDFs, then export a searchable PDF, editable Word document, Excel workbook, plain text, JPEG or PNG.
 
 [![Pagefin iPhone tests](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml/badge.svg)](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml)
 
@@ -18,7 +18,7 @@ Pagefin opens Apple’s document scanner directly and runs on-device text recogn
 
 Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **Pagefin** scheme and an **iPhone running iOS 26 or later**. Press **⌘R** to run or **⌘U** to test. For a physical iPhone choose your team in Signing & Capabilities. The project has no external packages or signing credentials.
 
-- On **iPhone**, tap Scan on Library, Tools or Settings. Apple handles page detection, automatic or manual shutter, corners and perspective correction. Keep scanning until the batch is ready, then finish in the system camera. Adjust any cut-off edges there. Pagefin cannot recover anything outside the image Apple returns.
+- On **iPhone**, tap Scan on Library, Tools or Settings. By default, Apple handles page detection, automatic or manual shutter, corners and perspective correction. Keep scanning until the batch is ready, then finish in the system camera. Adjust any cut-off edges there. Pagefin cannot recover anything outside the image Apple returns.
 - Pagefin saves the returned pages in order, recognizes their text and opens Review. If interrupted during recognition, open the draft to finish the remaining pages.
 - **Import** offers **Files** and **Photos**. Tools use this same picker for external documents. The simulator can import real test files. The UI tests simulate the scanner’s completed batch with generated images.
 - Hold **Scan** and choose **Add to last scan**. Hold a library row for **Add pages** or choose **Import** for a new document. Open a scan and choose **Edit → Document tools**, or start in Tools with a one-off copy from Files or Photos.
@@ -30,6 +30,19 @@ Open [Pagefin.xcodeproj](Pagefin.xcodeproj) in Xcode 26 or later. Select the **P
 - In **Export**, choose PDF and a size limit, prepare the file and check its actual size in the result. Inspect the PDF before sharing. Use a smaller page range if the limit is too low. Word, plain text and the PDF search layer use your saved corrections. The visible page stays the same. Anyone reading the scan can still see the original text. Use a dedicated redaction tool to hide private details.
 - In **Settings**, Appearance defaults to Porcelain, Liquid Glass and Ultra compact. Tap the theme at the bottom right of the preview to switch palettes. Find build information in About Pagefin.
 - To report a problem, go to **Settings → Diagnostics**. Enable **Detailed logging**, reproduce the issue, then turn logging off. Copy or share the report. Pagefin keeps up to 512 KB on this iPhone until you clear it. Logs omit page images, recognized text, file names and paths. Nothing is sent automatically.
+
+[Compare Pagefin with QuickScan and CamScanner](docs/FEATURE-COMPARISON.md) · [What to build next](docs/FEATURE-COMPARISON.md#what-would-save-the-most-time-next)
+
+## Trying the camera in build 7
+
+Choose **Settings → Scanning → Scanner → Pagefin Experimental**. The selection applies to Scan, Add pages, Retake and the ID and passport layouts. Switch back to **Apple Scanner** there at any time. Imports still offer Files and Photos.
+
+1. Hold the phone upright. Frame all four corners against a contrasting surface. Try the torch in dim light. Tilt the phone slightly if the reflection warning appears.
+2. **Auto** waits for a steady outline with sufficient detail. Move the sheet clear of the camera before presenting the next page. If the background has a busy pattern or paper remains in view, use the white shutter for the next page. Tap **Auto** to change to **Manual**. The white shutter works in either mode.
+3. Tap the thumbnail to undo the last capture. **Done** sends the batch to Pagefin for recognition. Check the crop and text in Review. Automatic cropping can lose margins. A manual shot keeps the whole frame when the outline is uncertain.
+4. For a test report, enable both **Detailed logging** and **Camera measurements** in **Settings → Diagnostics** before opening Scan. Afterward, return to Diagnostics and tap Share. Stop logging and clear the report when finished.
+
+Experimental capture saves the analyzed video frame, using the 4K preset when available and HD otherwise. The camera holds pending pages in protected temporary files until Done. Only pages already handed off and staged can recover through drafts. [Replay results and remaining limitations](scripts/replay/live/README.md) · [How to read diagnostics](docs/TESTING.md#camera-measurements)
 
 ## Reading small print in build 6
 
@@ -43,7 +56,7 @@ Corrections to existing lines keep their measured positions in the exported PDF.
 
 ![Tools, Folders and signature pad in the simulator](design/native/build5.png)
 
-- **Scan** goes directly to Apple’s document camera. In Tools, **ID card** combines each pair of sides onto one page. **Passport** centers each scanned page on a white sheet. Check both layouts before sharing. They have no identity verification or exact physical sizing.
+- **Scan** opens the camera selected in Settings. In Tools, **ID card** combines each pair of sides onto one page. **Passport** centers each scanned page on a white sheet. Check both layouts before sharing. They have no identity verification or exact physical sizing.
 - **QR code** reads a live code or saved photo. Check the result before opening HTTPS links. The app never opens a scanned address automatically.
 - **Library → Folders** groups scans. The menu beside each row lets you move a scan or set a password. Tap Edit and drag the handles to reorder. Locks hide items inside Pagefin and reengage when it enters the background. The app uses iOS file protection and stores a salted password verifier. It does not separately encrypt each library item with its password. **Export → Require PDF password** protects an individual PDF copy. Regular Share, review copies and Print have no PDF password.
 - **Edit → Sign page** adds drawn ink to the selected image. Choose Place, drag on the page and adjust the size. Signing preserves the OCR text. No reusable signature or signing certificate is stored.
@@ -78,6 +91,8 @@ The document tools below can start with a scan in Library. The buttons above you
 [Batch review and cleanup](design/native/cleanup.png) · [OCR, Excel and Word](design/native/recognition.png) · [Sharing](design/native/sharing.png) · [Settings and themes](design/native/preferences.png) · [Import and diagnostics](design/native/import.png)
 
 ## Test automation
+
+[Build 7 passed 50 tests on iPhone 17 Simulator](https://github.com/N3moStudio/Pagefin/actions/runs/52062361471) and a separate dark-mode run. The [unsigned iPhone IPA](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.7) requires signing. See [the camera results](scripts/replay/live/README.md) for skips, duplicate checks and known crop failures.
 
 [Build 6 passed 45 tests on iPhone 17 Simulator with iOS 26.2](https://github.com/N3moStudio/Pagefin/actions/runs/52058177327), followed by the dark appearance rerun. The [unsigned iPhone package](https://github.com/N3moStudio/Pagefin/releases/tag/v0.1.0-beta.6) requires signing. The [card recovery benchmark](scripts/replay/RECOVERY.md) covers 120 ID and passport videos. The [general paper benchmark](scripts/replay/README.md) uses 24,889 labeled frames. Both are offline experiments.
 

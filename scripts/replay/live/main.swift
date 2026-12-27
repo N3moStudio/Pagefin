@@ -6,7 +6,13 @@ var detector = LiveAnalysis()
 var shutter = LiveShutter()
 let input = FileHandle.standardInput
 var index = 0
-while let data = try input.read(upToCount: 432 * 768 * 4), !data.isEmpty {
+let byteCount = 432 * 768 * 4
+while true {
+    var data = Data()
+    while data.count < byteCount, let block = try input.read(upToCount: byteCount - data.count), !block.isEmpty {
+        data.append(block)
+    }
+    if data.isEmpty { break }
     guard data.count == 432 * 768 * 4 else { fatalError("Incomplete frame") }
     let frame = data.withUnsafeBytes { detector.read($0, width: 432, height: 768, stride: 432 * 4) }
     let fired = shutter.update(frame, at: Double(index) / 8, auto: true)
