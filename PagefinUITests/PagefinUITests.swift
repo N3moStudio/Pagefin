@@ -306,13 +306,20 @@ final class PagefinUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 8))
             button.tap()
             let cancel = app.buttons["Cancel"].firstMatch
-            let presented = cancel.waitForExistence(timeout: 6) || !button.isHittable
-            XCTAssertTrue(presented, "The system picker must cover the source screen")
-            attach(name + " picker")
-            if cancel.isHittable {
-                cancel.tap()
-                XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            if action == "toolPhotos" {
+                // Photos replaces the loading sheet, including its Cancel button,
+                // when the remote picker connects. Wait for the real toolbar.
+                let ready = app.navigationBars["Photos"].buttons["Collections"].firstMatch
+                XCTAssertTrue(ready.waitForExistence(timeout: 25))
+                XCTAssertTrue(ready.wait(for: \.isHittable, toEqual: true, timeout: 10))
             }
+            XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+            XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertFalse(button.isHittable, "The system picker must cover the source screen")
+            attach(name + " picker")
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 12))
+            XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10))
             app.terminate()
         }
     }

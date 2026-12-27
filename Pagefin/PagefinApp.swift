@@ -186,7 +186,7 @@ struct Home: View {
                             begin(Scan(title: style.rawValue))
                             active?.captureStyle = style
                         }.padding(.horizontal).padding(.top, 10)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 9) {
                             ForEach(Tool.allCases) { tool in
                                 NavigationLink {
                                     ToolSource(
@@ -199,7 +199,7 @@ struct Home: View {
                                         Text(tool.rawValue).font(.headline).foregroundStyle(look.ink)
                                         Text(tool.detail).font(.subheadline).foregroundStyle(look.muted)
                                             .fixedSize(horizontal: false, vertical: true).frame(
-                                                minHeight: 34, alignment: .topLeading)
+                                                minHeight: 32, alignment: .topLeading)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(
                                         .vertical, 11
                                     )

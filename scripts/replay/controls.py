@@ -31,10 +31,13 @@ with tempfile.TemporaryDirectory() as temp:
     dest = Path(temp) / "detector"
     subprocess.run(["swiftc", "-O", root / "Pagefin/Core/PaperEdges.swift",
                     root / "scripts/replay/main.swift", "-o", dest], check=True)
-    results = subprocess.check_output([dest], input=b"".join(a.tobytes() for _,a in cases)).splitlines()
+    frames = b"".join(a.tobytes() for _,a in cases)
+    results = subprocess.check_output([dest], input=frames).splitlines()
+    contour = subprocess.check_output([dest, "--contour"], input=frames).splitlines()
 assert len(results) == len(cases)
 for name,flags in [
     ("Swift", [s!=b"-" for s in results]),
+    ("Swift contour", [s!=b"-" for s in contour]),
     ("OpenCV", [detect(a) is not None for _,a in cases])]:
     counts = Counter(k for (k,_),flag in zip(cases,flags) if flag)
     print(name, "outlines per 40 frames:", {k:counts[k] for k in sorted(set(k for k,_ in cases))})

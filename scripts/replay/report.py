@@ -7,29 +7,32 @@ import sys
 
 examples = Path(__file__).resolve().parents[2] / "PagefinTests/Replay"
 truth = json.loads((examples/"SmartDoc.json").read_text())
-samples = []
-counts = [[0,0] for _ in range(5)]
-triggers = []
-with open(sys.argv[1]) as file:
-    for row in csv.DictReader(file):
-        bg, doc, frame = row["frame"].split("/")
-        group = int(bg[-2:])-1
-        counts[group][0] += 1
-        counts[group][1] += int(float(row["iou"]) >= 0.90)
-        if int(row["shutter"]):
-            triggers.append(float(row["iou"]))
-        key = bg+"-"+str(int(frame[6:10]))
-        if doc != "datasheet001" or key not in truth:
-            continue
-        pairs = row["corner_pairs"]
-        coords = list(map(float,pairs.split())) if pairs != "-" else []
-        samples.append(dict(group=group, frame=int(frame[6:10]), truth=truth[key],
-                            corners=list(zip(coords[::2],coords[1::2])), score=float(row["iou"]),
-                            image=base64.b64encode((examples/(key+".jpeg")).read_bytes()).decode("ascii")))
-assert len(samples)==10 and sum(n for n,_ in counts)==24889
-total = sum(ok for _,ok in counts)
-good = sum(t >= .90 for t in triggers)
-info = {"counts":counts, "samples":samples}
+def read(path):
+    frames = []
+    counts = [[0,0] for _ in range(5)]
+    triggers = []
+    with open(path) as file:
+        for row in csv.DictReader(file):
+            bg, doc, frame = row["frame"].split("/")
+            group = int(bg[-2:])-1
+            counts[group][0] += 1
+            counts[group][1] += int(float(row["iou"]) >= 0.90)
+            if int(row["shutter"]):
+                triggers.append(float(row["iou"]))
+            key = bg+"-"+str(int(frame[6:10]))
+            if doc != "datasheet001" or key not in truth:
+                continue
+            pairs = row["corner_pairs"]
+            coords = list(map(float,pairs.split())) if pairs != "-" else []
+            frames.append(dict(key=key,group=group, frame=int(frame[6:10]), truth=truth[key],
+                               corners=list(zip(coords[::2],coords[1::2])), score=float(row["iou"])))
+    assert len(frames)==10 and sum(n for n,_ in counts)==24889
+    good = sum(t >= .90 for t in triggers)
+    return {"counts":counts,"samples":frames, "good":good, "poor":len(triggers)-good, "miss":150-len(triggers),
+            "total":sum(ok for _,ok in counts)}
+
+info = {"opencv":read(sys.argv[1]), "swift":read(sys.argv[2]),
+        "images":{name:base64.b64encode((examples/(name+".jpeg")).read_bytes()).decode("ascii") for name in truth}}
 html = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pagefin · Scanner replay</title>
@@ -54,7 +57,9 @@ button[aria-pressed=true]{background:#143d3a;color:white}
 <main>
 <header>Pagefin <span>Scanner research &nbsp; / &nbsp; Build 5</span></header>
 <h1>Would the shutter fire<br>at the right time?</h1>
-<p>The OpenCV prototype selected a good crop in <strong>GOOD of 150 clips</strong>. It chose a poor crop in POOR and stayed silent in SILENT. Keep Apple’s camera while we work on low contrast and clutter.</p>
+<p>We tried one capture rule with two detectors on the same 150 clips. Both struggled with clutter, so Pagefin keeps Apple’s camera. Use the buttons to compare the results.</p>
+<button id="swift">Pagefin · Swift</button> <button id="opencv">OpenCV</button>
+<p aria-live="polite"><strong id="good"></strong> good crops &nbsp; · &nbsp; <strong id="poor"></strong> poor crops &nbsp; · &nbsp; <strong id="miss"></strong> skipped</p>
 <section class="grid">
 <div>
 <h2>Check the corners</h2>
@@ -69,31 +74,37 @@ button[aria-pressed=true]{background:#143d3a;color:white}
 <small>Each scene includes 30 documents. The preview shows two frames from the first document.</small></div>
 </section>
 <section><h2>What passed?</h2>
-<p><strong>TOTAL of 24,889 frames</strong> cleared the 90% threshold. A correct frame has high overlap between the proposed crop and the labeled region, measured as intersection over union.</p>
+<p><strong><span id="total"></span> of 24,889 frames</strong> cleared the 90% threshold. A correct frame has high overlap between the proposed crop and the labeled region, measured as intersection over union.</p>
 <p>For automatic capture, we required four consecutive outlines. Each corner had to stay within six pixels of its latest position in the 384 × 216 test image. We scored the first eligible frame per clip. The detector never saw the labels.</p>
-<p>In a separate test the prototype mistook 40 of 40 synthetic dark screens for paper. The app still uses Apple’s scanner. This experiment measures a prototype on recorded footage. It cannot rank Apple or CamScanner, verify hardware focus, or measure live shutter lag.</p></section>
+<p>In a separate test OpenCV mistook all 40 synthetic dark screens for paper. The Swift detector rejected them. Swift is a helper for imported photos. OpenCV runs only in this experiment. This experiment measures a prototype on recorded footage. It cannot rank Apple or CamScanner, verify hardware focus, or measure live shutter lag.</p></section>
 <footer>Data from <a href="https://github.com/jchazalon/smartdoc15-ch1-dataset">SmartDoc 2015 Challenge 1</a>, CC BY 4.0. Jean-Christophe Burie et al., “ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc)”, ICDAR 2015. Test images display normalized corner annotations. <a href="https://github.com/N3moStudio/Pagefin/tree/main/scripts/replay">Method and sources</a>.</footer>
 </main>
 <script>
-const data=DATA, names=['Warm tabletop','Diagonal shadow','Bright side light','Pale surface','Cluttered desk'];
+const results=DATA, names=['Warm tabletop','Diagonal shadow','Bright side light','Pale surface','Cluttered desk'];
 const el=id=>document.getElementById(id);
-let group=0,frame=0;
+let group=0,frame=0,data;
 function draw(){
 const sample=data.samples.filter(x=>x.group===group)[frame];
-el('scene').src='data:image/jpeg;base64,'+sample.image;
+el('scene').src='data:image/jpeg;base64,'+results.images[sample.key];
 for(const [key,points] of [['found',sample.corners],['target',sample.truth]])el(key).setAttribute('points',points.map(([x,y])=>[1920*x,1080*y].join(',')).join(' '));
 el('score').textContent='Frame '+sample.frame+' · '+(sample.corners.length?(100*sample.score).toFixed(1)+'% overlap':'No outline');
 document.querySelectorAll('#bars button').forEach((button,index)=>button.setAttribute('aria-pressed',group===index));
 }
+function select(id){
+data=results[id];
+el('bars').replaceChildren();
+for(const key of ['good','poor','miss','total'])el(key).textContent=data[key].toLocaleString('en-US');
+for(const name of ['swift','opencv'])el(name).setAttribute('aria-pressed',name===id);
 data.counts.forEach(([n,hits],index)=>{
 let percent=100*hits/n;const b=document.createElement('button');
-b.innerHTML='<span>'+names[index]+'<span>'+percent.toFixed(1)+'%</span></span><i><b style="width:'+percent+'%"></b></i>';
+b.innerHTML='<span>'+names[index]+'<span>'+(percent>99.94 && percent<100?'&gt;99.9':percent.toFixed(1))+'%</span></span><i><b style="width:'+percent+'%"></b></i>';
 b.onclick=()=>{group=index;frame=0;draw()};el('bars').appendChild(b)});
+draw();
+}
+for(const id of ['swift','opencv'])el(id).onclick=()=>select(id);
 el('frame').onclick=()=>{frame=1-frame;draw()};
 el('showFound').oninput=e=>el('found').style.display=e.target.checked?'':'none';
 el('showTruth').oninput=e=>el('target').style.display=e.target.checked?'':'none';
-draw();
+select('swift');
 </script></html>"""
-for token,value in (("GOOD",good),("POOR",len(triggers)-good),("SILENT",150-len(triggers)),("TOTAL",f"{total:,}"),("DATA",json.dumps(info))):
-    html=html.replace(token,str(value))
-Path(sys.argv[2]).write_text(html)
+Path(sys.argv[3]).write_text(html.replace("DATA",json.dumps(info)))

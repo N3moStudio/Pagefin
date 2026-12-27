@@ -22,8 +22,8 @@ enum QRDecoder {
         {
             return payload
         }
-        if VNDetectBarcodesRequest.supportedRevisions.contains(VNDetectBarcodesRequestRevision1),
-            let value = read(page, revision: VNDetectBarcodesRequestRevision1)
+        if let alternate = VNDetectBarcodesRequest.supportedRevisions.first,
+            alternate != VNDetectBarcodesRequest.defaultRevision, let value = read(page, revision: alternate)
         {
             return value
         }

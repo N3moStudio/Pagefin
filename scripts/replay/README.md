@@ -18,10 +18,11 @@ curl -fLO https://github.com/jchazalon/smartdoc15-ch1-dataset/releases/download/
 echo "3acb8be143fc86c507d90d298097cba762e91a3abf7e2d35ccd5303e13a79eae  frames.tar.gz" | shasum -a 256 --check
 tar xzf frames.tar.gz
 python3 "$root/scripts/replay/run.py" . --out simple.csv
+python3 "$root/scripts/replay/run.py" . --contour --out swift.csv
 python3 "$root/scripts/replay/run.py" . --opencv --out contours.csv
 ~~~
 
-The portable detector checks long bright-to-dark transitions and requires three supported sides. The second command uses an experimental OpenCV contour finder outside the shipped app. Both see identical 384 by 216 grayscale images. We measure how much the proposed and labeled regions overlap, divided by the area covered by either one, in camera coordinates. SmartDoc's official score also corrects perspective. Treat this as an internal regression check. The many adjacent frames are correlated. A clip with one good frame does not guarantee a successful automatic capture.
+The portable detector checks long bright-to-dark transitions and requires three supported sides. The second command isolates Pagefin’s local contrast detector. The third uses an experimental OpenCV contour finder outside the shipped app. All three see identical 384 by 216 grayscale images. We measure how much the proposed and labeled regions overlap, divided by the area covered by either one, in camera coordinates. SmartDoc's official score also corrects perspective. Treat this as an internal regression check. The many adjacent frames are correlated. A clip with one good frame does not guarantee a successful automatic capture.
 
 ## What the December replay measured
 
@@ -38,14 +39,16 @@ The table describes the experimental OpenCV contour detector, using Pillow 13.0.
 
 109 of 150 clips had at least one strong frame. A simulated shutter that takes the first group of four consecutive outlines where each corner stays within six pixels of the latest estimate chose 100 good crops, 6 poor crops and skipped 44 clips. These are first attempts, with one capture allowed per clip. The trigger never sees the labels. A real shutter would also need focus checks, exposure, a cooldown and duplicate prevention.
 
+The added Swift detector measures local edge contrast and checks for a brighter interior along all four sides. It found 14,124 outlines, of which 14,113 met the same 90% threshold. It returned no outline for 10,765 frames. Its first steady capture was good in 87 clips and deferred in 63, with no poor first captures in this set. It missed every case in the cluttered scene. This detector supplements photo imports. Pagefin runs additional shape checks and Vision fallbacks on iPhone. The full benchmark isolates the detector.
+
 Run the two additional scripts with the same environment.
 
 ~~~sh
 python3 "$root/scripts/replay/controls.py"
-python3 "$root/scripts/replay/report.py" contours.csv Pagefin-scanner-replay.html
+python3 "$root/scripts/replay/report.py" contours.csv swift.csv Pagefin-scanner-replay.html
 ~~~
 
-The controls include 40 synthetic bright sheets and 200 non-paper frames. Both detectors found the 40 sheets and ignored flat, rippled, shadowed and tiled backgrounds. Only the OpenCV detector chose all 40 dark rectangles, an undesirable result if the camera is pointed toward a screen. These simple controls do not estimate real-world false capture rates.
+The controls include 40 synthetic bright sheets and 200 non-paper frames. All three detectors found the 40 sheets and ignored flat, rippled, shadowed and tiled backgrounds. Only the OpenCV detector chose all 40 dark rectangles, an undesirable result if the camera is pointed toward a screen. These simple controls do not estimate real-world false capture rates.
 
 ## Decision
 
