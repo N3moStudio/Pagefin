@@ -2,6 +2,13 @@ name: Pagefin iPhone tests
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Tests to run on a development branch. Main always runs all tests.
+        type: choice
+        default: full
+        options:
+          - full
+          - private-web
       host:
         description: macOS runner for the iOS 26 simulator
         type: choice
@@ -67,6 +74,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/PagefinDevice" \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
       - name: Test Pagefin on an iPhone simulator
+        env:
+          PAGEFIN_TEST_SUITE: ${{ inputs.suite || 'full' }}
         run: bash scripts/test-ios.sh
       - name: Package and validate the unsigned iPhone IPA
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

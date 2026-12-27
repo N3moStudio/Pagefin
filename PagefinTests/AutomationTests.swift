@@ -132,3 +132,61 @@ final class AutomationTests: XCTestCase {
     }
 }
 #endif
+
+#if targetEnvironment(simulator) && DEBUG
+import WebKit
+
+final class PrivateWebTests: XCTestCase {
+    @MainActor func testIsolatedCookiesAndImmediateScreenRemoval() async throws {
+        let first = WKWebsiteDataStore(forIdentifier: UUID())
+        let second = WKWebsiteDataStore(forIdentifier: UUID())
+        let cookie = try XCTUnwrap(
+            HTTPCookie(properties: [
+                .domain: "example.invalid", .path: "/", .name: "PagefinTest", .value: "first",
+            ]))
+        await first.httpCookieStore.setCookie(cookie)
+        let originals = await first.httpCookieStore.allCookies()
+        let others = await second.httpCookieStore.allCookies()
+        XCTAssertTrue(originals.contains { $0.name == "PagefinTest" })
+        XCTAssertFalse(others.contains { $0.name == "PagefinTest" })
+        await first.httpCookieStore.deleteCookie(cookie)
+
+        let gate = PrivateWebGate()
+        let initial = gate.libraryID
+        gate.open()
+        let visit = try XCTUnwrap(gate.visit)
+        XCTAssertNotEqual(initial, gate.libraryID)
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        gate.browser = webView
+        gate.close()
+        XCTAssertTrue(webView.isHidden)
+        XCTAssertNil(gate.visit)
+        XCTAssertNil(gate.browser)
+        gate.open()
+        XCTAssertNotEqual(gate.visit, visit)
+    }
+
+    func testPINIsPersistentAndSecondSetupCannotReplaceIt() async throws {
+        let service = "studio.n3mo.Pagefin.vaultTests." + UUID().uuidString
+        let vault = PrivateWebVault(service: service)
+        let first = try await vault.setUp("12345678")
+        let profiles = try await vault.addProfile(to: first)
+        XCTAssertEqual(Set(profiles).count, 2)
+        let reopened = PrivateWebVault(service: service)
+        do {
+            _ = try await reopened.setUp("23456789")
+            XCTFail("A second setup replaced the verifier")
+        } catch PrivateWebVault.Failure.unavailable {}
+        do {
+            _ = try await reopened.unlock("23456789")
+            XCTFail("Unlocked with a different PIN")
+        } catch PrivateWebVault.Failure.wrong {}
+        let restored = try await reopened.unlock("12345678")
+        XCTAssertEqual(restored, profiles)
+        try await reopened.changePIN("87654321", for: restored)
+        let unlocked = try await vault.unlock("87654321")
+        XCTAssertEqual(unlocked, profiles)
+        await reopened.eraseTestRecord()
+    }
+}
+#endif

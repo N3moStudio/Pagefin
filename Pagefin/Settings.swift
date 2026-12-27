@@ -248,6 +248,7 @@ struct Appearance: View {
 }
 
 struct About: View {
+    @Environment(PrivateWebGate.self) private var privateWeb
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static var version: String {
@@ -280,8 +281,19 @@ struct About: View {
         ScrollView {
             VStack(spacing: 10) {
                 Image("Crease").resizable().frame(width: 74, height: 74).clipShape(.rect(cornerRadius: 17))
+                    .onLongPressGesture(minimumDuration: 0.8) { privateWeb.open() }
                 Text("Pagefin").font(.title2.bold())
                 Text("by N3moStudio").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .trailing) {
+                        Button {
+                            privateWeb.open()
+                        } label: {
+                            Image(systemName: "lock").font(.footnote).frame(width: 44, height: 44)
+                        }
+                        .foregroundStyle(look.muted).accessibilityLabel("Private web")
+                        .accessibilityIdentifier("openPrivate")
+                    }
                 VStack {
                     ForEach(rows.indices, id: \.self) { i in
                         LabeledContent(rows[i].0, value: rows[i].1).padding(.vertical, 4)

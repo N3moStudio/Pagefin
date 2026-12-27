@@ -1304,3 +1304,40 @@ final class SnapshotHistoryTests: XCTestCase {
         XCTAssertThrowsError(try SnapshotPublication.verify(file, against: data + Data([1])))
     }
 }
+
+final class PrivateWebPolicyTests: XCTestCase {
+    func testOnlySecureInstagramAndSignInHostsCanNavigate() throws {
+        for address in [
+            "https://instagram.com/", "https://www.instagram.com/accounts/login/",
+            "https://accountscenter.instagram.com/", "https://www.facebook.com:443/login",
+        ] {
+            XCTAssertTrue(PrivateWebPolicy.allows(try XCTUnwrap(URL(string: address))))
+        }
+        for address in [
+            "http://www.instagram.com/", "https://instagram.com.example.org/", "https://fakeinstagram.com/",
+            "https://instagram.com@example.org/", "https://example.org@instagram.com/",
+            "https://instagram.com:8443/", "file:///private/test", "instagram://profile", "javascript:void(0)",
+        ] {
+            XCTAssertFalse(PrivateWebPolicy.allows(try XCTUnwrap(URL(string: address))))
+        }
+    }
+
+    func testPINRequiresEightASCIIDigitsAndFailedAttemptsSurviveRestart() throws {
+        XCTAssertTrue(PrivateWebPolicy.validPIN("01234567"))
+        for pin in ["", "1234567", "123456789", "١٢٣٤٥٦٧٨", " 1234567", "1234567a"] {
+            XCTAssertFalse(PrivateWebPolicy.validPIN(pin))
+        }
+        let start = Date(timeIntervalSince1970: 100)
+        var attempts = PINAttempts()
+        for _ in 0..<4 { attempts.recordFailure(at: start) }
+        XCTAssertEqual(attempts.remaining(at: start), 0)
+        attempts.recordFailure(at: start)
+        let saved = try JSONEncoder().encode(attempts)
+        attempts = try JSONDecoder().decode(PINAttempts.self, from: saved)
+        XCTAssertEqual(attempts.remaining(at: start.addingTimeInterval(59.9)), 1)
+        let later = start.addingTimeInterval(60)
+        XCTAssertEqual(attempts.remaining(at: later), 0)
+        attempts.recordFailure(at: later)
+        XCTAssertEqual(attempts.remaining(at: later), 120)
+    }
+}

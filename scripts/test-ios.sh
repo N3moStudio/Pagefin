@@ -43,6 +43,17 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   xcrun simctl bootstatus "$device" -b
   xcrun simctl ui "$device" appearance light
 fi
+# A manual development run cannot produce the main branch release artifact.
+if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs/heads/feature/* && "${PAGEFIN_TEST_SUITE:-}" == private-web ]]; then
+  xcodebuild test "${target[@]}" -resultBundlePath "$base.xcresult" \
+    -only-testing:PagefinTests/PrivateWebPolicyTests \
+    -only-testing:PagefinTests/PrivateWebTests \
+    -only-testing:PagefinUITests/PrivateWebUITests 2>&1 | tee build/xcodebuild.log
+  grep -Fq 'testLockedWebProfilesAndBackgroundReturn]' build/xcodebuild.log
+  grep -Fq 'testPINIsPersistentAndSecondSetupCannotReplaceIt]' build/xcodebuild.log
+  grep -Fq 'testIsolatedCookiesAndImmediateScreenRemoval]' build/xcodebuild.log
+  exit 0
+fi
 xcodebuild test "${target[@]}" -resultBundlePath "$base.xcresult" 2>&1 | tee build/xcodebuild.log
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   xcrun simctl ui "$device" appearance dark

@@ -28,6 +28,7 @@ struct PagefinApp: App {
 // Resolve the palette inside the window, where SwiftUI has applied both the
 // device appearance and any override. Native labels and glass use that same scheme.
 private struct PagefinWindow: View {
+    @State private var privateWeb = PrivateWebGate()
     @AppStorage("step") private var step = 0
     @AppStorage("theme") private var theme = "Porcelain"
     @AppStorage("solid") private var solid = false
@@ -39,12 +40,31 @@ private struct PagefinWindow: View {
         let look = Look(
             name: theme, scheme: scheme, solid: solid || reduceTransparency,
             step: Look.labels.indices.contains(step) ? step : 0)
-        Home()
-            .modifier(InterfaceSize(step: look.step))
-            .environment(\.look, look)
-            .tint(look.accent)
-            .onChange(of: phase, initial: true) { _, value in logPhase(value) }
-            .onChange(of: look, initial: true) { _, value in logAppearance(value) }
+        ZStack {
+            Home()
+                .id(privateWeb.libraryID)
+                .environment(privateWeb)
+                .allowsHitTesting(privateWeb.visit == nil)
+                .accessibilityHidden(privateWeb.visit != nil)
+            if let visit = privateWeb.visit, phase == .active {
+                PrivateWebSession(gate: privateWeb, visit: visit)
+                    .id(visit).transition(.identity)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            privateWeb.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification)) { _ in
+            privateWeb.close()
+        }
+        .onChange(of: phase) { _, next in
+            if next != .active { privateWeb.close() }
+        }
+        .modifier(InterfaceSize(step: look.step))
+        .environment(\.look, look)
+        .tint(look.accent)
+        .onChange(of: phase, initial: true) { _, value in logPhase(value) }
+        .onChange(of: look, initial: true) { _, value in logAppearance(value) }
     }
 
     private func logPhase(_ value: ScenePhase) {
