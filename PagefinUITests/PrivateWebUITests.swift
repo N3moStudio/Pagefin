@@ -149,4 +149,105 @@ final class PrivateWebUITests: XCTestCase {
         openPrivate()
         XCTAssertEqual(app.staticTexts["privatePrompt"].label, "Enter Pagefin PIN")
     }
+
+    @MainActor func testTimedFaceIDCancellationRetryAndPINOnly() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-PrivateWebFixture", "-PrivateFaceIDFixture"]
+        app.launchEnvironment["PagefinTestKey"] = UUID().uuidString
+        app.launch()
+
+        let accounts = app.buttons["privateAccounts"]
+        let keypad = app.buttons["privateKey1"]
+        let retry = app.buttons["privateUseFaceID"]
+        let prompt = app.staticTexts["privatePrompt"]
+        let fixture = app.webViews.staticTexts["Local private browser fixture"].firstMatch
+
+        func tap(_ button: XCUIElement) {
+            XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            button.tap()
+        }
+        func capture(_ title: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = title
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        func enterFixturePIN() {
+            for digit in [4, 0, 8, 1] { tap(app.buttons["privateKey\(digit)"]) }
+        }
+        func openLockedWeb() {
+            tap(app.tabBars.buttons["Settings"])
+            let about = app.buttons["about"]
+            if !about.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
+            tap(about)
+            tap(app.buttons["openPrivate"])
+            XCTAssertTrue(keypad.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            XCTAssertFalse(app.webViews.firstMatch.exists)
+        }
+        func checkBrowser() {
+            XCTAssertTrue(fixture.waitForExistence(timeout: 30))
+            XCTAssertTrue(accounts.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            XCTAssertFalse(keypad.exists)
+        }
+        func closeBrowser() {
+            tap(accounts)
+            tap(app.buttons["Close private web"])
+            XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
+            XCTAssertFalse(app.webViews.firstMatch.exists)
+        }
+
+        openLockedWeb()
+        XCTAssertEqual(prompt.label, "Create Pagefin PIN")
+        XCTAssertFalse(retry.exists)
+        enterFixturePIN()
+        tap(app.buttons["privateNext"])
+        XCTAssertTrue(prompt.wait(for: \.label, toEqual: "Confirm Pagefin PIN", timeout: 10))
+        enterFixturePIN()
+        checkBrowser()
+
+        tap(accounts)
+        tap(app.buttons["Face ID & PIN"])
+        // The Hours picker is rendered only for Duration.
+        let hours = app.descendants(matching: .any)["faceIDHours"].firstMatch
+        XCTAssertTrue(hours.waitForExistence(timeout: 15))
+        capture("Face ID duration before enabling")
+        let enable = app.buttons["enablePrivateFaceID"]
+        if !enable.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
+        tap(enable)
+        XCTAssertTrue(prompt.wait(for: \.label, toEqual: "Confirm Pagefin PIN", timeout: 15))
+        XCTAssertFalse(retry.exists)
+        enterFixturePIN()
+        checkBrowser()
+        closeBrowser()
+
+        // The simulator cancels the first automatic prompt after enrollment.
+        // Neither the browser nor the account menu can appear before retry.
+        openLockedWeb()
+        XCTAssertTrue(
+            app.staticTexts["privateError"].wait(
+                for: \.label, toEqual: "Enter your PIN or try Face ID again.", timeout: 20))
+        XCTAssertTrue(retry.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        XCTAssertTrue(retry.isEnabled)
+        XCTAssertFalse(accounts.exists)
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+        capture("Canceled Face ID with PIN and retry")
+        tap(retry)
+        checkBrowser()
+
+        tap(accounts)
+        tap(app.buttons["Face ID & PIN"])
+        tap(app.buttons["disablePrivateFaceID"])
+        checkBrowser()
+        closeBrowser()
+
+        openLockedWeb()
+        XCTAssertEqual(prompt.label, "Enter Pagefin PIN")
+        XCTAssertFalse(retry.exists)
+        capture("PIN only after disabling Face ID")
+        enterFixturePIN()
+        checkBrowser()
+        closeBrowser()
+    }
 }

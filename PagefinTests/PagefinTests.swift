@@ -1516,3 +1516,36 @@ final class PINPauseTests: XCTestCase {
         XCTAssertNil(PINPause.Request.deadline(start).starting(at: end))
     }
 }
+
+final class FaceIDPreferenceTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private let state = Data([1, 7, 9])
+
+    func testTimedPreferenceHasExclusiveEndAndRejectsClockRollback() throws {
+        let window = try XCTUnwrap(PINPause.Request.duration(minutes: 15).starting(at: start))
+        let grant = FaceIDPreference(window: window, domain: state)
+        XCTAssertFalse(grant.active(at: start.addingTimeInterval(-1)))
+        XCTAssertTrue(grant.active(at: start))
+        XCTAssertTrue(grant.active(at: start.addingTimeInterval(899)))
+        XCTAssertFalse(grant.active(at: start.addingTimeInterval(900)))
+        let checked = start.addingTimeInterval(150)
+        XCTAssertTrue(grant.active(at: checked, lastCheck: checked))
+        XCTAssertFalse(grant.active(at: start.addingTimeInterval(100), lastCheck: checked))
+    }
+
+    func testReenablingSameWindowDoesNotReviveEarlierPrompt() throws {
+        for window in [PINPause.manual, .timed(start: start, end: start.addingTimeInterval(90))] {
+            let original = FaceIDPreference(window: window, domain: state)
+            let data = try PropertyListEncoder().encode(original)
+            let saved = try PropertyListDecoder().decode(FaceIDPreference.self, from: data)
+            XCTAssertEqual(saved, original)
+            XCTAssertEqual(saved.window, window)
+            XCTAssertEqual(saved.domain, state)
+            XCTAssertNotEqual(saved, FaceIDPreference(window: window, domain: state))
+            XCTAssertFalse(FaceIDPreference(window: window, domain: Data()).active(at: start))
+        }
+        let invalid = PINPause.timed(start: start, end: Date(timeIntervalSince1970: .infinity))
+        XCTAssertFalse(FaceIDPreference(window: invalid, domain: state).active(at: start))
+        XCTAssertFalse(FaceIDPreference(window: .manual, domain: state).active(at: Date(timeIntervalSince1970: .nan)))
+    }
+}

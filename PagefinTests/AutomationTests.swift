@@ -260,3 +260,139 @@ final class PrivateWebTests: XCTestCase {
     }
 }
 #endif
+
+#if targetEnvironment(simulator) && DEBUG
+// These cases exercise the post-authentication checks with made-up domain
+// values. No actual biometric enrollment or web accounts are needed.
+final class PrivateWebFaceIDTests: XCTestCase {
+    private let proof = PrivateFaceID.Verification.simulated(Data([0x10, 0x20, 0x30]))
+
+    private func isolatedVaults() -> (PrivateWebVault, PrivateWebVault) {
+        let service = "studio.n3mo.Pagefin.vaultTests." + UUID().uuidString
+        let vault = PrivateWebVault(service: service)
+        addTeardownBlock { await vault.eraseTestRecord() }
+        return (vault, PrivateWebVault(service: service))
+    }
+
+    private func expectUnavailable(
+        file: StaticString = #filePath, line: UInt = #line, _ action: () async throws -> Void
+    ) async throws {
+        do {
+            try await action()
+            XCTFail("A stale or unverified Face ID request was accepted", file: file, line: line)
+        } catch PrivateWebVault.Failure.unavailable {}
+    }
+
+    func testEnablingFaceIDRequiresPINAndCurrentProfilesAndNeverPausesPIN() async throws {
+        let (vault, reopened) = isolatedVaults()
+        let initial = try await vault.setUp("0013")
+        let profiles = try await vault.addProfile(to: initial)
+        let absent = try await reopened.faceIDPreference()
+        XCTAssertNil(absent)
+        do {
+            _ = try await vault.enableFaceID(.manual, pin: "7722", verification: proof, for: profiles)
+            XCTFail("Face ID enabled with incorrect PIN")
+        } catch PrivateWebVault.Failure.wrong {}
+        try await expectUnavailable {
+            _ = try await vault.enableFaceID(.manual, pin: "0013", verification: proof, for: initial)
+        }
+        try await expectUnavailable {
+            _ = try await vault.enableFaceID(.manual, pin: "0013", verification: .simulated(Data()), for: profiles)
+        }
+        do {
+            _ = try await vault.enableFaceID(.deadline(.distantPast), pin: "0013", verification: proof, for: profiles)
+            XCTFail("Enabled an already expired window")
+        } catch PrivateWebVault.Failure.expired {}
+        let saved = try await vault.enableFaceID(.manual, pin: "0013", verification: proof, for: profiles)
+        let prompt = try await reopened.faceIDPreference()
+        let entry = try await reopened.entry()
+        XCTAssertEqual(prompt, saved)
+        XCTAssertEqual(entry, .locked(length: 4))
+        let unlocked = try await reopened.unlockWithFaceID(saved, verification: proof)
+        XCTAssertEqual(unlocked, profiles)
+        try await expectUnavailable { try await vault.disableFaceID(for: initial) }
+        try await vault.disableFaceID(for: profiles)
+        try await expectUnavailable { _ = try await reopened.unlockWithFaceID(saved, verification: proof) }
+        let fallback = try await reopened.unlock("0013")
+        XCTAssertEqual(fallback, profiles)
+    }
+
+    func testPromptCompletionChecksExpiryAndRollbackAcrossReopen() async throws {
+        let (vault, reopened) = isolatedVaults()
+        let profiles = try await vault.setUp("019")
+        let end = Date().addingTimeInterval(3600)
+        let timed = try await vault.enableFaceID(.deadline(end), pin: "019", verification: proof, for: profiles)
+        let before = try await reopened.faceIDPreference(at: end.addingTimeInterval(-1))
+        XCTAssertEqual(before, timed)
+        try await expectUnavailable { _ = try await vault.unlockWithFaceID(timed, verification: proof, at: end) }
+        let consumed = try await reopened.faceIDPreference(at: end.addingTimeInterval(-1))
+        XCTAssertNil(consumed)
+        let second = try await reopened.enableFaceID(
+            .duration(minutes: 30), pin: "019", verification: proof, for: profiles)
+        guard case .timed(let start, _) = second.window else { return XCTFail("Timed grant became manual") }
+        let seen = try await vault.faceIDPreference(at: start.addingTimeInterval(120))
+        XCTAssertEqual(seen, second)
+        let rollback = try await reopened.entry(at: start.addingTimeInterval(90))
+        XCTAssertEqual(rollback, .locked(length: 3))
+        let later = try await vault.faceIDPreference(at: start.addingTimeInterval(180))
+        XCTAssertNil(later)
+    }
+
+    func testEnrollmentChangePINChangeAndPauseInvalidatePendingPrompts() async throws {
+        let (vault, reopened) = isolatedVaults()
+        let profiles = try await vault.setUp("1234")
+        let initial = try await vault.enableFaceID(.manual, pin: "1234", verification: proof, for: profiles)
+        try await expectUnavailable {
+            _ = try await reopened.unlockWithFaceID(initial, verification: .simulated(Data([0x40])))
+        }
+        let afterChange = try await vault.faceIDPreference()
+        XCTAssertNil(afterChange)
+        let pending = try await reopened.enableFaceID(.manual, pin: "1234", verification: proof, for: profiles)
+        try await vault.changePIN("001122", for: profiles)
+        let afterPIN = try await reopened.faceIDPreference()
+        XCTAssertNil(afterPIN)
+        let fresh = try await reopened.enableFaceID(.manual, pin: "001122", verification: proof, for: profiles)
+        try await expectUnavailable { _ = try await vault.unlockWithFaceID(pending, verification: proof) }
+        let accepted = try await vault.unlockWithFaceID(fresh, verification: proof)
+        XCTAssertEqual(accepted, profiles)
+        _ = try await vault.beginPause(.manual, pin: "001122")
+        try await expectUnavailable { _ = try await reopened.unlockWithFaceID(fresh, verification: proof) }
+        try await expectUnavailable {
+            _ = try await reopened.enableFaceID(.manual, pin: "001122", verification: proof, for: profiles)
+        }
+        try await reopened.resumePIN()
+        let resumed = try await vault.faceIDPreference()
+        XCTAssertNil(resumed)
+        let entry = try await vault.entry()
+        XCTAssertEqual(entry, .locked(length: 6))
+    }
+
+    func testFaceIDCannotResetPINFailuresOrBypassCooldown() async throws {
+        let (vault, reopened) = isolatedVaults()
+        let profiles = try await vault.setUp("0031")
+        let saved = try await vault.enableFaceID(.manual, pin: "0031", verification: proof, for: profiles)
+        for _ in 0..<4 {
+            do {
+                _ = try await vault.unlock("5")
+                XCTFail("Accepted an incorrect PIN")
+            } catch PrivateWebVault.Failure.wrong {}
+        }
+        let accepted = try await reopened.unlockWithFaceID(saved, verification: proof)
+        XCTAssertEqual(accepted, profiles)
+        do {
+            _ = try await vault.enableFaceID(.manual, pin: "5", verification: proof, for: profiles)
+            XCTFail("Face ID reset the PIN failure counter")
+        } catch PrivateWebVault.Failure.wait(let seconds) {
+            XCTAssertGreaterThan(seconds, 0)
+        }
+        let suppressed = try await reopened.faceIDPreference()
+        XCTAssertNil(suppressed)
+        do {
+            _ = try await reopened.unlockWithFaceID(saved, verification: proof)
+            XCTFail("Face ID bypassed an active PIN cooldown")
+        } catch PrivateWebVault.Failure.wait(let seconds) {
+            XCTAssertGreaterThan(seconds, 0)
+        }
+    }
+}
+#endif

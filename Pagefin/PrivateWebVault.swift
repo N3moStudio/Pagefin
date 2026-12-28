@@ -1,9 +1,9 @@
 import Foundation
 import Security
 
-// The website owns its cookies. Only the local PIN verifier, rate limit, pause,
-// display preferences and
-// opaque WebKit store IDs belong to Pagefin. None enter the document archive.
+// The website owns its cookies. Local PIN state, optional Face ID enrollment
+// state, display preferences and opaque WebKit store IDs stay in the device's
+// protected Keychain. None enter the document archive or diagnostics.
 actor PrivateWebVault {
     static let shared = PrivateWebVault()
     enum Failure: LocalizedError {
@@ -25,10 +25,18 @@ actor PrivateWebVault {
         var attempts = PINAttempts()
         var profiles = [UUID()]
         var pause: PINPause?
+        // Missing fields on an older installation leave Face ID disabled.
+        var faceID: FaceIDPreference?
+        var lastFaceIDCheck: Date?
         var preferences: Preferences?
         // Build 10 always used eight digits and omitted this field.
         var pinLength: Int?
         var length: Int { pinLength ?? PrivateWebPolicy.legacyLength }
+
+        mutating func clearFaceID() {
+            faceID = nil
+            lastFaceIDCheck = nil
+        }
     }
 
     struct Preferences: Codable, Equatable, Sendable {
@@ -110,7 +118,7 @@ actor PrivateWebVault {
     }
 
     func entry(at now: Date = Date()) throws -> Entry {
-        guard var record = try read() else { return .setup }
+        guard var record = try checkedRecord(at: now) else { return .setup }
         guard let pause = record.pause else { return .locked(length: record.length) }
         if pause.active(at: now) { return .paused(pause, record.profiles) }
         // Consume an expired pause so setting the clock back cannot revive it.
@@ -119,10 +127,75 @@ actor PrivateWebVault {
         return .locked(length: record.length)
     }
 
+    // Consume expired or rolled-back windows before returning an entry
+    // or accepting a completed prompt. A clock change cannot revive one.
+    private func checkedRecord(at now: Date) throws -> Record? {
+        guard var record = try read() else { return nil }
+        guard let preference = record.faceID else { return record }
+        if record.pause != nil || !preference.active(at: now, lastCheck: record.lastFaceIDCheck) {
+            record.clearFaceID()
+            try write(record)
+        } else if case .timed = preference.window, record.lastFaceIDCheck != now {
+            record.lastFaceIDCheck = now
+            try write(record)
+        }
+        return record
+    }
+
+    func faceIDPreference(at now: Date = Date()) throws -> FaceIDPreference? {
+        guard let record = try checkedRecord(at: now), record.attempts.remaining(at: now) == 0 else { return nil }
+        return record.faceID
+    }
+
+    func enableFaceID(
+        _ request: PINPause.Request, pin: String, verification: PrivateFaceID.Verification, for unlocked: [UUID]
+    ) throws
+        -> FaceIDPreference
+    {
+        var record = try verifiedRecord(pin)
+        guard record.profiles == unlocked, record.pause == nil, !verification.state.isEmpty else {
+            throw Failure.unavailable
+        }
+        let now = Date()
+        guard let window = request.starting(at: now) else { throw Failure.expired }
+        let preference = FaceIDPreference(window: window, domain: verification.state)
+        record.faceID = preference
+        record.lastFaceIDCheck = nil
+        try write(record)
+        return preference
+    }
+
+    func disableFaceID(for unlocked: [UUID]) throws {
+        guard var record = try read(), record.profiles == unlocked else { throw Failure.unavailable }
+        guard record.faceID != nil else { return }
+        record.clearFaceID()
+        try write(record)
+    }
+
+    // The caller must complete a fresh deviceOwnerAuthenticationWithBiometrics
+    // evaluation first. Re-read the current record after that asynchronous
+    // prompt and leave PIN attempts untouched, even on biometric success.
+    func unlockWithFaceID(
+        _ preference: FaceIDPreference, verification: PrivateFaceID.Verification, at now: Date = Date()
+    ) throws -> [UUID] {
+        guard var record = try checkedRecord(at: now), record.pause == nil, record.faceID == preference else {
+            throw Failure.unavailable
+        }
+        guard !verification.state.isEmpty, preference.domain == verification.state else {
+            record.clearFaceID()
+            try write(record)
+            throw Failure.unavailable
+        }
+        let remaining = record.attempts.remaining(at: now)
+        guard remaining == 0 else { throw Failure.wait(remaining) }
+        return record.profiles
+    }
+
     func beginPause(_ request: PINPause.Request, pin: String) throws -> PINPause {
         var record = try verifiedRecord(pin)
         guard record.pause == nil else { throw Failure.unavailable }
         guard let pause = request.starting(at: Date()) else { throw Failure.expired }
+        record.clearFaceID()
         record.pause = pause
         try write(record)
         return pause
@@ -178,6 +251,7 @@ actor PrivateWebVault {
         else {
             throw Failure.unavailable
         }
+        record.clearFaceID()
         record.key = try AccessKey(privatePIN: pin)
         record.pinLength = pin.utf8.count
         try write(record)

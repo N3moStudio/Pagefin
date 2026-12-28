@@ -5,6 +5,8 @@ import WebKit
 final class PrivateWebGate: NSObject {
     private(set) var visit: UUID?
     private(set) var libraryID = UUID()
+    private(set) var requestingFaceID = false
+    @ObservationIgnored private let faceID = PrivateFaceID()
     @ObservationIgnored weak var browser: WKWebView?
     @ObservationIgnored weak var surface: UIView?
 
@@ -15,9 +17,51 @@ final class PrivateWebGate: NSObject {
         for name in [UIApplication.willResignActiveNotification, UIScene.willDeactivateNotification] {
             notifications.addObserver(self, selector: #selector(deactivate(_:)), name: name, object: nil)
         }
+        for name in [UIApplication.didEnterBackgroundNotification, UIScene.didEnterBackgroundNotification] {
+            notifications.addObserver(self, selector: #selector(background(_:)), name: name, object: nil)
+        }
     }
 
-    @objc private func deactivate(_ note: Notification) { close() }
+    @objc private func deactivate(_ note: Notification) { resignActive() }
+    @objc private func background(_ note: Notification) { close() }
+
+    func resignActive() {
+        // A system Face ID prompt can briefly make the scene inactive. Only
+        // the locked screen can wait for it. Backgrounding always ends the visit.
+        if requestingFaceID && browser == nil {
+            surface?.isHidden = true
+        } else {
+            close()
+        }
+    }
+
+    var faceIDAvailable: Bool { faceID.available }
+
+    private var isForeground: Bool {
+        UIApplication.shared.applicationState == .active
+            && surface?.window?.windowScene?.activationState == .foregroundActive
+    }
+
+    func authenticate(_ purpose: PrivateFaceID.Purpose, for id: UUID) async throws -> PrivateFaceID.Verification {
+        guard visit == id, !requestingFaceID, browser == nil, isForeground else { throw CancellationError() }
+        requestingFaceID = true
+        defer {
+            if visit == id {
+                requestingFaceID = false
+                if isForeground { surface?.isHidden = false } else { close() }
+            }
+        }
+        let result: Result<PrivateFaceID.Verification, Error>
+        do { result = .success(try await faceID.authenticate(purpose)) } catch { result = .failure(error) }
+        // The authentication callback can precede scene activation. Never
+        // restore a browser while inactive, or deliver results to another visit.
+        for _ in 0..<100 {
+            guard visit == id, !Task.isCancelled else { throw CancellationError() }
+            if isForeground { return try result.get() }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw CancellationError()
+    }
 
     func open() {
         guard visit == nil else { return }
@@ -35,6 +79,8 @@ final class PrivateWebGate: NSObject {
         browser?.retireFromPagefin()
         browser = nil
         visit = nil
+        requestingFaceID = false
+        faceID.cancel()
     }
 }
 
@@ -80,6 +126,9 @@ struct PrivateWebSession: View {
     @State private var pinLength = PrivateWebPolicy.legacyLength
     @State private var pause: PINPause?
     @State private var editingPause = false
+    @State private var editingFaceID = false
+    @State private var faceIDAvailable = false
+    @State private var faceIDPreference: FaceIDPreference?
     @State private var editingView = false
     @State private var preferences = PrivateWebVault.Preferences()
     @State private var profiles: [UUID] = []
@@ -93,19 +142,27 @@ struct PrivateWebSession: View {
         case loading = "Checking Keychain…"
         case create = "Create Pagefin PIN"
         case confirm = "Confirm Pagefin PIN"
+        case verify = "Enter current Pagefin PIN"
         case unlock = "Enter Pagefin PIN"
         case failed = "Private web unavailable"
     }
 
     private var vault: PrivateWebVault { .shared }
+    private var editing: Bool { editingPause || editingView || editingFaceID }
 
     var body: some View {
         ZStack {
             if let selected {
                 browser(selected)
-                    .allowsHitTesting(!editingPause && !editingView)
-                    .accessibilityHidden(editingPause || editingView)
-                if editingView {
+                    .allowsHitTesting(!editing)
+                    .accessibilityHidden(editing)
+                if editingFaceID {
+                    PrivateFaceIDSettings(
+                        length: pinLength, current: faceIDPreference?.window, available: faceIDAvailable,
+                        cancel: { editingFaceID = false }, enable: enableFaceID, disable: disableFaceID
+                    )
+                    .background(look.background.ignoresSafeArea())
+                } else if editingView {
                     InstagramOptions(
                         current: preferences.view(for: selected),
                         account: (profiles.firstIndex(of: selected) ?? 0) + 1,
@@ -121,6 +178,7 @@ struct PrivateWebSession: View {
                     PrivatePINPause(length: pinLength, cancel: { editingPause = false }) { enabled in
                         guard gate.visit == visit else { return }
                         pause = enabled
+                        faceIDPreference = nil
                         editingPause = false
                     }
                     .background(look.background.ignoresSafeArea())
@@ -136,7 +194,8 @@ struct PrivateWebSession: View {
                     expected: stage == .create ? nil : pinLength,
                     next: stage == .create ? submit : nil,
                     busy: working, showKeys: stage != .failed,
-                    onKey: enter, delete: { if !digits.isEmpty { digits.removeLast() } }, cancel: gate.close)
+                    onKey: enter, delete: { if !digits.isEmpty { digits.removeLast() } }, cancel: gate.close,
+                    useFaceID: stage == .unlock && faceIDPreference != nil ? retryFaceID : nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -150,7 +209,10 @@ struct PrivateWebSession: View {
                 case .setup: stage = .create
                 case .locked(let length):
                     pinLength = length
+                    faceIDPreference = try await vault.faceIDPreference()
+                    guard gate.visit == visit else { return }
                     stage = .unlock
+                    if faceIDPreference != nil { await unlockWithFaceID(.automatic) }
                 case .paused(let enabled, let ids):
                     guard enabled.active(at: Date()) else {
                         gate.close()
@@ -162,6 +224,17 @@ struct PrivateWebSession: View {
             } catch {
                 stage = .failed
                 self.error = error.localizedDescription
+            }
+        }
+        .task(id: faceIDPreference) {
+            guard let preference = faceIDPreference, case .timed(_, let end) = preference.window else { return }
+            while !Task.isCancelled, gate.visit == visit {
+                let now = Date()
+                if !preference.active(at: now) {
+                    await refreshFaceID()
+                    return
+                }
+                do { try await Task.sleep(for: .seconds(min(60, end.timeIntervalSince(now)))) } catch { return }
             }
         }
         .task(id: pause) {
@@ -177,10 +250,78 @@ struct PrivateWebSession: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             if let pause, !pause.active(at: Date()) { finishExpiredPause() }
+            if faceIDPreference != nil { Task { await refreshFaceID() } }
         }
         .onDisappear {
             digits = ""
             firstPIN = ""
+        }
+    }
+
+    private func refreshFaceID() async {
+        let updated = try? await vault.faceIDPreference()
+        guard gate.visit == visit, !Task.isCancelled else { return }
+        faceIDPreference = updated
+    }
+
+    private func enableFaceID(_ request: PINPause.Request, pin: String) async throws {
+        guard gate.visit == visit, editingFaceID, !working, pause == nil else { throw CancellationError() }
+        let unlocked = try await vault.unlock(pin)
+        guard gate.visit == visit, editingFaceID, unlocked == profiles else { throw CancellationError() }
+        // A system authentication dialog may deactivate the app. Discard the
+        // browser before requesting it, just as when leaving Private Web.
+        editingFaceID = false
+        working = true
+        defer { working = false }
+        stage = .loading
+        switchTo(nil)
+        do {
+            let verification = try await gate.authenticate(.enable, for: visit)
+            guard gate.visit == visit else { return }
+            faceIDPreference = try await vault.enableFaceID(
+                request, pin: pin, verification: verification, for: unlocked)
+            try await restore(unlocked)
+        } catch {
+            guard gate.visit == visit else { return }
+            stage = .unlock
+            self.error =
+                error is CancellationError ? "Face ID settings unchanged. Enter your PIN." : error.localizedDescription
+        }
+    }
+
+    private func disableFaceID() async throws {
+        guard gate.visit == visit, editingFaceID, !working else { throw CancellationError() }
+        try await vault.disableFaceID(for: profiles)
+        faceIDPreference = nil
+        editingFaceID = false
+    }
+
+    private func retryFaceID() { Task { await unlockWithFaceID(.retry) } }
+
+    private func unlockWithFaceID(_ purpose: PrivateFaceID.Purpose) async {
+        guard gate.visit == visit, stage == .unlock, !working, let preference = faceIDPreference else { return }
+        working = true
+        defer { working = false }
+        digits = ""
+        error = nil
+        do {
+            let verification = try await gate.authenticate(purpose, for: visit)
+            guard gate.visit == visit else { return }
+            let unlocked: [UUID]
+            do {
+                unlocked = try await vault.unlockWithFaceID(preference, verification: verification)
+            } catch {
+                await refreshFaceID()
+                if verification.state != preference.domain { throw PrivateFaceID.Failure.changed }
+                throw error
+            }
+            try await restore(unlocked)
+        } catch is CancellationError {
+            error = "Enter your PIN or try Face ID again."
+        } catch {
+            self.error =
+                faceIDPreference == nil && !(error is PrivateFaceID.Failure)
+                ? "Enter your PIN to continue." : error.localizedDescription
         }
     }
 
@@ -220,6 +361,7 @@ struct PrivateWebSession: View {
             return
         }
         let confirming = stage == .confirm
+        let verifying = stage == .verify
         if confirming && pin != firstPIN {
             firstPIN = ""
             error = "PINs didn’t match. Start again."
@@ -234,10 +376,16 @@ struct PrivateWebSession: View {
                 let unlocked: [UUID]
                 if !confirming {
                     unlocked = try await vault.unlock(pin)
+                    if verifying {
+                        guard gate.visit == visit, profiles == unlocked else { return }
+                        stage = .create
+                        return
+                    }
                 } else if profiles.isEmpty {
                     unlocked = try await vault.setUp(pin)
                 } else {
                     try await vault.changePIN(pin, for: profiles)
+                    faceIDPreference = nil
                     unlocked = profiles
                 }
                 // A slow verifier must never reopen a session after app switching.
@@ -320,12 +468,17 @@ struct PrivateWebSession: View {
                     Button("Turn PIN On", systemImage: "lock.fill") { resumePIN() }
                 }
             } else {
+                Button("Face ID & PIN", systemImage: "faceid") {
+                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+                    faceIDAvailable = gate.faceIDAvailable
+                    editingFaceID = true
+                }
                 Button("Pause PIN", systemImage: "clock") {
                     connection.view?.pauseAllMediaPlayback(completionHandler: nil)
                     editingPause = true
                 }
                 Button("Change PIN", systemImage: "key") {
-                    stage = .create
+                    stage = .verify
                     switchTo(nil)
                 }
             }
@@ -356,6 +509,7 @@ struct PrivateWebSession: View {
     private func switchTo(_ profile: UUID?) {
         guard gate.visit == visit else { return }
         connection.view?.retireFromPagefin()
+        gate.browser = nil
         connection = WebConnection()
         if let profile { connection.focus = preferences.view(for: profile) }
         selected = profile

@@ -46,7 +46,7 @@ private struct PagefinWindow: View {
                 .environment(privateWeb)
                 .allowsHitTesting(privateWeb.visit == nil)
                 .accessibilityHidden(privateWeb.visit != nil)
-            if let visit = privateWeb.visit, phase == .active {
+            if let visit = privateWeb.visit, phase == .active || privateWeb.requestingFaceID {
                 PrivateWebSurface(gate: privateWeb, visit: visit) {
                     PrivateWebSession(gate: privateWeb, visit: visit)
                         .modifier(InterfaceSize(step: look.step))
@@ -57,7 +57,7 @@ private struct PagefinWindow: View {
             }
         }
         .onChange(of: phase) { _, next in
-            if next != .active { privateWeb.close() }
+            if next == .background { privateWeb.close() } else if next == .inactive { privateWeb.resignActive() }
         }
         .modifier(InterfaceSize(step: look.step))
         .environment(\.look, look)

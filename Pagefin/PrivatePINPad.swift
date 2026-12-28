@@ -13,6 +13,7 @@ struct PrivatePINPad: View {
     let onKey: (Int) -> Void
     let delete: () -> Void
     let cancel: () -> Void
+    var useFaceID: (() -> Void)? = nil
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let letters = ["", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"]
@@ -38,6 +39,14 @@ struct PrivatePINPad: View {
                                 .frame(minWidth: diameter, minHeight: 48)
                                 .disabled(count == 0 || busy)
                                 .accessibilityIdentifier("privateNext")
+                        } else if let useFaceID, !busy {
+                            Button(action: useFaceID) {
+                                Label("Face ID", systemImage: "faceid")
+                                    .frame(minWidth: diameter, minHeight: 48)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Try Face ID")
+                            .accessibilityIdentifier("privateUseFaceID")
                         }
                         Spacer()
                         Button {
