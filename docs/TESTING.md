@@ -22,6 +22,10 @@ For a brief device check, capture two ordinary printed pages, pause over the fir
 
 ## Build 11 verification
 
+The [full iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52283800474) at `30c7756` passed 125 unit and processing tests, 20 UI tests and the additional dark appearance check. Xcode 26.3 compiled the unsigned arm64 device app and both extensions. All three target iPhoneOS 26.0 or later and report version 0.1, build 11. The SHA-256 of `Pagefin-0.1-11-unsigned.ipa` is `cd7af41424a2fd995b59896b743361b1567be3a84e7218004647dc0e8eaabec2`.
+
+GitHub could not allocate a hosted ARM runner on the prior [main attempt](https://github.com/N3moStudio/Pagefin/actions/runs/52281257340). The manual Intel fallback now allows 165 minutes for the same full suite, with the same packaging checks. The default runner still has a 50-minute limit. [Screenshots and Private Web instructions](PRIVATE-WEB.md#build-11-simulator-screens)
+
 The [focused iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52269089682) at `c408884` passed nine unit tests and two UI tests. They exercise profile isolation, destination and PIN rules, manual and timed pauses, relocking and app deactivation. The UI tests use local HTML and synthetic profiles. Live Instagram access, device authentication and actual network performance remain unverified.
 
 An [earlier test](https://github.com/N3moStudio/Pagefin/actions/runs/52229439718) expected individual segments to report disabled. The recording showed the switch worked. The test now checks the DMs Only state and actual inbox route after switching profiles and reopening. An [Intel simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52253539367) demonstrated the new footer kept Scan away from the two support actions. Its screenshots exposed clipping of the large title. The final focused test examines the rendered title independently from the Appearance icon and checks the button frames in all three [spacing layouts](INTERFACE.md#settings-spacing).
