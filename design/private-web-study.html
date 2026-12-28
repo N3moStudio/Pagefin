@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Private Web · Three ideas for Pagefin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;background:radial-gradient(100% 65% at 82% 30%,#f0ecfd,transparent),#eceff2;color:#17181e;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;border:0;padding:0;background:none}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #7362ff;outline-offset:2px}
+button:active{opacity:.8}
+header,main,footer,.tabs{width:min(1180px,94%);margin:auto}
+header,.row,.top,.title,.choices,.person,.compose,.retry,.dock,.tabs,footer{display:flex;align-items:center}
+header,footer,.top,.title,.choices{justify-content:space-between}
+header{padding:25px 0 19px;letter-spacing:-.7px}
+header strong{font-size:22px}
+header img{width:36px;border-radius:9px;margin-right:10px}
+header span{margin-left:9px;color:#585668;font-size:20px}
+header small,footer{font-size:13px;color:#575866;letter-spacing:0}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4.8vw,65px)}
+h2{font-size:clamp(22px,2.2vw,30px);letter-spacing:-1.1px;margin:9px 0}
+h2 b{font-weight:500;color:#72639c;letter-spacing:-.4px;font-size:.72em;margin-right:9px}
+p{color:#505260;font-size:15px;line-height:1.4;margin:0 0 20px;min-height:42px}
+.phone{position:relative;aspect-ratio:410/891;overflow:hidden;isolation:isolate;border-radius:12% / 5.52%;box-shadow:0 0 0 5px #191921,0 0 0 7px #74747e,0 18px 40px -15px #2b25475c;background:#fff;container-type:inline-size;-webkit-user-select:none;user-select:none}
+.screen{position:absolute;inset:0;color:#141419;font-size:4cqw}
+.shot{width:100%;height:100%;display:block}
+svg{display:block;flex:none;width:5.8cqw;height:5.8cqw;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+#hold{position:absolute;top:13.15%;left:2%;width:31%;height:6.3%;border-radius:4cqw;touch-action:none;-webkit-touch-callout:none}
+#hold::after{content:'';position:absolute;right:-5cqw;bottom:1cqw;width:8cqw;height:8cqw;border-radius:50%;background:#7051d7b3;border:2px solid #fff;box-shadow:0 0 0 2cqw #7d55ff25,0 0 0 4cqw #7d55ff1c}
+#hold.pressed::after{transition:.65s ease;transform:scale(1.5);background:#6c4cdf}
+.note{position:absolute;left:7%;right:7%;bottom:30%;padding:4cqw 4.5cqw;border-radius:5cqw;display:flex;gap:3cqw;align-items:center;font-size:3.65cqw;line-height:1.43;text-align:left}
+.glass,.note,.dialog,.retry{background:linear-gradient(150deg,#ffffffec,#f6f6ffc4);backdrop-filter:blur(23px) saturate(165%);-webkit-backdrop-filter:blur(23px) saturate(165%);box-shadow:inset 0 0 0 1px #fffd,0 2px 5px #2221,0 8px 34px #16143322}
+.note b,.person b{font-size:4.15cqw}
+.note svg,.purple,.active{color:#6244cd}
+.note svg{width:7.3cqw;height:7.3cqw}
+.pinHint{position:absolute;top:29%;left:0;width:100%;color:#ddd;font-size:3.4cqw;text-align:center}
+.cta,.switch button{border-radius:100px;padding:9px 14px;background:#ffffffcc;font-size:14px;font-weight:600;box-shadow:0 2px 4px #1916290a;color:#3e3a59}
+.choices{gap:5px;margin-top:23px;justify-content:center}
+.switch{display:flex;padding:3px;background:#dedef0;border-radius:100px}
+.switch button{padding:7px 12px;background:none;box-shadow:none}
+.switch button.on,.tabs .on{background:white;box-shadow:0 2px 7px #3429611f}
+.top{height:14.8cqw;font-weight:650;padding:1cqw 8.5cqw 0 12cqw;letter-spacing:-.1cqw}
+.top div{display:flex;gap:1.3cqw;align-items:center}
+.top svg{height:4cqw;width:5cqw}
+.top .bat{width:6.2cqw}
+.title{height:14cqw;padding:0 4.5cqw;font-weight:700;letter-spacing:-.14cqw;font-size:5.7cqw}
+.title .row{gap:2cqw}
+.title small{font-size:3.3cqw;letter-spacing:0;font-weight:400;color:#60616a}
+.search{display:flex;align-items:center;gap:2cqw;background:#f2f2f6;color:#747580;margin:2.3cqw 4.5cqw;padding:2.7cqw 3cqw;border-radius:3.6cqw;font-size:3.9cqw}
+.search svg{width:4.7cqw;height:4.7cqw}
+.mt{font-weight:650;display:flex;justify-content:space-between;padding:5cqw 4.5cqw 1.5cqw}
+.mt span{font-weight:500;color:#5368b1;font-size:3.75cqw}
+.person{gap:3.3cqw;padding:2.3cqw 4.5cqw;width:100%;text-align:left}
+.avatar{flex:none;width:14cqw;height:14cqw;display:grid;place-items:center;font-size:4.25cqw;letter-spacing:-.15cqw;font-weight:600;border-radius:50%;background:var(--a,#cfecde);color:#252638}
+.copy{flex:1;min-width:0;line-height:1.45}
+.copy div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:3.65cqw;color:#63656e}
+.person svg{color:#565762;width:5cqw}
+.person:first-child .copy div{color:#26262f;font-weight:600}
+.dock{position:absolute;right:3.7%;bottom:7%;z-index:3;gap:1cqw;padding:1.3cqw;border-radius:16cqw;touch-action:none;background:linear-gradient(140deg,#ffffffed,#efedffda);border:1px solid #fff}
+.dock button,.grip{width:12.2cqw;height:12.2cqw;display:grid;place-items:center;border-radius:50%}
+.dock .grip{width:7.4cqw;cursor:grab;color:#858494}
+.dock .grip:active{cursor:grabbing}
+.dock .active{background:#cfc2fa91}
+.dock svg{width:6cqw;height:6cqw}
+.menu{border-radius:6cqw;position:absolute;right:4%;bottom:17%;z-index:5;padding:2cqw;width:56cqw}
+.menu button{width:100%;padding:3.5cqw;text-align:left;white-space:nowrap}
+.menu button+button{border-top:1px solid #29214614}
+.bottom{position:absolute;bottom:2.8%;left:33%;width:34%;height:1.2cqw;background:#151515;border-radius:10px}
+.thread .title{justify-content:start;font-size:4.2cqw;gap:2.3cqw;letter-spacing:0;border-bottom:1px solid #eee;height:16cqw}
+.thread .title .avatar{width:10.5cqw;height:10.5cqw;font-size:3.3cqw}
+.spacer{flex:1}
+.bubble{font-size:4.1cqw;line-height:1.28;max-width:72%;width:fit-content;margin:2.5cqw 4.5cqw;padding:2.7cqw 4cqw;border-radius:5.7cqw;background:#efeff4}
+.mine{margin-left:auto;background:linear-gradient(110deg,#8e3cf8,#485dfc);color:white}
+.tiny{font-size:3.2cqw;color:#6e6e79;text-align:center;margin:7cqw 0}
+.compose{position:absolute;left:4%;right:4%;bottom:6.5%;border-radius:20cqw;background:#efeff4;padding:1.6cqw;gap:2cqw;font-size:3.9cqw}
+.compose i{display:grid;place-items:center;background:#5951f9;color:white;width:9.5cqw;height:9.5cqw;border-radius:50%}
+.compose svg{width:5cqw}
+.cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#17152645;backdrop-filter:blur(.55px);z-index:4}
+.dialog{margin-top:19cqw;width:81%;border-radius:8cqw;text-align:center;padding:6.4cqw 3.4cqw 3.4cqw}
+.dialog b{font-size:4.8cqw;letter-spacing:-.16cqw}
+.dialog p{font-size:3.75cqw;color:#38383d;line-height:1.4;margin:1.8cqw 2.6cqw 4.6cqw;min-height:0}
+.dialog button{width:100%;padding:3.5cqw 0;border-radius:40px;background:#73738519;font-weight:550;font-size:4.1cqw}
+.dialog .primary{background:#6646cd;color:white;margin-bottom:2cqw}
+.dialog .danger{color:#a62836}
+.retry{display:flex;justify-content:space-between;gap:3cqw;position:absolute;bottom:16%;left:4%;right:4%;padding:3.9cqw;border-radius:6cqw;font-size:3.6cqw;line-height:1.4;background:#f4f2fe}
+.retry button{background:#674acd;border-radius:8cqw;color:white;padding:2.6cqw 4cqw;font-weight:bold}
+.retry svg{color:#6347c2}
+.hero{margin:4cqw;height:91cqw;border-radius:4cqw;background:radial-gradient(circle at 63% 29%,#fff2b8 0 9%,transparent 9.4%),radial-gradient(ellipse 92% 55% at 6% 105%,#283956 0 90%,transparent 90.4%),radial-gradient(ellipse 105% 77% at 105% 100%,#8a638d 0 90%,transparent 90.6%),linear-gradient(#edafab,#fddea8)}
+footer{margin-block:28px;padding:0 0 18px;justify-content:center;line-height:1.45}
+.tabs{display:none}
+@media(max-width:1020px){p{min-height:64px}h2{font-size:21px}main{gap:28px}}
+@media(max-width:800px){header{padding:13px 3% 10px}header strong,header span{font-size:17px}header small{font-size:12px}header img{width:30px}main{display:block;width:min(91%,415px)}article:not(.selected){display:none}h2{margin:14px 0 5px;font-size:24px}p{min-height:0;margin-bottom:15px;font-size:14px}h2 b{display:none}.tabs{display:flex;gap:4px;border-radius:20px;background:#dcdcea;padding:3px;max-width:420px}.tabs button{flex:1;font-size:14px;font-weight:600;padding:7px 0;border-radius:25px}.phone{width:min(97%,max(235px,calc((100svh - 253px)*.46)));margin:auto}.choices{margin-top:17px}footer{margin:12px auto;text-align:center;padding:0 8px 9px;font-size:12px}}
+</style>
+<svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<path id="lock" d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
+<path id="home" d="M3 10l9-8 9 8v11h-6v-7H9v7H3z"/>
+<path id="msg" d="M3 19l2-4a9 9 0 1 1 4 5zM8 14l4-4 4 3 2-3"/>
+<path id="account" d="M7 18q5-6 10 0M16 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/>
+<path id="cam" d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>
+<path id="edit" d="M12 4H4v16h16v-8M10 14l1-4 8-8 3 3-8 8z"/>
+<path id="back" d="M15 5l-7 7 7 7"/>
+<path id="down" d="M6 9l6 6 6-6"/>
+<path id="search" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/>
+<path id="plane" d="M3 4l18-1-7 18-4-8zM10 13L21 3"/>
+<path id="grip" stroke-width="3.1" d="M9 7h.1M9 12h.1M9 17h.1M15 7h.1M15 12h.1M15 17h.1"/>
+<path id="wifi" d="M2 7q10-8 20 0M6 12q6-5 12 0M10 17q2-2 4 0M12 20v.1"/>
+<path id="wifiOff" d="M2 2l20 20M2 7q2-2 4-2m5-1q5-1 11 3M6 12l3-2m7 0 2 2M10 17q2-2 4 0M12 20v.1"/>
+</defs></svg>
+<header><div class="row"><img alt="" src="icons/Crease.png"><strong>Pagefin</strong><span>Private Web</span></div><small>Interactive concept</small></header>
+<nav class="tabs"><button class="on">Entry</button><button>Reach</button><button>Drafts</button></nav>
+<main>
+<article class="selected">
+<h2><b>01</b>Faster entry</h2>
+<p>Hold the Library title to open your PIN pad. Unlock straight into your last inbox.</p>
+<div class="phone" id="entry">
+<div class="screen" id="library"><img class="shot" draggable="false" src="native/return-to-library.png" alt="Pagefin Library">
+<button id="hold" aria-label="Hold Library to show the PIN"></button>
+<button class="note" id="tip"><svg viewBox="0 0 24 24"><use href="#lock"/></svg><div><b>Hold Library</b><br>Skip the trip through Settings.<br>Your PIN still works as usual.</div></button></div>
+<div class="screen" id="pin" hidden><img draggable="false" class="shot" src="native/private-pin.png" alt="Pagefin PIN demo"><div class="pinHint">Demo only · No PIN needed</div></div>
+<div class="screen" id="unlocked" hidden></div>
+</div>
+<div class="choices"><button class="cta" id="play">Play shortcut</button></div>
+</article>
+<article>
+<h2><b>02</b>Less reaching</h2>
+<p>Drag the glass bar to either side. Jump between Home, Inbox and accounts with one thumb.</p>
+<div class="phone" id="reach">
+<div class="screen" id="under"></div>
+<div class="glass menu" id="list" hidden><button>Account 1</button><button>Account 2</button></div>
+<div class="dock glass" id="dock">
+<button class="grip" aria-label="Move shortcuts to other side"><svg viewBox="0 0 24 24"><use href="#grip"/></svg></button>
+<button aria-label="Home"><svg viewBox="0 0 24 24"><use href="#home"/></svg></button>
+<button class="active" aria-label="Inbox"><svg viewBox="0 0 24 24"><use href="#msg"/></svg></button>
+<button aria-label="Switch account"><svg viewBox="0 0 24 24"><use href="#account"/></svg></button>
+</div>
+</div>
+<div class="choices"><button class="cta" id="move">Move to left</button></div>
+</article>
+<article>
+<h2><b>03</b>Fewer interruptions</h2>
+<p>Get a warning before a reload clears your reply. Try Offline to see a quiet retry prompt.</p>
+<div class="phone" id="interrupt">
+<div class="screen thread" id="chat"></div>
+<div class="cover" id="confirm"><div class="dialog"><b>Reload and lose your draft?</b><p>Your reply hasn’t been sent. Reloading this page will clear it.</p><button class="primary" id="stay">Keep writing</button><button class="danger" id="leave">Discard and reload</button></div></div>
+<div class="retry" id="retry" hidden><svg viewBox="0 0 24 24"><use href="#wifiOff"/></svg><div><b>You’re offline</b><br>Your reply is still here.</div><button id="reconnect">Retry</button></div>
+</div>
+<div class="choices"><div class="switch"><button class="on" id="draft">Draft</button><button id="offline">Offline</button></div><button class="cta" id="reset">Replay</button></div>
+</article>
+</main>
+<footer>Demo conversations only. No Instagram connection, sign-in or message storage.</footer>
+<script>
+const el=id=>document.getElementById(id)
+const all=s=>Array.from(document.querySelectorAll(s))
+const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#'+name+'"/></svg>'
+const status='<div class="top">11:09<div><svg viewBox="0 0 22 17" stroke-width="3"><path d="M3 14v-3m5 3V8m5 6V5m5 9V2"/></svg>'+icon('wifi')+'<svg class="bat" viewBox="0 0 26 14" stroke-width="1"><rect x="1" y="1" width="21" height="12" rx="3"/><rect fill="currentColor" x="3" y="3" width="17" height="8" rx="1.5"/><path d="M24 5v4"/></svg></div></div>'
+const bottom='<div class="bottom"></div>'
+const data=[
+['Maya Chen','Want to grab coffee later?','2m','#c4dbfb'],
+['Leo James','See you on Saturday!','12m','#f7d4bf'],
+['Studio crew','Nora sent a photo','24m','#e1daff'],
+['Ella Torres','I love that one','40m','#f9ddb7'],
+['Sam & Kai','Perfect, thank you','1h','#bfe4d9'],
+['Arlo Dean','Sent a voice message','3h','#f5cee4'],
+['Zoe Ramos','How was the trip?','4h','#d7d7ef'],
+['Milo Anders','Sounds good to me','6h','#c1e3f5']
+]
+function avatar(name,color) {
+  return '<span class="avatar" style="--a:'+color+'">'+name.split(' ').map(s=>s[0]).join('')+'</span>'
+}
+function inbox(account=1) {
+  const entries=account===1 ? data : data.slice(3).concat(data.slice(0,3))
+  return status+'<div class="title"><div class="row">Account '+account+icon('down')+'</div>'+icon('edit')+'</div><div class="search">'+icon('search')+'Search</div><div class="mt">Messages<span>Requests</span></div><div>'+entries.slice(0,7).map(([name,body,age,color])=>'<div class="person">'+avatar(name,color)+'<div class="copy"><b>'+name+'</b><div>'+body+' · '+age+'</div></div>'+icon('cam')+'</div>').join('')+'</div>'+bottom
+}
+el('unlocked').innerHTML=inbox()+'<button class="note" style="bottom:10%" id="close">'+icon('lock')+'<div><b>Last inbox opened</b><br>Tap to return to Library</div></button>'
+let timers=[],press
+function showEntry(id) {
+  for(const key of ['library','pin','unlocked'])el(key).hidden=key!==id
+  el('play').textContent=id==='library'?'Play shortcut':'Return to Library'
+}
+function stopPress(){
+  clearTimeout(press)
+  el('hold').classList.remove('pressed')
+}
+function cancel(){
+  timers.forEach(clearTimeout)
+  stopPress()
+  showEntry('library')
+}
+function demo(){
+  cancel()
+  showEntry('pin')
+  timers=[setTimeout(()=>showEntry('unlocked'),1550)]
+}
+function begin(){
+  stopPress()
+  el('hold').classList.add('pressed')
+  press=setTimeout(demo,650)
+}
+el('hold').onpointerdown=e=>{el('hold').setPointerCapture(e.pointerId);begin()}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])el('hold').addEventListener(name,stopPress)
+el('hold').onclick=e=>{if(e.detail===0)demo()}
+el('hold').oncontextmenu=e=>e.preventDefault()
+el('tip').onclick=begin
+el('close').onclick=cancel
+el('play').onclick=()=>el('library').hidden?cancel():begin()
+let acct=1,selected=2,drag=null,left=false,ignoreClick=false
+const dock=el('dock'),reach=el('reach')
+function navigate(i){
+  el('list').hidden=i!==3||!el('list').hidden
+  if(i===3)return
+  selected=i
+  all('#dock button').forEach((b,n)=>b.classList.toggle('active',n===i))
+  el('under').innerHTML=i===2?inbox(acct):status+'<div class="title">Home<small>Account '+acct+'</small></div><div class="person">'+avatar('Ella Torres','#f9ddb7')+'<b>Ella Torres</b></div><div class="hero"></div><div class="person">The last light over the hills.</div>'+bottom
+}
+navigate(2)
+function move(value,top=null){
+  left=value
+  dock.style.left=left?'3.7%':'auto'
+  dock.style.right=left?'auto':'3.7%'
+  dock.style.top=top===null?'auto':top+'%'
+  dock.style.bottom=top===null?'7%':'auto'
+  const list=el('list')
+  list.style.left=dock.style.left
+  list.style.right=dock.style.right
+  list.style.top=top===null?'auto':(top<30?top+9:top-17)+'%'
+  list.style.bottom=top===null?'17%':'auto'
+  list.hidden=true
+  el('move').textContent=left?'Move to right':'Move to left'
+}
+el('move').onclick=()=>move(!left)
+dock.onpointerdown=e=>{
+  ignoreClick=false
+  drag=[e.clientX,e.clientY]
+  e.target.setPointerCapture(e.pointerId)
+}
+dock.onpointermove=e=>{
+  if(!drag||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6)return
+  ignoreClick=true
+  const rect=reach.getBoundingClientRect()
+  move(e.clientX<rect.left+rect.width/2,Math.max(11,Math.min(86,(e.clientY-rect.top)/rect.height*100-3.5)))
+}
+dock.onpointerup=dock.onpointercancel=()=>{drag=null}
+all('#dock button').forEach((b,i)=>b.onclick=()=>{
+  if(ignoreClick){ignoreClick=false;return}
+  if(i===0)move(!left)
+  else navigate(i)
+})
+all('#list button').forEach((b,i)=>b.onclick=()=>{acct=i+1;navigate(2)})
+el('chat').innerHTML=status+'<div class="title">'+icon('back')+avatar('Maya Chen','#c4dbfb')+'<div>Maya Chen<br><small>Active now</small></div><div class="spacer"></div>'+icon('cam')+'</div><div class="tiny">Today at 11:07</div><div class="bubble">Want to grab coffee later?</div><div class="bubble mine">Yes! How about four?</div><div class="bubble">Perfect. Same place as last time?</div><div class="compose"><i>'+icon('cam')+'</i><span id="reply"></span><div class="spacer"></div><i>'+icon('plane')+'</i></div>'+bottom
+let offline=false
+function interruption(value){
+  offline=value
+  el('confirm').hidden=value
+  el('retry').hidden=!value
+  el('reply').textContent='Yes, the one near the park'
+  el('offline').classList.toggle('on',value)
+  el('draft').classList.toggle('on',!value)
+}
+interruption(false)
+el('offline').onclick=()=>interruption(true)
+el('draft').onclick=()=>interruption(false)
+el('reset').onclick=()=>interruption(offline)
+el('reconnect').onclick=()=>{el('retry').hidden=true}
+el('stay').onclick=()=>{el('confirm').hidden=true}
+el('leave').onclick=()=>{el('reply').textContent='Message…';el('confirm').hidden=true}
+all('.tabs button').forEach((b,i)=>b.onclick=()=>{
+  all('.tabs button').forEach(t=>t.classList.toggle('on',t===b))
+  all('article').forEach((a,n)=>a.classList.toggle('selected',n===i))
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()})
+</script></html>

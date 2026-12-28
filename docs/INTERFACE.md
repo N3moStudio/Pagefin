@@ -6,6 +6,12 @@ The walkthrough uses fictional documents and a simulated camera. Download and op
 
 The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. Apple’s VisionKit camera handles all scanning and returns a complete batch. Earlier viewfinder mockups are historical.
 
+## Private Web interaction study
+
+[Interactive prototype](../design/private-web-study.html) · [Three-screen overview](../design/private-web-study.png)
+
+Open the HTML from a local checkout of the repository. Hold the Library title to play the simulated unlock, drag the glass shortcuts to reposition them or try the draft and retry prompts. The prototype uses fictional conversations and does not connect to Instagram. These are proposed interactions. The [native app guide](PRIVATE-WEB.md) covers features in the iPhone build.
+
 ## Follow the studio’s iPhone patterns
 
 | Existing work | Pagefin decision |
