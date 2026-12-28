@@ -647,7 +647,37 @@ extension PagefinTests {
             mode: 1, edgeScore: 73, light: 180, sharpness: 330, detail: 65)
     }
 
-    func testRecheckedBordersStillRequirePrintAndFourStableObservations() {
+    func testClearCardNeedsThreeIndependentChecksAndStableLightForTwoTenths() {
+        var card = LiveFrame(
+            corners: [
+                CGPoint(x: 0.1, y: 0.36), CGPoint(x: 0.9, y: 0.36),
+                CGPoint(x: 0.9, y: 0.64), CGPoint(x: 0.1, y: 0.64),
+            ],
+            mode: 1, edgeScore: 65, light: 180, sharpness: 400, detail: 90, ink: 40, verifiedBorder: true)
+        XCTAssertTrue(card.clearCard)
+        func captures(middle: LiveFrame, step: Double = 0.125, enabled: Bool = true) -> Bool {
+            var shutter = LiveShutter()
+            XCTAssertFalse(shutter.update(card, at: 0, auto: true, allowEarlyCard: enabled))
+            XCTAssertFalse(shutter.update(middle, at: step, auto: true, allowEarlyCard: enabled))
+            return shutter.update(card, at: step * 2, auto: true, allowEarlyCard: enabled)
+        }
+        XCTAssertTrue(captures(middle: card))
+        XCTAssertFalse(captures(middle: card, step: 0.075))
+        XCTAssertFalse(captures(middle: card, enabled: false))
+        var changed = card
+        changed.light += 25
+        XCTAssertFalse(captures(middle: changed))
+        changed = card
+        changed.verifiedBorder = false
+        XCTAssertFalse(captures(middle: changed))
+        changed = card
+        changed.glare = true
+        XCTAssertFalse(captures(middle: changed))
+        card.highlights = 60
+        XCTAssertFalse(captures(middle: card))
+    }
+
+    func testRecheckedSheetBordersStillRequirePrintAndFourStableObservations() {
         var frame = outline
         frame.edgeScore = 48
         frame.ink = 30
@@ -1113,6 +1143,13 @@ extension PagefinTests {
         let offAxis = frame(0.07, 0.30, 0.46, 0.4)
         XCTAssertFalse(offAxis.trusted)
         XCTAssertEqual(offAxis.problem, .center)
+        var printedPanel = offAxis
+        printedPanel.verifiedBorder = true
+        XCTAssertEqual(printedPanel.problem, .center)
+        var cardAboveCenter = frame(0.12, 0.10, 0.76, 0.24)
+        XCTAssertEqual(cardAboveCenter.problem, .center)
+        cardAboveCenter.verifiedBorder = true
+        XCTAssertNil(cardAboveCenter.problem)
         XCTAssertTrue(frame(0.27, 0.30, 0.46, 0.4).trusted)
         var landscape = frame(0.07, 0.32, 0.86, 0.36)
         landscape.edgeScore = 62

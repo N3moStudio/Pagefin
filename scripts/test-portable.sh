@@ -13,6 +13,7 @@ swiftc -O Pagefin/Core/PaperEdges.swift scripts/corners/main.swift -o "$out/corn
 p="$PWD/scripts/replay/live"
 bash "$p/build.sh" "$out/portrait"
 python3 "$p/test_live.py"
+python3 "$p/test_audit.py"
 python3 "$p/benchmark.py" "$out/portrait" --out "$out"
 python3 "$p/contrast.py" "$out/portrait" --out "$out/contrast.csv"
 python3 "$p/noise.py" "$out/portrait" --out "$out/noise.csv"

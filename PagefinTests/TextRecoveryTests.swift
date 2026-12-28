@@ -211,6 +211,24 @@ final class TextRecoveryTests: XCTestCase {
 }
 
 extension TextRecoveryTests {
+    func testLongReceiptKeepsFinePrintWithoutGrowingOrdinaryScans() {
+        XCTAssertEqual(TextRecovery.readingEdge(width: 3000, height: 4000), 2600)
+        XCTAssertEqual(TextRecovery.readingEdge(width: 0, height: Int.max), 2600)
+        XCTAssertEqual(TextRecovery.readingEdge(width: 1080, height: 7680), 7680)
+        XCTAssertGreaterThanOrEqual(TextRecovery.readingEdge(width: 1440, height: 4600), 4600)
+        for width in stride(from: 1, through: 4000, by: 17) {
+            let edge = TextRecovery.readingEdge(width: width, height: 9000)
+            XCTAssertEqual(TextRecovery.readingEdge(width: 9000, height: width), edge)
+            XCTAssertLessThanOrEqual(edge, 7680)
+            let scaledWidth = Int(ceil(Double(edge) * Double(width) / 9000))
+            XCTAssertLessThanOrEqual(edge * scaledWidth, 8_400_000)
+        }
+        let short = TextRecovery.textHeightScale(width: 1080, height: 3840)
+        let long = TextRecovery.textHeightScale(width: 1080, height: 7680)
+        XCTAssertEqual(3840 * short, 7680 * long, accuracy: 0.01)
+        XCTAssertEqual(TextRecovery.textHeightScale(width: 1200, height: 1620), 1)
+    }
+
     func testRegionalRetryFindsAnIsolatedWeakLineWithoutRereadingAFullPage() throws {
         let size = CGSize(width: 1200, height: 1600)
         let lines = [

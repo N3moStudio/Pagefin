@@ -1,6 +1,24 @@
 import Foundation
 
 extension TextRecovery {
+    /// A 2,600-pixel thumbnail leaves a long receipt only a few hundred
+    /// pixels across. Spend the extra height on narrow pages only. Reserve
+    /// headroom for ImageIO to round the scaled short side up by one pixel.
+    static func readingEdge(width: Int, height: Int) -> Int {
+        guard width > 0, height > 0 else { return 2600 }
+        let ratio = Double(max(width, height)) / Double(min(width, height))
+        guard ratio >= 2.2 else { return 2600 }
+        return Int(min(7680, (8_300_000 * ratio).squareRoot()))
+    }
+
+    /// Vision's minimum is a fraction of the entire image. Appending more
+    /// receipt sections must not raise the minimum legible character size.
+    static func textHeightScale(width: Int, height: Int) -> Float {
+        guard width > 0, height > 0, Double(height) / Double(width) >= 2.2 else { return 1 }
+        let reference = min(2600, max(1200, Float(width) * 1.7))
+        return min(1, reference / Float(height))
+    }
+
     private static func isOnPage(_ box: CGRect) -> Bool {
         box.size.width > 0 && box.size.height > 0
             && box.minX >= 0 && box.minY >= 0 && box.maxX <= 1 && box.maxY <= 1

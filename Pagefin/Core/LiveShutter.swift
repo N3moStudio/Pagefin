@@ -40,9 +40,17 @@ struct LiveFrame: Sendable {
     // require dense interior print and a plausible sheet before we crop.
     private var needsCentering: Bool {
         guard coverage < 200, corners.count == 4 else { return false }
-        // Off-axis cards need a strong perimeter plus structure inside it.
-        if mode == 1, verifiedBorder, coverage >= 140, detail >= 30, ink >= 10 { return false }
         let center = corners.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
+        // A card can move up or down during framing. Only waive vertical
+        // centering if it spans the preview horizontally. A tall offset
+        // rectangle can be a picture printed inside a larger page.
+        if mode == 1, verifiedBorder, coverage >= 140, detail >= 30, ink >= 10,
+            abs(center.x / 4 - 0.5) <= 0.10,
+            corners[1].x - corners[0].x >= 0.60, corners[2].x - corners[3].x >= 0.60,
+            pixelDistance(corners[0], corners[1]) > pixelDistance(corners[0], corners[3]) * 1.25
+        {
+            return false
+        }
         return hypot(center.x / 4 - 0.5, center.y / 4 - 0.5) > 0.15
     }
 
@@ -97,6 +105,17 @@ struct LiveFrame: Sendable {
         if !trusted { return .contrast }
         return nil
     }
+    // An ID often fills the preview for only a short interval. The shorter
+    // window is available only with independent evidence at all four edges.
+    var clearCard: Bool {
+        guard mode == 1, verifiedBorder, edgeScore >= 55, coverage >= 140, skew <= 50,
+            detail >= 25, ink >= 10, highlights <= 12, corners.count == 4
+        else { return false }
+        let width = pixelDistance(corners[0], corners[1]) + pixelDistance(corners[2], corners[3])
+        let height = pixelDistance(corners[1], corners[2]) + pixelDistance(corners[3], corners[0])
+        return width >= 1.30 * height && width <= 1.80 * height
+    }
+
     var metrics: [String: Int] {
         [
             "fit": mode, "edgeScore": edgeScore, "luma": light, "sharpness": sharpness,
@@ -137,6 +156,7 @@ struct LiveShutter {
         }
     }
     private var history = [(TimeInterval, [CGPoint])]()
+    private var cardLights = [Int]()
     private var blocked = false
     private var misses = 0
     private(set) var guide = Guide.searching
@@ -152,6 +172,7 @@ struct LiveShutter {
 
     private mutating func resetWindow() {
         history.removeAll(keepingCapacity: true)
+        cardLights.removeAll(keepingCapacity: true)
         steadyMS = 0
         jitter = 0
     }
@@ -175,10 +196,13 @@ struct LiveShutter {
             }
             if accepted { self = LiveShutter() }
         }
-        return update(frame, at: now, auto: auto)
+        return update(frame, at: now, auto: auto, allowEarlyCard: turn.reference.isEmpty)
     }
 
-    mutating func update(_ frame: LiveFrame, at now: TimeInterval, auto: Bool, waitForNewPrint: Bool = false) -> Bool {
+    mutating func update(
+        _ frame: LiveFrame, at now: TimeInterval, auto: Bool, waitForNewPrint: Bool = false,
+        allowEarlyCard: Bool = true
+    ) -> Bool {
         if blocked {
             if waitForNewPrint {
                 misses = 0
@@ -222,7 +246,19 @@ struct LiveShutter {
         }
         jitter = Int(travel.rounded())
         steadyMS = Int(((now - history[0].0) * 1000).rounded())
-        guide = history.count == 4 && steadyMS >= 200 && travel <= 28 ? .ready : .steady
+        // Require three consecutive, independently verified borders, stable
+        // exposure and the same minimum time as the ordinary four-frame path.
+        // A brief flash, an interrupted book turn or a lost corner disarms it.
+        if allowEarlyCard && frame.clearCard {
+            cardLights.append(frame.light)
+            if cardLights.count > 3 { cardLights.removeFirst() }
+        } else {
+            cardLights.removeAll(keepingCapacity: true)
+        }
+        let early =
+            history.count == 3 && cardLights.count == 3 && travel <= 20
+            && (cardLights.max() ?? 255) - (cardLights.min() ?? 0) <= 12
+        guide = steadyMS >= 200 && (early || (history.count == 4 && travel <= 28)) ? .ready : .steady
         return auto && guide == .ready
     }
 }

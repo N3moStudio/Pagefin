@@ -34,6 +34,7 @@ jobs:
         run: |
           bash scripts/replay/live/build.sh "$RUNNER_TEMP/portrait"
           python scripts/replay/live/test_live.py
+          python scripts/replay/live/test_audit.py
           python scripts/replay/live/benchmark.py "$RUNNER_TEMP/portrait" --out build/camera
       - name: Check shaded, low-contrast desks against paired blank scenes
         run: python scripts/replay/live/contrast.py "$RUNNER_TEMP/portrait" --out build/camera/contrast.csv

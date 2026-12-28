@@ -9,6 +9,13 @@ struct Output: Sendable {
 struct PDFWriter: Sendable {
     let archive: Archive
 
+    // Only the high-quality first attempt can expand a narrow page.
+    // Size-limited retries must keep their edge and compression caps.
+    static func pageImage(_ data: Data, quality: Double, edge: Int) throws -> UIImage {
+        if edge == 2600 && quality >= 0.80 { return try Processor.readingImage(data) }
+        return try Processor.decoded(data, maxEdge: edge)
+    }
+
     func render(
         pages: [Sheet], into url: URL, quality: Double, limit: Int?, password: String? = nil, comments: Bool = false
     ) throws -> Output {
@@ -23,13 +30,15 @@ struct PDFWriter: Sendable {
             try Task.checkCancellation()
             let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
             var failure: Error?
+            var renderedEdge = 0
             try pdf.writePDF(to: url) { context in
                 for page in pages {
                     do {
                         try Task.checkCancellation()
                         try autoreleasepool {
                             let data = try Data(contentsOf: archive.image(page.image))
-                            let source = try Processor.decoded(data, maxEdge: edge)
+                            let source = try Self.pageImage(data, quality: quality, edge: edge)
+                            renderedEdge = max(renderedEdge, Int(max(source.size.width, source.size.height)))
                             guard let jpeg = source.jpegData(compressionQuality: quality),
                                 let photo = UIImage(data: jpeg)
                             else { throw ScannerError.unreadable }
@@ -67,7 +76,7 @@ struct PDFWriter: Sendable {
             if let failure { throw failure }
             try PDFOptions.finalize(url, pages: pages, password: password, comments: comments)
             let count = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            Trace.log("pdf.candidate", ["bytes": count, "edge": edge, "quality": Int(quality * 100)])
+            Trace.log("pdf.candidate", ["bytes": count, "edge": renderedEdge, "quality": Int(quality * 100)])
             guard count > 0 else { throw ScannerError.unreadable }
             if let limit, count > limit { continue }
             return Output(files: [url], bytes: count)

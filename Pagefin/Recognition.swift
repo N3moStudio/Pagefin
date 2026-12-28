@@ -47,7 +47,8 @@ extension Processor {
     {
         let start = Trace.now
         let source = CIImage(cgImage: cg)
-        let primary = try readLines(source, minimumHeight: handwriting ? 0.005 : 0.008, options: options)
+        let scale = TextRecovery.textHeightScale(width: cg.width, height: cg.height)
+        let primary = try readLines(source, minimumHeight: (handwriting ? 0.005 : 0.008) * scale, options: options)
         var lines = primary
         let retry = thorough || handwriting || TextRecovery.needsRetry(primary)
         if retry {
@@ -62,7 +63,7 @@ extension Processor {
                 ]
             ).applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.45])
             do {
-                let additional = try readLines(enhanced, minimumHeight: 0.004, options: options)
+                let additional = try readLines(enhanced, minimumHeight: 0.004 * scale, options: options)
                 lines = TextRecovery.combine(primary, with: additional)
                 if primary.isEmpty && lines.isEmpty { lines = additional }
             } catch {
@@ -147,7 +148,7 @@ extension Processor {
     func retry(_ page: Sheet, handwriting: Bool, options: ReadingOptions = .init()) throws -> Sheet {
         Trace.log("ocr.retry", ["handwriting": handwriting ? 1 : 0])
         let data = try Data(contentsOf: archive.image(page.image))
-        guard let cg = try Self.decoded(data).cgImage else { throw ScannerError.unreadable }
+        guard let cg = try Self.readingImage(data).cgImage else { throw ScannerError.unreadable }
         var result = page
         result.lines = try Self.recognize(cg, handwriting: handwriting, thorough: true, options: options)
         result.quality = Self.inspect(cg, lines: result.lines)

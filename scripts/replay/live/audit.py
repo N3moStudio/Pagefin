@@ -1,0 +1,82 @@
+"""Validate complete recorded-camera runs without reading scans or re-running the shutter."""
+
+import argparse
+import csv
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FRESH_DESIGNS = (
+    "02_aut_drvlic_new", "16_deu_passport_new", "32_lva_passport", "38_rou_drvlic", "44_ukr_id"
+)
+SCENES = ("CA", "CS", "HA", "HS", "KA", "KS", "PA", "PS", "TA", "TS")
+
+
+def records(files):
+    indexed = {}
+    for path in files:
+        with path.open(newline="") as stream:
+            for row in csv.DictReader(stream):
+                key = row["source"], row["clip"]
+                if key in indexed:
+                    raise ValueError(f"Duplicate clip {key}")
+                indexed[key] = row
+    return indexed
+
+
+def expected(sampled=False):
+    prior = records([HERE / x for x in (
+        "build9-video.csv", "build9-additional-ids.csv", "build9-reference.csv"
+    )])
+    if not sampled:
+        prior.update(records([HERE / "build9-all-frames.csv"]))
+    for design in FRESH_DESIGNS:
+        for scene in SCENES:
+            key = "ids", f"{design}/{scene}"
+            if key in prior:
+                raise ValueError(f"Additional clip already in baseline {key}")
+            prior[key] = {"samples": "30", "result": "new"}
+    return prior
+
+
+def compare(rows, baseline):
+    if rows.keys() != baseline.keys():
+        raise ValueError(f"Unexpected or missing clips {sorted(rows.keys() ^ baseline.keys())}")
+    failures = []
+    totals = {}
+    for key, row in rows.items():
+        previous = baseline[key]
+        group = "new IDs" if previous["result"] == "new" else key[0]
+        stats = totals.setdefault(group, [0, 0, 0, 0, 0])
+        samples = int(row["samples"])
+        captures = int(row["captures"])
+        stats[0] += samples
+        stats[1] += 1
+        stats[2] += row["result"] in ("good", "clear")
+        stats[3] += int(row["incorrect"])
+        stats[4] += int(row["extra"])
+        if samples != int(previous["samples"]) or not 0 <= int(row["outlines"]) <= samples:
+            failures.append((key, "incomplete replay"))
+        if captures == 0:
+            outcome = "clear" if group == "negative" else "skipped"
+            if row["result"] != outcome or row["first"] or row["iou"]:
+                failures.append((key, "invalid wait"))
+            if previous["result"] == "good":
+                failures.append((key, "lost baseline capture"))
+        elif (captures != 1 or group == "negative" or row["result"] != "good"
+              or not 1 <= int(row["first"]) <= samples or not 0.90 <= float(row["iou"]) <= 1):
+            failures.append((key, "incorrect first shot or extra capture"))
+        if int(row["incorrect"]) or int(row["extra"]):
+            failures.append((key, "incorrect or repeated capture"))
+    return totals, failures
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reports", type=Path, nargs="+")
+    parser.add_argument("--sampled", action="store_true", help="Use every third paper frame")
+    args = parser.parse_args()
+    totals, failures = compare(records(args.reports), expected(args.sampled))
+    for name, (frames, count, correct, wrong, extra) in sorted(totals.items()):
+        print(f"{name}: {correct}/{count} correct or idle, {frames} frames, {wrong} wrong, {extra} extra")
+    if failures:
+        raise SystemExit(f"Camera check failed: {failures}")

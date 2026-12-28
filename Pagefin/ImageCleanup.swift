@@ -176,7 +176,7 @@ extension Processor {
     }
 
     func apply(_ edits: PageEdits, to page: Sheet) throws -> Sheet {
-        let source = try Self.decoded(Data(contentsOf: archive.image(page.image)))
+        let source = try Self.readingImage(Data(contentsOf: archive.image(page.image)), maxEdge: 4800)
         var result = try save(edits.render(source))
         result.comments = page.comments
         result.original = page.original ?? page.image
@@ -186,7 +186,15 @@ extension Processor {
 
     func restore(_ page: Sheet) throws -> Sheet {
         guard let id = page.original else { return page }
-        let data = try Data(contentsOf: archive.image(id))
+        let data = try Data(contentsOf: archive.image(id), options: .mappedIfSafe)
+        // Early imported camera originals did not have a thumbnail. Keep the
+        // original bytes intact and write only a missing protected preview.
+        let thumbnail = archive.image(id, thumbnail: true)
+        if !FileManager.default.fileExists(atPath: thumbnail.path) {
+            let preview = try Self.decoded(data, maxEdge: 220)
+            guard let bytes = preview.jpegData(compressionQuality: 0.8) else { throw ScannerError.unreadable }
+            try bytes.write(to: thumbnail, options: [.atomic, .completeFileProtection])
+        }
         var result = page
         result.image = id
         result.original = nil
@@ -199,7 +207,10 @@ extension Processor {
             result.quality = reading.quality
             result.signature = reading.signature
         } else {
-            result = try save(Self.decoded(data))
+            // New geometry invalidates old text boxes, corrections and tables.
+            // Re-read in place, retaining the page identity and comments.
+            let hint: Recognition? = page.recognition == .handwriting ? .handwriting : nil
+            result = try read(Sheet(id: page.id, image: id, lines: [], recognition: hint))
         }
         result.comments = page.comments
         return result
@@ -207,7 +218,7 @@ extension Processor {
 
     func capture(_ data: Data, autoCrop: Bool) throws -> Sheet {
         try autoreleasepool {
-            let image = try Self.decoded(data)
+            let image = try Self.readingImage(data)
             guard autoCrop, let small = try Self.decoded(data, maxEdge: 950).cgImage,
                 let points = PageEdits.detect(small), PageEdits.area(points) < 0.975,
                 let cropped = try? PageEdits(corners: points).render(image)

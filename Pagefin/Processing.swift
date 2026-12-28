@@ -10,19 +10,38 @@ actor Processor {
     init(archive: Archive) { self.archive = archive }
 
     static func decoded(_ data: Data, maxEdge: Int = 2600) throws -> UIImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ScannerError.unreadable }
+        return try decoded(source, maxEdge: maxEdge)
+    }
+
+    /// Inspect dimensions before allocating a bitmap. Explicit thumbnail and
+    /// compression sizes still use decoded(_:maxEdge:) and never grow.
+    static func readingImage(_ data: Data, maxEdge: Int = 7680) throws -> UIImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ScannerError.unreadable }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let edge = min(maxEdge, TextRecovery.readingEdge(width: width, height: height))
+        let image = try decoded(source, maxEdge: edge)
+        guard let cg = image.cgImage, cg.width <= edge, cg.height <= edge,
+            cg.width * cg.height <= 8_400_000
+        else { throw ScannerError.unreadable }
+        return image
+    }
+
+    private static func decoded(_ source: CGImageSource, maxEdge: Int) throws -> UIImage {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxEdge,
             kCGImageSourceCreateThumbnailWithTransform: true,
         ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw ScannerError.unreadable }
         return UIImage(cgImage: cg)
     }
 
     func process(_ bytes: Data) throws -> Sheet {
-        try autoreleasepool { try save(Self.decoded(bytes)) }
+        try autoreleasepool { try save(Self.readingImage(bytes)) }
     }
 
     func pdfCount(_ url: URL) throws -> Int {
@@ -88,7 +107,7 @@ actor Processor {
     func read(_ staged: Sheet) throws -> Sheet {
         try autoreleasepool {
             let bytes = try Data(contentsOf: archive.image(staged.image), options: .mappedIfSafe)
-            guard let cg = try Self.decoded(bytes).cgImage else { throw ScannerError.unreadable }
+            guard let cg = try Self.readingImage(bytes).cgImage else { throw ScannerError.unreadable }
             return analyze(staged, cg: cg, bytes: bytes)
         }
     }

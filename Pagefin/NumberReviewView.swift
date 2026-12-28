@@ -145,7 +145,7 @@ extension Processor {
     // Decode just this page off the main actor, at OCR resolution for fine print.
     fileprivate func numberReviewImage(_ id: UUID) throws -> CGImage {
         let data = try Data(contentsOf: archive.image(id))
-        guard let image = try Self.decoded(data).cgImage else { throw ScannerError.unreadable }
+        guard let image = try Self.readingImage(data).cgImage else { throw ScannerError.unreadable }
         return image
     }
 }
