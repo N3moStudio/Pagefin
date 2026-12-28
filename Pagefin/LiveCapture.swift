@@ -45,7 +45,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         case outline([CGPoint], LiveShutter.Guide)
         case capturing(Bool)
         case tapEnded(UUID)
-        case page(PendingCapture)
+        case page(PendingCapture, completedTap: UUID?)
         case torch(Bool)
         case problem(String)
         case unavailable
@@ -519,7 +519,11 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             lastDetection = nil
             shutter.saved()
             detector = LiveAnalysis()
-            send(.page(page))
+            // Commit the visible count and release its manual tap in the
+            // same UI update. Rendering the following preview can take time.
+            let completedTap = tapped ? tapID : nil
+            if tapped { tapID = nil }
+            send(.page(page, completedTap: completedTap))
             #if DEBUG && targetEnvironment(simulator)
             prepareFixture()
             #endif

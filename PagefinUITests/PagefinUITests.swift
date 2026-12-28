@@ -1,6 +1,15 @@
 import XCTest
 
 final class PagefinUITests: XCTestCase {
+    // Intel's CPU-backed Vision can still be reading the second generated
+    // page at 60 seconds. Wait on actual UI state, with a longer ceiling
+    // on the fallback runner only. The ARM test budget stays unchanged.
+    #if arch(x86_64)
+    private let processingTimeout: TimeInterval = 180
+    #else
+    private let processingTimeout: TimeInterval = 60
+    #endif
+
     @MainActor func testManageAndMarkup() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -10,7 +19,7 @@ final class PagefinUITests: XCTestCase {
         let scan = app.buttons["Return one page"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()
-        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: processingTimeout))
         app.buttons["Edit"].tap()
         app.buttons["Markup & redact"].tap()
         let close = app.buttons["closeMarkup"]
@@ -44,7 +53,7 @@ final class PagefinUITests: XCTestCase {
         let scan = app.buttons["Return one page"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()
-        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: processingTimeout))
         app.buttons["Edit"].tap()
         app.buttons["Markup & redact"].tap()
         let page = app.descendants(matching: .any)["markupPage"]
@@ -91,7 +100,7 @@ final class PagefinUITests: XCTestCase {
         let finish = app.buttons["Return two pages"]
         XCTAssertTrue(finish.waitForExistence(timeout: 10))
         finish.tap()
-        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: processingTimeout))
         attach("ID card")
         app.buttons["Edit"].tap()
         app.buttons["Sign page"].tap()
@@ -121,7 +130,7 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(fixture.wait(for: \.isHittable, toEqual: true, timeout: 10))
         fixture.tap()
         let check = app.buttons["checkNumbers"]
-        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 60))
+        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: processingTimeout))
         check.tap()
         let compare = app.buttons["compareNumbers"]
         let transcript = app.textViews["Page text"]
@@ -178,7 +187,7 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(finish.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["fileSuggestion"].exists)
         finish.tap()
-        XCTAssertTrue(app.buttons["fileSuggestion"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["fileSuggestion"].waitForExistence(timeout: processingTimeout))
         attach("Filing suggestion")
         app.buttons["Dismiss filing notice"].tap()
         XCTAssertTrue(app.buttons["fileSuggestion"].waitForNonExistence(timeout: 8))
@@ -195,7 +204,7 @@ final class PagefinUITests: XCTestCase {
         XCTAssertTrue(finish.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Files"].exists)
         finish.tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
         attach("Batch review")
         app.buttons["Edit"].tap()
         app.buttons["Clean up page"].tap()
@@ -263,7 +272,7 @@ final class PagefinUITests: XCTestCase {
         let first = app.buttons["Return one page"]
         XCTAssertTrue(first.waitForExistence(timeout: 8))
         first.tap()
-        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: processingTimeout))
         app.terminate()
         app.launchArguments = ["-UITesting"]
         app.launch()
@@ -282,7 +291,7 @@ final class PagefinUITests: XCTestCase {
         let second = app.buttons["Return one page"]
         XCTAssertTrue(second.waitForExistence(timeout: 10))
         second.tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["document"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons.matching(identifier: "document").count, 1)
@@ -356,7 +365,7 @@ final class PagefinUITests: XCTestCase {
         attach("Missing page")
         insert.tap()
         app.buttons["sample2"].tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 3"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 2 of 3"].waitForExistence(timeout: processingTimeout))
         XCTAssertFalse(insert.exists)
         app.buttons["Retake"].tap()
         app.buttons["sample1"].tap()
@@ -509,7 +518,7 @@ final class PagefinUITests: XCTestCase {
             button.tap()
             // The first launch of a system picker can present a blank sheet for
             // over 15 seconds before its controls join the accessibility tree.
-            let pickerTimeout: TimeInterval = 60
+            let pickerTimeout = processingTimeout
             let cancel = app.buttons["Cancel"].firstMatch
             if action == "toolPhotos" {
                 // Photos replaces the loading sheet, including its Cancel button,
@@ -537,7 +546,7 @@ final class PagefinUITests: XCTestCase {
         app.launch()
         app.buttons["quickScan"].tap()
         app.buttons["Return two pages"].tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["document"].firstMatch.waitForExistence(timeout: 8))
         app.tabBars.buttons["Tools"].tap()
@@ -631,7 +640,7 @@ extension PagefinUITests {
         XCTAssertFalse(app.navigationBars["Expenses"].exists)
         finish.tap()
         let expenses = app.navigationBars["Expenses"]
-        XCTAssertTrue(expenses.waitForExistence(timeout: 60))
+        XCTAssertTrue(expenses.waitForExistence(timeout: processingTimeout))
         let total = app.textFields["expense-Total"]
         let copy = app.buttons["expenseCopy"]
         XCTAssertTrue(total.wait(for: \.isHittable, toEqual: true, timeout: 10))
@@ -697,13 +706,17 @@ extension PagefinUITests {
         app.buttons["liveMode"].tap()
         shutter.tap()
         XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (2)", timeout: 12))
-        app.buttons["Undo last capture"].tap()
+        let undo = app.buttons["Undo last capture"]
+        XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: true, timeout: 12))
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
         XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (1)", timeout: 8))
         shutter.tap()
         XCTAssertTrue(done.wait(for: \.label, toEqual: "Done (2)", timeout: 12))
+        XCTAssertTrue(done.wait(for: \.isEnabled, toEqual: true, timeout: 12))
         attach("Experimental manual capture")
         done.tap()
-        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
         app.buttons["Save"].tap()
         XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Settings"].tap()

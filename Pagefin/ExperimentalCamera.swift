@@ -304,7 +304,8 @@ struct ExperimentalCamera: View {
             guide = status
         case .capturing(let value): activity.photographing = value
         case .tapEnded(let id): activity.endTap(id)
-        case .page(let page):
+        case .page(let page, let completedTap):
+            if let completedTap { activity.endTap(completedTap) }
             pages.append(page)
             guide = .turn
         case .torch(let enabled): torch = enabled
