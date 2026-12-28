@@ -20,6 +20,14 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
+## Build 11 verification
+
+The [focused iPhone run](https://github.com/N3moStudio/Pagefin/actions/runs/52269089682) at `c408884` passed nine unit tests and two UI tests. They exercise profile isolation, destination and PIN rules, manual and timed pauses, relocking and app deactivation. The UI tests use local HTML and synthetic profiles. Live Instagram access, device authentication and actual network performance remain unverified.
+
+An [earlier test](https://github.com/N3moStudio/Pagefin/actions/runs/52229439718) expected individual segments to report disabled. The recording showed the switch worked. The test now checks the DMs Only state and actual inbox route after switching profiles and reopening. An [Intel simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52253539367) demonstrated the new footer kept Scan away from the two support actions. Its screenshots exposed clipping of the large title. The final focused test examines the rendered title independently from the Appearance icon and checks the button frames in all three [spacing layouts](INTERFACE.md#settings-spacing).
+
+Linux passed 83 Swift tests and the portable checks, including 2,500 stack operations and 430 primary camera scenes. There were 16 skips, no wrong or extra shots, and all 210 negative scenes stayed idle. The 90 cards in this set are synthetic. See [recorded camera results](../scripts/replay/live/BUILD9.md#camera-replays) for harder ID and paper sequences. The default remains Apple. The separate `node scripts/test-instagram-view.cjs` checks passed all eight offline filter cases in both WebKit and Chromium. These validate controlled fixtures only.
+
 ## Build 10 verification
 
 The [full build 10 run](https://github.com/N3moStudio/Pagefin/actions/runs/52212787032) at `bc47f25` passed 118 unit and processing tests and 19 UI tests on the iPhone 17 simulator. The separate dark appearance run also passed. The unsigned arm64 package includes the app, widget and share extension. Its SHA-256 is `83c26d0ffc0426412650f807fd967e298023c4adb8a8d8ddd9f4b468fff795fc`.

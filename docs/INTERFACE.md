@@ -6,6 +6,12 @@ The walkthrough uses fictional documents and a simulated camera. Download and op
 
 The [native screens](../design/native/tabs.png) show the current SwiftUI app. The prototype includes proposed features beyond the developer build. Apple’s VisionKit camera handles all scanning and returns a complete batch. Earlier viewfinder mockups are historical.
 
+## Settings spacing
+
+In **Settings → Appearance**, choose Compact, Balanced or Roomy. These screenshots come from the [build 11 simulator run](https://github.com/N3moStudio/Pagefin/actions/runs/52269089682). The interface size is Ultra compact in all three. Compact retains the original list. Balanced and Roomy add 8 and 16 points to the row minimums and keep Diagnostics and About beside Scan.
+
+![Compact, Balanced and Roomy Settings on iPhone 17](../design/native/settings-spacing.png)
+
 ## Private Web interaction study
 
 [Interactive prototype](../design/private-web-study.html) · [Three-screen overview](../design/private-web-study.png)
