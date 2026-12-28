@@ -14,9 +14,11 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
-## Build 10 preview · Private web
+## Build 11 · Settings and Private Web
 
-[Private web](docs/PRIVATE-WEB.md) opens Instagram in separate PIN-protected web profiles. Open it with the lock in **Settings → About Pagefin**. Scanning works independently of the website.
+Choose **Settings → Appearance → Settings spacing**. Compact keeps the original layout. Balanced and Roomy add space around each row while leaving the app’s interface size unchanged.
+
+[Private Web](docs/PRIVATE-WEB.md) opens the Instagram mobile website in separate profiles. Open it with the lock in **Settings → About Pagefin**. Choose your own PIN length, optionally pause the prompt and set each profile to start at Home or Inbox. Scanning works independently of the website.
 
 ## Run the iPhone app
 

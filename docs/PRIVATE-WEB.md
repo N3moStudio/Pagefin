@@ -1,32 +1,48 @@
-# Private web · build 10 preview
+# Private Web · build 11
 
-## Find it
+## Open Private Web
 
-Open **Settings → About Pagefin**. Tap the lock beside the studio name or hold the Crease icon for a second. Enter an eight-digit PIN twice on first use. Choose a separate PIN from your iPhone passcode. Tap Delete to correct a digit. Cancel returns to Library when the dots are empty. The keys follow Pagefin’s Glass and Reduce Transparency settings. This preview has no forgotten-PIN recovery.
+In **Settings → About Pagefin**, tap the lock next to the studio name or hold the Crease icon for a second. Choose a numeric PIN of any length, tap **Next**, then enter it again. A longer PIN is harder to guess. Choose one different from your iPhone passcode. An existing eight-digit PIN still works. There is no forgotten-PIN recovery.
 
-Once unlocked, the web view opens Instagram over HTTPS. Sign in on the website. Pagefin never needs your Instagram password for the PIN. Check the site name in the header before entering credentials. Network access, sign-in challenges and available features depend on the service. Links outside Instagram and the supported Facebook sign-in hosts stay closed.
+WebKit opens Instagram’s mobile website after you unlock. Sign in on the site itself. The floating menu shows the current site and account. A supported Facebook sign-in page also shows its host at the top. Outside links stay closed. The website determines which features and sign-in challenges are available. Pagefin does not bundle a native Instagram client.
+
+## Choose what you see
+
+Open the floating **…** menu and choose **Instagram view**. Each account keeps its own settings. **Done** reopens your start page if you made changes, so finish any draft first.
+
+| Choice | What changes |
+| --- | --- |
+| Light | Leave the usual sections visible. |
+| Calm | Hide Reels, suggested posts and the Explore grid. |
+| Minimal | Hide all six distractions, including Home, Stories and counts. Start in the inbox. |
+| Custom | Set each of those six switches yourself. |
+| DMs Only | Start in the inbox and restrict navigation to messages and sign-in. Switch it off to restore your choices. |
+| Open to | Start in Home or Inbox while keeping both available. Hiding Home always starts in Inbox. |
+| Grayscale | Show the website in shades of gray. |
+
+These are optional display filters within Pagefin. They do not change the installed Instagram app or your Instagram account settings. Some site updates, languages and layouts may display items the filters miss. Suggested posts and counts rely partly on English interface labels. The filters do not stop the website from downloading hidden items. If a page or sign-in stops working, switch off DMs Only, select Light and try again.
 
 ## Switch accounts
 
-Tap the profile button in the top right and choose **Add account**. Sign into another account in that profile. Choose a numbered profile from the same menu to switch back. Each has a separate persistent WebKit data store. Switching loads the Instagram home page for the chosen profile. Account names and browsing history do not appear on the keypad.
+Use **Add account** for a separate persistent WebKit profile. Choose a numbered account to switch. Pagefin remembers the last profile you selected. **Clear this sign-in** clears that profile’s local website data and returns to Library. The other profiles stay separate.
 
-Choose **Clear this sign-in** to clear the selected profile’s local website data. Other profiles remain separate. Use **Change PIN** while unlocked to replace the PIN for the whole private space.
+## PIN and leaving the app
 
-## Leave and lock
+**Change PIN** sets a new PIN for this private space. **Pause PIN** offers hours and minutes, a specific local date and time, or a manual pause. Confirm the pause with your current PIN. **Anyone using your unlocked phone can open every profile during a pause.** The menu changes to an open lock. Choose **Turn PIN On** to end a pause early. This closes Private Web. PIN changes are disabled during a pause.
 
-Tap **Close private web**, swipe home, or open the app switcher. Pagefin hides the web view, stops loading and returns to Library. Each new visit requires the PIN. Interruptions that make the app inactive also close the session. An unfinished post or sign-in challenge may need to be restarted. WebKit may keep the website signed in between visits.
+Close Private Web from the menu, swipe home or open the app switcher to return to Library. Interruptions that make the app inactive close the view even during a PIN pause. A timed pause also closes the active view when it expires. WebKit may keep you signed in between visits. An unfinished post or challenge may need to be restarted.
 
-The PIN limits access through Pagefin. It does not encrypt website content or hide activity from the website, the network, iOS or a screen recording. Pagefin stores a salted PIN verifier, an attempt counter and random profile identifiers in a device-only Keychain record. It starts delaying further attempts after five consecutive failures. Pagefin does not add website data to scan backups, OCR, search, or the diagnostics log. A normal scan never loads Instagram.
+The PIN gates access through Pagefin. It does not encrypt website content or hide activity from the site, network, iOS or a screen recording. A device-only Keychain record keeps a salted verifier, PIN length, failed-attempt counter, optional pause, random profile identifiers and view choices. Attempts are delayed after five consecutive failures. These settings and website data stay out of scan backups, OCR, search and diagnostics. Opening the scanner does not load the website.
 
 ## Verification and review
 
-The source and these instructions are public. Include this entry point, the PIN setup steps and the use of a third-party website in App Review notes and disclose the feature in any listing. Check the service’s terms and required permissions before distributing it.
+The source and these instructions are public. Disclose Private Web in any listing and include entry points and setup steps in App Review notes. Check service terms and permissions before distribution.
 
-The GitHub Actions iPhone workflow can run **private-web** checks on a feature branch. The tests use isolated profiles and a local HTML fixture in the debug simulator. They exercise both entry points, setup, an incorrect PIN, account switching, cookie separation, loss of focus, backgrounding and manual close. They never use a real Instagram account. The full suite remains mandatory on main.
+The GitHub Actions **private-web** suite exercises the keypad, settings, account separation, focus loss and return to Library with local HTML and synthetic cookies. The full suite runs on main. With Swift, Node and Playwright installed, run `node scripts/test-instagram-view.cjs` for offline browser checks. The script compiles the app’s view filters, intercepts every page request and exercises each choice in WebKit and Chromium.
 
-For a device check, use a test account on a personal iPhone. Check login, two-factor authentication, both profiles, sign-out, video playback and the app-switcher thumbnail. Confirm that returning shows Library and reopening requires the PIN. Keep real credentials and screenshots out of Actions.
+A simulator cannot confirm live account login, two-factor challenges, playback, service changes or the exact app-switcher thumbnail on a physical phone. Keep personal accounts, recordings and sign-in details out of tests.
 
-## iPhone 17 simulator
+## Build 10 reference screens
 
 The [build 10 feature run](https://github.com/N3moStudio/Pagefin/actions/runs/52179227026) compiled the Release target with Xcode 26.6. Four tests and one UI walkthrough passed. The walkthrough opened the browser with both the lock and the icon, entered a test PIN, switched profiles and returned to Library after Home. Separate tests checked Keychain persistence, cookie isolation, navigation rules and immediate hiding on deactivation. The screenshots below show the blank PIN prompt and the screen after returning to Pagefin.
 
