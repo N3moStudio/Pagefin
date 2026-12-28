@@ -282,9 +282,7 @@ struct Home: View {
             }
             Tab("Settings", systemImage: "slider.horizontal.3") {
                 NavigationStack {
-                    SettingsView().onAppear { Trace.log("tab.settings") }.safeAreaInset(edge: .bottom, spacing: 0) {
-                        scanButton
-                    }
+                    SettingsView { scanButton }.onAppear { Trace.log("tab.settings") }
                 }
             }
         }

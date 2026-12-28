@@ -14,7 +14,8 @@ private enum SettingsSpacing: String, CaseIterable {
     }
 }
 
-struct SettingsView: View {
+struct SettingsView<ScanButton: View>: View {
+    @ViewBuilder var scanButton: ScanButton
     @AppStorage("settingsSpacing") private var spacing = SettingsSpacing.compact
     @Environment(\.look) private var look
     @AppStorage("scannerEngine") private var engine = ScannerEngine.apple
@@ -23,6 +24,52 @@ struct SettingsView: View {
     @AppStorage("diagnosticsEnabled") private var logging = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            settingsList.clipped()
+            if spacing == .compact {
+                scanButton
+            } else {
+                // Share a row instead of letting a floating button obscure the last settings.
+                HStack(alignment: .bottom, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Support & information").font(.subheadline.bold()).foregroundStyle(look.muted)
+                            .padding(.leading, 12).accessibilityAddTraits(.isHeader)
+                        HStack(spacing: 8) {
+                            NavigationLink {
+                                DiagnosticsView()
+                            } label: {
+                                supportLabel("Diagnostics", value: logging ? "On" : "Off")
+                            }.accessibilityIdentifier("diagnostics")
+                            NavigationLink {
+                                About()
+                            } label: {
+                                supportLabel("About Pagefin", value: About.version)
+                            }.accessibilityIdentifier("about")
+                        }.buttonStyle(.plain)
+                    }
+                    .padding(.leading, 18).padding(.bottom, 14)
+                    scanButton.fixedSize(horizontal: true, vertical: false)
+                }.padding(.top, 8)
+            }
+        }
+        .background(look.background)
+        .navigationTitle("Settings")
+        .onChange(of: detectGaps) { _, value in Trace.log("settings.checks", ["enabled": value ? 1 : 0]) }
+        .onChange(of: suggestName) { _, value in Trace.log("settings.naming", ["enabled": value ? 1 : 0]) }
+    }
+
+    private func supportLabel(_ name: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(name).font(.body.weight(.medium)).foregroundStyle(look.ink)
+            Text(value).font(.subheadline).foregroundStyle(look.muted)
+        }
+        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 52 + 2 * spacing.extra)
+        .background(look.paper, in: .rect(cornerRadius: 19)).contentShape(.rect)
+    }
+
+    private var settingsList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17 + spacing.extra) {
                 NavigationLink {
@@ -72,25 +119,23 @@ struct SettingsView: View {
                         row("star", "Export favorites", value: "Filing rules")
                     }.accessibilityIdentifier("favorites")
                 }
-                group("Support & information") {
-                    NavigationLink {
-                        DiagnosticsView()
-                    } label: {
-                        row("waveform.path.ecg", "Diagnostics", value: logging ? "On" : "Off")
-                    }.accessibilityIdentifier("diagnostics")
-                    divider
-                    NavigationLink {
-                        About()
-                    } label: {
-                        row("info.circle", "About Pagefin", value: About.version)
-                    }.accessibilityIdentifier("about")
+                if spacing == .compact {
+                    group("Support & information") {
+                        NavigationLink {
+                            DiagnosticsView()
+                        } label: {
+                            row("waveform.path.ecg", "Diagnostics", value: logging ? "On" : "Off")
+                        }.accessibilityIdentifier("diagnostics")
+                        divider
+                        NavigationLink {
+                            About()
+                        } label: {
+                            row("info.circle", "About Pagefin", value: About.version)
+                        }.accessibilityIdentifier("about")
+                    }
                 }
             }.buttonStyle(.plain).foregroundStyle(look.ink).padding(.horizontal, 18).padding(.vertical, 8)
         }
-        .background(look.background)
-        .navigationTitle("Settings")
-        .onChange(of: detectGaps) { _, value in Trace.log("settings.checks", ["enabled": value ? 1 : 0]) }
-        .onChange(of: suggestName) { _, value in Trace.log("settings.naming", ["enabled": value ? 1 : 0]) }
     }
 
     private var arrow: some View {

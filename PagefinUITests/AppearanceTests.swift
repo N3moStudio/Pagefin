@@ -68,6 +68,13 @@ final class AppearanceTests: XCTestCase {
             XCTAssertTrue(scanner.wait(for: \.isHittable, toEqual: true, timeout: 15))
             XCTAssertGreaterThan(scanner.frame.height, previousHeight)
             previousHeight = scanner.frame.height
+            let scan = app.buttons["quickScan"]
+            XCTAssertTrue(scan.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            for item in ["diagnostics", "about"] {
+                let support = app.buttons[item]
+                XCTAssertTrue(support.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                XCTAssertFalse(support.frame.intersects(scan.frame), "Scan covers \(item) at \(name)")
+            }
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "Settings spacing \(name)"
             shot.lifetime = .keepAlways
