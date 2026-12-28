@@ -338,7 +338,7 @@ private struct ScannerSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Choose which camera opens when you tap Scan, add a page or retake one.")
+                Text("Your choice applies to scans, added pages and retakes. You can switch back anytime.")
                     .font(.subheadline).foregroundStyle(look.muted)
                 VStack(spacing: 0) {
                     ForEach(ScannerEngine.allCases, id: \.self) { option in
@@ -354,8 +354,8 @@ private struct ScannerSettings: View {
                                     Text(option.title).font(.headline)
                                     Text(
                                         option == .apple
-                                            ? "Default. Apple detects edges, captures pages and lets you adjust the crop."
-                                            : "Watch the outline, hold steady for Auto or tap the shutter. Check each crop after Done."
+                                            ? "For everyday scans. Apple finds the edges and captures each page. Adjust corners before saving."
+                                            : "Detect book page turns, get glare warnings and restore the original after auto-cropping. If Auto waits too long, tap the shutter."
                                     )
                                     .font(.subheadline).foregroundStyle(look.muted)
                                 }.fixedSize(horizontal: false, vertical: true)
@@ -370,7 +370,7 @@ private struct ScannerSettings: View {
                     }
                 }.padding(.horizontal, 14).background(look.paper, in: .rect(cornerRadius: 20))
                 Label(
-                    "Both cameras process text on this iPhone after you finish scanning.",
+                    "Both use the same on-device text recognition, editing tools and export formats.",
                     systemImage: "text.viewfinder"
                 )
                 .font(.footnote).foregroundStyle(look.muted)
