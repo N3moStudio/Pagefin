@@ -625,7 +625,7 @@ bool continuesPastCorner(const Camera &camera, const Quad &p) {
         const double dx = a.x - b.x, dy = a.y - b.y;
         const double scale = 3.0 / dist(a, side);
         const double nx = (side.x - a.x) * scale, ny = (side.y - a.y) * scale;
-        int continued = 0, aligned = 0;
+        int continued = 0, aligned = 0, surface = 0;
         for (int k = 0; k < 9; ++k) {
             double t = .025 + k * .008;
             Point q{a.x + dx * t, a.y + dy * t};
@@ -634,12 +634,22 @@ bool continuesPastCorner(const Camera &camera, const Quad &p) {
             const auto v = step(q, nx, ny);
             if (v.y > 42 || v.c > 42) {
                 ++continued;
+                // A keyboard row or the edge of a neighboring object can
+                // line up with a real card. Look for a strip of the same
+                // light surface, not just a high-contrast background line.
+                const auto light = [&](double depth) {
+                    return sample(camera, {q.x + nx * depth, q.y + ny * depth}).y;
+                };
+                const float near = light(.5), middle = light(1), deep = light(5.0 / 3);
+                const float low = min({near, middle, deep});
+                if (low > 120 && max({near, middle, deep}) - low <= 24)
+                    ++surface;
                 const auto close = step(q, nx * .5, ny * .5);
                 if ((v.y > 42 && close.y > 36) || (v.c > 42 && close.c > 36))
                     ++aligned;
             }
         }
-        if (continued < 8)
+        if (continued < 8 || surface < 7)
             continue;
         if (aligned >= 8)
             return true;

@@ -147,6 +147,23 @@ class LiveTests(unittest.TestCase):
                         self.assertLess(max(corners[0], corners[6]) * 432, 42)
                         self.assertGreater(min(corners[2], corners[4]) * 432, 390)
 
+    def test_card_still_captures_above_aligned_background_lines(self):
+        # A row of keys or a desk seam can continue past both corners
+        # without being part of the card. Keep the original short edges.
+        for desk, stripe, depth in [(20, 85, 20), (80, 140, 8)]:
+            image = np.full((768, 432), desk, np.uint8)
+            image[256:256 + depth, :] = stripe
+            image[256:480, 44:388] = 222
+            for y in range(278, 465, 26):
+                cv.putText(image, "Sample card", (85, y), cv.FONT_HERSHEY_SIMPLEX,
+                           0.7, 22, 1, cv.LINE_AA)
+            shots = [corners for fired, _, corners in self.process([image] * 8) if fired]
+            self.assertEqual(len(shots), 1)
+            for i in (0, 6):
+                self.assertAlmostEqual(shots[0][i] * 432, 44, delta=3)
+            for i in (2, 4):
+                self.assertAlmostEqual(shots[0][i] * 432, 388, delta=3)
+
     def test_motion_and_blank_rectangles(self):
         moving = [printed(shift=15 * (-1) ** i) for i in range(10)]
         blank = np.full((768, 432), 75, np.uint8)
