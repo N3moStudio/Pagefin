@@ -50,8 +50,8 @@ jobs:
   simulator:
     runs-on: ${{ inputs.host || 'macos-26' }}
     # Cold Xcode builds plus the full UI and dark appearance runs can exceed 28 minutes.
-    # Intel hosts can take 25 minutes just to finish the app and unit tests.
-    timeout-minutes: ${{ inputs.host == 'macos-15-intel' && 90 || 50 }}
+    # The Intel fallback needs extra time for sequential UI tests and the dark-mode pass.
+    timeout-minutes: ${{ inputs.host == 'macos-15-intel' && 165 || 50 }}
     steps:
       - uses: actions/checkout@v5
         with:
