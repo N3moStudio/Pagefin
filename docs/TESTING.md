@@ -26,7 +26,7 @@ For a brief device check, capture two ordinary printed pages, pause over the fir
 
 ## Build 12 verification
 
-Build 12 is waiting on the full iPhone simulator suite for its final revision.
+The [corrected iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52380370082) on `44a1786` passed all 155 unit and processing tests, 21 UI tests and the separate dark appearance check with Xcode 26.6. It includes automatic capture, manual shutter, Undo, a second capture, OCR after Done, receipt entry, preview and the return to the edited total. [Simulator screenshots](BUILD12.md)
 
 The [first simulator pass](https://github.com/N3moStudio/Pagefin/actions/runs/52357297754) covered 152 unit and processing tests, 21 interface tests and dark mode. The package from that run predates the final card and receipt fixes. An [Intel preflight](https://github.com/N3moStudio/Pagefin/actions/runs/52354541319) hit a Swift compiler timeout in the camera view. Splitting the camera layout and notification handlers into smaller expressions let Xcode compile the app on that runner.
 

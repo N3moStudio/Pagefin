@@ -1,5 +1,7 @@
 # Pagefin for iPhone · Build 12
 
+[Scanner settings](../design/native/build12/scanner.png) · [Extra modes](../design/native/build12/modes.png) · [Auto capture](../design/native/build12/auto.png) · [Manual capture](../design/native/build12/manual.png) · [Expenses](../design/native/build12/receipt.png)
+
 ## Start a scan
 
 Tap **Scan** for a document. Hold **Scan** to pick a mode, or open **Tools** for directions. ID card and Passport have their own buttons. The five new options are under **More**.
@@ -15,6 +17,14 @@ Tap **Scan** for a document. Hold **Scan** to pick a mode, or open **Tools** for
 | Batch | Scan consecutive sheets, then finish once. | Stages the pages in order, reads the text together and reviews the batch for filing. |
 
 With Receipt, **Expenses** opens after processing. Reopen it from **Edit → Receipt details**. Tap **View page** to compare the merchant, date and amounts. Zoom in, then go back to the fields without losing your edits. Copy the spreadsheet row before you close Expenses. Changes here apply only to the copied row. Resolve conflicting numbers in the transcript before copying. A stitched receipt has a scaled, untrimmed recovery image containing the whole sequence in order.
+
+<p>
+  <img src="../design/native/build12/modes.png" width="220" alt="Tools with all five additional modes visible">
+  <img src="../design/native/build12/manual.png" width="220" alt="Two pages captured, with Undo and Done available">
+  <img src="../design/native/build12/receipt.png" width="220" alt="Expenses after checking the page and returning to the total">
+</p>
+
+The [simulator test](https://github.com/N3moStudio/Pagefin/actions/runs/52380370082) used generated pages and a manually entered total. The receipt screenshot shows the value retained after visiting the scan.
 
 ## Experimental camera
 
