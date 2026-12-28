@@ -12,6 +12,7 @@ let package = Package(
             name: "PagefinTests", dependencies: ["Pagefin"], path: "PagefinTests",
             exclude: [
                 "AutomationTests.swift", "BuildNineTests.swift", "CameraTests.swift", "FeatureTests.swift",
+                "Build12ModeTests.swift", "Build12OCRTests.swift", "HybridCaptureTests.swift",
                 "PaletteTests.swift", "ProcessingTests.swift", "Replay",
             ],
             sources: ["PagefinTests.swift", "TextRecoveryTests.swift", "RedactionTests.swift"]),

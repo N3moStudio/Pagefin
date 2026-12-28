@@ -98,7 +98,50 @@ struct NumberReviewView: View {
     }
 }
 
+struct WordPreview: View {
+    let word: ReviewWord
+    let processor: Processor
+    @State private var crop: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let crop {
+                Image(decorative: crop, scale: 1, orientation: .up)
+                    .resizable().scaledToFit()
+                    .accessibilityLabel("Scanned line \(word.line)")
+            } else if failed {
+                Text("Preview unavailable. Check the scan before editing.").font(.caption)
+            } else {
+                ProgressView("Loading line…")
+            }
+        }
+        .frame(maxWidth: .infinity).frame(height: 56)
+        .accessibilityIdentifier("wordPreview")
+        .task {
+            do {
+                let strip = try await processor.wordReviewImage(word)
+                guard !Task.isCancelled else { return }
+                crop = strip
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
 extension Processor {
+    /// Read only the current page pixels. Never consult its pre-edit original.
+    func wordReviewImage(_ word: ReviewWord) throws -> CGImage {
+        try Task.checkCancellation()
+        let source = try numberReviewImage(word.image)
+        let size = CGSize(width: CGFloat(source.width), height: CGFloat(source.height))
+        guard let rect = TextRecovery.previewRect(for: word.box, in: size),
+            let strip = source.cropping(to: rect)
+        else { throw ScannerError.unreadable }
+        return strip
+    }
+
     // Decode just this page off the main actor, at OCR resolution for fine print.
     fileprivate func numberReviewImage(_ id: UUID) throws -> CGImage {
         let data = try Data(contentsOf: archive.image(id))

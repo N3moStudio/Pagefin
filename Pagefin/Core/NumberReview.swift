@@ -44,9 +44,14 @@ struct NumberConflict: Identifiable, Equatable {
     let line: TextLine
     let alternatives: [String]
 
-    // Vision uses a bottom-left origin. The decoded bitmap has a top-left origin.
     func previewRect(in size: CGSize) -> CGRect? {
-        let box = line.box
+        TextRecovery.previewRect(for: line.box, in: size)
+    }
+}
+
+extension TextRecovery {
+    // Vision uses a bottom-left origin. The decoded bitmap has a top-left origin.
+    static func previewRect(for box: CGRect, in size: CGSize) -> CGRect? {
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
             !box.isEmpty, !box.isInfinite, box.minX.isFinite, box.minY.isFinite,
             box.width.isFinite, box.height.isFinite
@@ -61,7 +66,52 @@ struct NumberConflict: Identifiable, Equatable {
     }
 }
 
+/// Recreate the same per-token comparison that produced the saved warnings.
+/// A repeated word can be confident in one location and disputed in another.
+extension TextRecovery {
+    static func uncertainTokens(in row: Substring, confidence: Float, alternatives: [String]) -> [(
+        index: Int, word: Substring
+    )] {
+        let others = alternatives.map { $0.split(whereSeparator: \.isWhitespace) }
+        return row.split(whereSeparator: \.isWhitespace).enumerated().compactMap { index, word in
+            let disputed = others.contains { !$0.indices.contains(index) || $0[index] != word }
+            return confidence < 0.65 || disputed ? (index, word) : nil
+        }
+    }
+}
+
+struct ReviewWord: Identifiable, Equatable {
+    let id: String
+    let line: Int
+    let value: String
+    let range: Range<String.Index>
+    let image: UUID
+    let box: CGRect
+}
+
 extension Sheet {
+    func wordsForReview(in text: String) -> [ReviewWord] {
+        guard lines.contains(where: { $0.uncertainWords != nil }) else { return [] }
+        let rows = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        var items: [ReviewWord] = []
+        for (index, line) in lines.enumerated() {
+            guard let words = line.uncertainWords, !words.isEmpty, line.disputedReadings.isEmpty,
+                let rowIndex = matchingRowIndex(for: index, in: rows)
+            else { continue }
+            let row = rows[rowIndex]
+            let flagged = Set(words)
+            let tokens = TextRecovery.uncertainTokens(
+                in: row, confidence: line.confidence ?? 1, alternatives: line.alternatives ?? [])
+            for (position, word) in tokens where flagged.contains(String(word)) {
+                items.append(
+                    ReviewWord(
+                        id: "\(index)-\(position)", line: rowIndex + 1, value: String(word),
+                        range: word.startIndex..<word.endIndex, image: image, box: line.box))
+            }
+        }
+        return items
+    }
+
     var hasDisputedNumbers: Bool {
         guard lines.contains(where: { !$0.disputedReadings.isEmpty }) else { return false }
         return correction == nil || !numberConflicts.isEmpty
@@ -72,23 +122,23 @@ extension Sheet {
         return lines.enumerated().compactMap { i, line in
             let alternatives = line.disputedReadings
             guard !alternatives.isEmpty else { return nil }
-            if let rows, matchingRow(for: i, in: rows) == nil { return nil }
+            if let rows, matchingRowIndex(for: i, in: rows) == nil { return nil }
             return NumberConflict(id: i, image: image, line: line, alternatives: alternatives)
         }
     }
 
     // Never replace every occurrence of a repeated amount. When the user has
     // added or removed rows, only an unambiguous unchanged line can be targeted.
-    private func matchingRow(for index: Int, in rows: [Substring]) -> Substring? {
+    private func matchingRowIndex(for index: Int, in rows: [Substring]) -> Int? {
         let value = lines[index].value
         if rows.count == lines.count {
-            return rows[index] == value ? rows[index] : nil
+            return rows[index] == value ? index : nil
         }
         guard let match = rows.firstIndex(where: { $0 == value }),
             !rows.dropFirst(match + 1).contains(where: { $0 == value }),
             !lines.indices.contains(where: { $0 != index && lines[$0].value == value })
         else { return nil }
-        return rows[match]
+        return match
     }
 
     func resolving(_ conflict: NumberConflict, with choice: String) -> Sheet? {
@@ -98,7 +148,8 @@ extension Sheet {
         else { return nil }
         var edited = text
         let rows = edited.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        guard let row = matchingRow(for: index, in: rows) else { return nil }
+        guard let rowIndex = matchingRowIndex(for: index, in: rows) else { return nil }
+        let row = rows[rowIndex]
         edited.replaceSubrange(row.startIndex..<row.endIndex, with: choice)
         var reviewed = self
         if edited != text { reviewed.correction = edited }

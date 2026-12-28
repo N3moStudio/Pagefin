@@ -28,17 +28,22 @@ final class PendingCapture: Identifiable, @unchecked Sendable {
             }
         }
     }
-    func load() throws -> UIImage { try Processor.decoded(Data(contentsOf: url)) }
+    func load() throws -> UIImage {
+        try Processor.decoded(Data(contentsOf: url), maxEdge: HybridCapturePolicy.maximumEdge)
+    }
     deinit {
         try? FileManager.default.removeItem(at: url)
         if let original { try? FileManager.default.removeItem(at: original) }
     }
 }
 
-final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate,
+    @unchecked Sendable
+{
     enum Event {
         case ready(torch: Bool)
         case outline([CGPoint], LiveShutter.Guide)
+        case capturing(Bool)
         case page(PendingCapture)
         case torch(Bool)
         case problem(String)
@@ -53,6 +58,17 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     // The preview layer remains independent of this throttled analysis path.
     private let queue = DispatchQueue(label: "studio.n3mo.pagefin.video", qos: .userInitiated)
     private let output = AVCaptureVideoDataOutput()
+    private let photos = AVCapturePhotoOutput()
+    private var photoSize: CMVideoDimensions?
+    private struct Shot {
+        let pixels: CVPixelBuffer
+        let frame: LiveFrame
+        let corners: [CGPoint]
+        let tapped: Bool
+        let time: Double
+    }
+    private var pending = HybridPending<Shot>()
+    private var disputed = [CGPoint]()
     private var device: AVCaptureDevice?
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var handler: (@MainActor (Event) -> Void)?
@@ -89,6 +105,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             handler = receive
             prior = nil
             turn = PageTurn()
+            disputed = []
             measuring = measurements
             onePage = single
             started = Trace.now
@@ -109,7 +126,10 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             startFixture()
             #else
             do {
-                if device == nil { try configure() }
+                if device == nil {
+                    try configure()
+                    configurePhotos()
+                }
                 camera.startRunning()
                 guard camera.isRunning else { throw ScannerError.unreadable }
                 send(.ready(torch: device?.hasTorch == true))
@@ -130,8 +150,8 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         defer { camera.commitConfiguration() }
         guard camera.canAddInput(input) else { throw ScannerError.unreadable }
         camera.addInput(input)
-        // Capture the exact analyzed frame, avoiding movement between a stable
-        // outline and a later photo exposure. Prefer full 4K on capable phones.
+        // The live frame remains the guaranteed fallback while a separate
+        // exposure is verified. Keep the preview and replay's 9:16 geometry.
         camera.sessionPreset = camera.canSetSessionPreset(.hd4K3840x2160) ? .hd4K3840x2160 : .hd1920x1080
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true
@@ -141,12 +161,43 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         else { throw ScannerError.unreadable }
         connection.videoRotationAngle = 90
         output.setSampleBufferDelegate(self, queue: queue)
+        if camera.canAddOutput(photos) { camera.addOutput(photos) }
         device = back
+    }
+
+    // Configure the active format after committing the session, before it
+    // starts running. Some formats do not offer a useful still at this preset.
+    private func configurePhotos() {
+        guard let device, let link = photos.connection(with: .video),
+            link.isVideoRotationAngleSupported(90), photos.availablePhotoCodecTypes.contains(.jpeg)
+        else { return }
+        let sizes = device.activeFormat.supportedMaxPhotoDimensions.filter { size in
+            let width = Int(size.width)
+            let height = Int(size.height)
+            return max(width, height) <= HybridCapturePolicy.maximumEdge
+                && width * height <= HybridCapturePolicy.maximumPixels
+        }
+        guard
+            let size = sizes.max(by: { a, b in
+                Int(a.width) * Int(a.height) < Int(b.width) * Int(b.height)
+            })
+        else { return }
+        link.videoRotationAngle = 90
+        photos.maxPhotoDimensions = size
+        photos.maxPhotoQualityPrioritization = .balanced
+        if photos.isZeroShutterLagSupported { photos.isZeroShutterLagEnabled = true }
+        photoSize = size
+        Trace.log(
+            "live.photoFormat",
+            ["width": Int(size.width), "height": Int(size.height), "zeroLag": photos.isZeroShutterLagEnabled ? 1 : 0])
     }
 
     func stop(completion: (@MainActor () -> Void)? = nil) {
         queue.async { [self] in
             if handler != nil {
+                // Flush the already accepted frame before the main queue
+                // sees Done, even if the shutter callback has not arrived.
+                if let id = pending.id { finishPhoto(id, data: nil) }
                 #if DEBUG && targetEnvironment(simulator)
                 timer?.cancel()
                 timer = nil
@@ -179,6 +230,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
 
     func setBook(_ enabled: Bool) {
         queue.async { [self] in
+            if let id = pending.id { finishPhoto(id, data: nil) }
             if !turn.reference.isEmpty { shutter.saved() }
             prior = nil
             book = enabled
@@ -211,7 +263,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
     func take() {
         queue.async { [self] in
-            guard handler != nil && !paused else { return }
+            guard handler != nil && !paused && pending.id == nil else { return }
             manual = true
         }
     }
@@ -260,7 +312,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
 
     private func process(_ pixels: CVPixelBuffer) {
-        guard handler != nil && !paused && (!onePage || count == 0) else { return }
+        guard handler != nil && !paused && pending.id == nil && (!onePage || count == 0) else { return }
         frames += 1
         let now = Trace.now
         guard manual || now - lastSample >= 0.075 else { return }
@@ -268,6 +320,18 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         guard var frame = analyze(pixels) else {
             prior = nil
             return
+        }
+        // Hold the warning for this disputed rectangle. A steady hand must
+        // not turn a veto into a fresh automatic shot on the next sample.
+        if !disputed.isEmpty {
+            if HybridCapturePolicy.sameOutline(disputed, frame.corners) {
+                if !manual {
+                    send(.outline(frame.corners, .contrast))
+                    return
+                }
+            } else {
+                disputed = []
+            }
         }
         let grid = book && automatic && turn.needsPrint && frame.problem == nil ? pattern(pixels, frame) : nil
         let previous = shutter.guide
@@ -298,7 +362,9 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             return
         }
         var chosen = pixels
-        if !manual, let prior, FrameChoice.preferPrior(prior.0, over: frame) {
+        if !manual, let prior, FrameChoice.preferPrior(prior.0, over: frame),
+            FrameChoice.matchesPrint(pattern(prior.1, prior.0), grid ?? pattern(pixels, frame))
+        {
             frame = prior.0
             chosen = prior.1
             Trace.log("live.sharperFrame")
@@ -306,34 +372,128 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         prior = nil
         let tapped = manual
         manual = false
+        let canCrop = frame.trusted && PageEdits(corners: frame.corners).valid
+        guard tapped || canCrop else { return }
+        var points = canCrop ? frame.corners : []
+        let boundary = disputed.isEmpty ? HybridImage.checkBoundary(chosen, frame: frame, context: context) : .conflict
+        switch boundary {
+        case .unchanged: break
+        case .extend(let outer):
+            points = outer
+            Trace.log("live.visionExtend")
+        case .conflict:
+            Trace.log("live.visionConflict")
+            guard tapped else {
+                disputed = frame.corners
+                shutter = LiveShutter()
+                send(.outline(frame.corners, .contrast))
+                return
+            }
+            // A deliberate tap still works, retaining all four margins.
+            points = []
+        }
+        let shot = Shot(pixels: chosen, frame: frame, corners: points, tapped: tapped, time: now)
+        if boundary == .unchanged && requestPhoto(shot) { return }
+        save(shot, photo: nil)
+    }
+
+    private func requestPhoto(_ shot: Shot) -> Bool {
+        guard let photoSize, let device, !shot.corners.isEmpty, shot.frame.problem == nil,
+            camera.isRunning, photos.captureReadiness == .ready, !device.isAdjustingFocus,
+            photos.connection(with: .video)?.isActive == true,
+            ProcessInfo.processInfo.thermalState.rawValue <= ProcessInfo.ThermalState.fair.rawValue,
+            Trace.ms(shot.time) < 350
+        else { return false }
+        // A changed session format can invalidate previously advertised
+        // settings. Avoid sending the output an unsupported request.
+        let stillWidth = min(photoSize.width, photoSize.height)
+        let stillHeight = max(photoSize.width, photoSize.height)
+        guard Int(stillWidth) >= CVPixelBufferGetWidth(shot.pixels),
+            Int(stillHeight) >= CVPixelBufferGetHeight(shot.pixels),
+            device.activeFormat.supportedMaxPhotoDimensions.contains(where: {
+                $0.width == photoSize.width && $0.height == photoSize.height
+            })
+        else { return false }
+        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        settings.maxPhotoDimensions = photoSize
+        settings.photoQualityPrioritization = .balanced
+        let id = settings.uniqueID
+        guard pending.begin(shot, id: id) else { return false }
+        send(.capturing(true))
+        photos.capturePhoto(with: settings, delegate: self)
+        queue.asyncAfter(deadline: .now() + .milliseconds(1100)) { [weak self] in
+            self?.finishPhoto(id, data: nil)
+        }
+        return true
+    }
+
+    func photoOutput(
+        _ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?
+    ) {
+        let id = photo.resolvedSettings.uniqueID
+        let data = error == nil ? photo.fileDataRepresentation() : nil
+        queue.async { [weak self] in self?.finishPhoto(id, data: data) }
+    }
+
+    func photoOutput(
+        _ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+        error: Error?
+    ) {
+        guard error != nil else { return }
+        let id = resolvedSettings.uniqueID
+        queue.async { [weak self] in self?.finishPhoto(id, data: nil) }
+    }
+
+    private func finishPhoto(_ id: Int64, data: Data?) {
+        guard let shot = pending.take(id) else { return }
+        defer { send(.capturing(false)) }
+        Trace.log("live.photoResponse", ["received": data == nil ? 0 : 1, "ms": Trace.ms(shot.time)])
+        autoreleasepool { save(shot, photo: data) }
+    }
+
+    private func save(_ shot: Shot, photo: Data?) {
+        let frame = shot.frame
+        let chosen = shot.pixels
+        let now = shot.time
+        let tapped = shot.tapped
         do {
-            let crop = PageEdits(corners: frame.corners)
-            let source = CIImage(cvPixelBuffer: chosen)
-            guard let cg = context.createCGImage(source, from: source.extent) else { throw ScannerError.unreadable }
-            let image = UIImage(cgImage: cg)
-            // With no trustworthy rectangle a deliberate tap keeps the whole frame.
-            let useCrop = crop.valid && frame.trusted
-            guard tapped || useCrop else { return }
-            let result = useCrop ? try crop.render(image) : image
-            let page = try PendingCapture(result, original: useCrop ? image : nil)
+            let printGrid = (book || photo != nil) ? pattern(chosen, frame) : []
+            // Release any rejected photo and its proxy before rendering
+            // another full-resolution source from the retained video.
+            let still = autoreleasepool {
+                photo.flatMap { bytes in
+                    HybridImage.verifiedPhoto(
+                        bytes, over: frame,
+                        videoSize: CGSize(width: CVPixelBufferGetWidth(chosen), height: CVPixelBufferGetHeight(chosen)),
+                        videoPrint: printGrid, context: context)
+                }
+            }
+            let selected = try still ?? HybridImage.fromVideo(chosen, corners: shot.corners, context: context)
+            let useCrop = !selected.corners.isEmpty
+            let result = selected.page
+            let page = try PendingCapture(result, original: useCrop ? selected.original : nil)
+            disputed = []
             if !tapped && turn.ready { Trace.log("live.bookTurn") }
-            turn = PageTurn(reference: book ? pattern(chosen, frame) : [])
+            turn = PageTurn(reference: book ? printGrid : [])
             count += 1
             Trace.log(
                 "live.page",
                 [
                     "page": count, "manual": tapped ? 1 : 0, "cropped": useCrop ? 1 : 0,
+                    "still": still == nil ? 0 : 1,
                     "waitMS": Int((now - waiting) * 1000), "saveMS": Trace.ms(now),
                 ])
             if measuring {
-                var fields = frame.metrics.merging(frame.vertices) { a, _ in a }
+                var actual = frame
+                actual.corners = selected.corners
+                var fields = frame.metrics.merging(actual.vertices) { a, _ in a }
                 fields["steadyMS"] = shutter.steadyMS
                 fields["jitter"] = shutter.jitter
                 fields["detectedMS"] = lastDetection.map { Int((now - $0) * 1000) } ?? -1
                 fields["width"] = Int(result.size.width)
                 fields["height"] = Int(result.size.height)
-                fields["inputWidth"] = cg.width
-                fields["inputHeight"] = cg.height
+                fields["inputWidth"] = Int(selected.original.size.width)
+                fields["inputHeight"] = Int(selected.original.size.height)
                 Trace.log("live.crop", fields)
             }
             waiting = Trace.now

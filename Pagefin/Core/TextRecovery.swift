@@ -12,11 +12,13 @@ enum TextRecovery {
         return lines.allSatisfy { $0.box.minY >= 0.80 || $0.box.maxY <= 0.20 }
     }
 
-    static func combine(_ primary: [TextLine], with secondary: [TextLine]) -> [TextLine] {
+    static func combine(_ primary: [TextLine], with secondary: [TextLine], targetIndex: Int? = nil) -> [TextLine] {
         var result = primary
         for line in secondary {
             let box = line.box
-            guard !box.isEmpty, let confidence = line.confidence, confidence >= 0.75 else { continue }
+            guard !box.isEmpty, let confidence = line.confidence, (0.75...1).contains(confidence),
+                !line.value.contains(where: \.isNewline), line.value.contains(where: { $0.isLetter || $0.isNumber })
+            else { continue }
             let matches = result.indices.filter { index in
                 let other = result[index].box
                 let common = other.intersection(box)
@@ -26,22 +28,36 @@ enum TextRecovery {
             if let index = matches.first {
                 // A merged line must never displace individual cells or embedded PDF text.
                 let old = result[index]
-                guard matches.count == 1, let previous = old.confidence,
+                guard matches.count == 1, targetIndex == nil || targetIndex == index, let previous = old.confidence,
                     box.intersection(old.box).width >= max(box.width, old.box.width) * 0.75,
                     box.intersection(old.box).height >= max(box.height, old.box.height) * 0.65
                 else { continue }
                 // Even a strong first reading can disagree with the enhanced image.
-                if numbersDisagree(old.value, line.value) {
+                let conflicts = ([line.value] + (line.alternatives ?? [])).filter {
+                    !$0.isEmpty && !$0.contains(where: \.isNewline) && numbersDisagree(old.value, $0)
+                }
+                if !conflicts.isEmpty {
                     var flagged = old
-                    flagged.alternatives = [line.value] + (old.alternatives ?? []).filter { $0 != line.value }
+                    var seen = Set<String>()
+                    flagged.alternatives = (conflicts + (old.alternatives ?? [])).filter { seen.insert($0).inserted }
                     flagged.uncertainWords = old.value.split(whereSeparator: \.isWhitespace).map(String.init)
                     result[index] = flagged
-                } else if previous < 0.65, confidence >= previous + 0.20, old.disputedReadings.isEmpty {
-                    result[index] = line
+                } else if previous < (targetIndex == nil ? 0.65 : 0.80), confidence >= previous + 0.20,
+                    old.disputedReadings.isEmpty
+                {
+                    // An isolated retry can return a clipped word while still
+                    // reporting a large box. Keep the fuller original reading.
+                    if targetIndex != nil && line.value.count * 4 < old.value.count * 3 { continue }
+                    var improved = line
+                    // Regional observations must not shift the searchable PDF layer.
+                    if targetIndex != nil { improved.box = old.box }
+                    result[index] = improved
                 }
                 continue
             }
-            guard confidence >= 0.85, line.value.contains(where: { $0.isLetter || $0.isNumber }) else { continue }
+            // A crop can contain fragments of neighbouring rows. Only full-page
+            // recognition is allowed to insert entirely new observations.
+            guard targetIndex == nil, confidence >= 0.85 else { continue }
             // Insert missing rows in Vision's bottom-left coordinates. Preserve the
             // relative order of existing observations, including multi-column pages.
             let next = result.firstIndex { item in

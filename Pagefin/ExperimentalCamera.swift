@@ -45,6 +45,8 @@ struct ExperimentalCamera: View {
     @State private var torch = false
     @State private var auto = true
     @State private var book = false
+    @State private var initializedMode = false
+    @State private var capturing = false
     @State private var guide = LiveShutter.Guide.searching
     @State private var corners = [CGPoint]()
     @State private var pages = [PendingCapture]()
@@ -57,12 +59,28 @@ struct ExperimentalCamera: View {
 
     private var full: Bool { session.retaking && !pages.isEmpty }
     private var instructions: String {
+        if capturing { return "Saving page…" }
         if full { return "Replacement ready" }
         if !auto && (guide == .ready || guide == .steady || guide == .turn) { return "Tap the shutter to capture" }
         if guide == .turn && session.captureStyle == .idCard && !pages.count.isMultiple(of: 2) {
             return "Flip the card and capture the back"
         }
         if guide == .turn && book { return "Turn the page, then hold still" }
+        if guide == .turn && session.captureStyle == .receipt {
+            return "Overlap the last third and tap the shutter"
+        }
+        if guide == .searching, let style = session.captureStyle {
+            switch style {
+            case .idCard:
+                return pages.count.isMultiple(of: 2) ? "Center the front of the card" : "Center the back of the card"
+            case .passport: return "Include the photo and both lines at the bottom"
+            case .receipt: return "Start at the top and keep both edges in view"
+            case .book: return "Center the spine between the two pages"
+            case .whiteboard: return "Include the board edges and avoid reflections"
+            case .handwriting: return "Keep the page flat in even light"
+            case .batch: return "Fit one page at a time inside the frame"
+            }
+        }
         if guide == .back, let i = corners.firstIndex(where: { min($0.x, $0.y, 1 - $0.x, 1 - $0.y) < 0.025 }), i < 4 {
             return "Include the " + ["top left", "top right", "bottom right", "bottom left"][i] + " corner"
         }
@@ -90,12 +108,18 @@ struct ExperimentalCamera: View {
         .padding(.horizontal, 14).padding(.vertical, 6)
         .background(Color.black.ignoresSafeArea()).foregroundStyle(.white)
         .environment(\.colorScheme, .dark).tint(.white)
-        .disabled(finishing)
+        .disabled(finishing || capturing)
         .onChange(of: phase, initial: true) { _, value in
             if value == .active && !finishing {
                 feed.start(single: session.retaking, measurements: logging && testing, receive: receive)
+                if !initializedMode {
+                    initializedMode = true
+                    book = session.captureStyle == .book && !session.retaking
+                    if book { feed.setBook(true) }
+                }
             } else {
                 ready = false
+                capturing = false
                 torch = false
                 corners = []
                 feed.stop()
@@ -155,7 +179,7 @@ struct ExperimentalCamera: View {
                         .font(.subheadline.bold()).frame(minHeight: 28)
                 }.accessibilityIdentifier("liveMode").accessibilityHint("Switch automatic capture on or off")
                 Spacer()
-                if session.captureStyle == nil && !session.retaking {
+                if (session.captureStyle == nil || session.captureStyle == .book) && !session.retaking {
                     Button {
                         book.toggle()
                         feed.setBook(book)
@@ -185,7 +209,7 @@ struct ExperimentalCamera: View {
                     CameraPreview(session: feed.camera)
                     #endif
                     let outline = PageOutline(points: corners)
-                    let color: Color = guide == .ready || guide == .steady ? .mint : .yellow
+                    let color: Color = guide == .ready || capturing ? .mint : .yellow
                     outline.fill(color.opacity(0.10))
                     GeometryReader { proxy in
                         ForEach(corners.indices, id: \.self) { i in
@@ -250,6 +274,7 @@ struct ExperimentalCamera: View {
         case .outline(let points, let status):
             corners = points
             guide = status
+        case .capturing(let value): capturing = value
         case .page(let page):
             pages.append(page)
             guide = .turn

@@ -71,16 +71,57 @@ extension Processor {
                 Trace.log("ocr.enhancementFailed", ["code": (error as NSError).code])
             }
         }
+        let regions = TextRecovery.windows(
+            lines, in: source.extent.size, thorough: thorough, handwriting: handwriting)
+        var regionalChanges = 0
+        for region in regions {
+            try Task.checkCancellation()
+            do {
+                let retryLines = try autoreleasepool {
+                    try readWindow(region, from: source, handwriting: handwriting, options: options)
+                }
+                let old = lines[region.index]
+                lines = TextRecovery.combine(lines, with: retryLines, targetIndex: region.index)
+                if lines[region.index] != old { regionalChanges += 1 }
+            } catch {
+                // A partial failure only skips this crop. No transcript, images
+                // or coordinates are included in diagnostics.
+                try Task.checkCancellation()
+                Trace.log("ocr.regionFailed", ["code": (error as NSError).code])
+            }
+        }
         let scores = lines.compactMap(\.confidence)
         let mean = scores.reduce(0, +) / Float(max(1, scores.count))
         Trace.log(
             "ocr.completed",
             [
                 "ms": Trace.ms(start), "handwriting": handwriting ? 1 : 0,
-                "passes": retry ? 2 : 1, "added": lines.count - primary.count,
+                "passes": (retry ? 2 : 1) + regions.count, "added": lines.count - primary.count,
+                "regions": regions.count, "regionChanges": regionalChanges,
                 "lines": lines.count, "confidence": Int(mean * 100), "low": scores.filter { $0 < 0.65 }.count,
             ])
         return lines
+    }
+
+    // Enlarge only the line that needs another look. A serial number gets a
+    // literal pass, while ordinary words retain the user's language settings.
+    static func readWindow(
+        _ region: TextRecovery.Window, from source: CIImage, handwriting: Bool, options: ReadingOptions
+    ) throws -> [TextLine] {
+        var fragment = source.cropped(to: region.pixels)
+            .transformed(by: CGAffineTransform(translationX: -region.pixels.minX, y: -region.pixels.minY))
+        if region.scale > 1 {
+            fragment = fragment.applyingFilter(
+                "CILanczosScaleTransform", parameters: [kCIInputScaleKey: region.scale, "inputAspectRatio": 1])
+        }
+        let isolated = fragment.applyingFilter(
+            "CIColorControls",
+            parameters: [
+                kCIInputSaturationKey: 0, kCIInputContrastKey: handwriting ? 1.35 : 1.12,
+            ])
+        var local = options
+        if region.literal { local.correctWords = false }
+        return try readLines(isolated, minimumHeight: 0.015, options: local).compactMap(region.pageLine)
     }
 
     private static func readLines(_ source: CIImage, minimumHeight: Float, options: ReadingOptions) throws -> [TextLine]
@@ -92,12 +133,9 @@ extension Processor {
             let candidates = observation.topCandidates(3)
             guard let best = candidates.first, !best.string.isEmpty else { return nil }
             let alternatives = candidates.dropFirst().filter { best.confidence - $0.confidence < 0.14 }.map(\.string)
-            let tokens = alternatives.map { $0.split(whereSeparator: \.isWhitespace) }
-            let uncertain = best.string.split(whereSeparator: \.isWhitespace).enumerated().compactMap {
-                i, word -> String? in
-                let disputed = tokens.contains { !$0.indices.contains(i) || $0[i] != word }
-                return best.confidence < 0.65 || disputed ? String(word) : nil
-            }
+            let uncertain = TextRecovery.uncertainTokens(
+                in: best.string[...], confidence: best.confidence, alternatives: alternatives
+            ).map { String($0.word) }
             return TextLine(
                 value: best.string, box: observation.boundingBox, confidence: best.confidence,
                 alternatives: alternatives.isEmpty ? nil : alternatives,

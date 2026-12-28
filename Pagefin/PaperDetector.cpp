@@ -604,10 +604,92 @@ bool valid(const Quad &p) {
     return true;
 }
 
+#ifndef PF_LANDSCAPE_REPLAY
+// Printed artwork can also have straight baselines. A sheet recovered from
+// type must have a continuous light, quiet margin on every side. Compare the
+// near and far bands inside the crop so a sharp line through text fails.
+bool quietMargin(const Camera &camera, const Quad &p) {
+    int total = 0;
+    for (int i = 0; i < 4; ++i) {
+        Point a = p[i], b = p[(i + 1) % 4];
+        double length = dist(a, b);
+        double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+        int clear = 0;
+        for (int j = 0; j < 32; ++j) {
+            double t = (.06 + .88 * (j + .5) / 32) * length;
+            auto band = [&](double depth) {
+                return sample(camera, {a.x + t * dx - depth * dy, a.y + t * dy + depth * dx});
+            };
+            auto near = band(2), far = band(4);
+            if (min(near.y, far.y) >= 125 && abs(near.y - far.y) <= 18 &&
+                abs(near.c - far.c) <= 16)
+                ++clear;
+        }
+        if (clear < 22)
+            return false;
+        total += clear;
+    }
+    return total >= 108;
+}
+
+// Independently verify a weak rectangular proposal against the full input.
+// A colored card on a patterned desk may have no single polarity across all
+// sides. Require a consistent step along each side in luma or chroma, close
+// to the edge and further away. A printed rule usually fails the latter.
+bool distinctBorder(const Camera &camera, const Quad &p) {
+    if (!valid(p))
+        return false;
+    const auto shape = geometry(p);
+    double aspect = min(shape.ratio, 1 / shape.ratio);
+    if (!(aspect >= .56 && aspect <= .79 && abs(shape.skew) <= .065))
+        return false;
+    double area = 0, cx = 0, cy = 0;
+    for (int i = 0; i < 4; i++) {
+        const auto a = p[i], b = p[(i + 1) % 4];
+        if (a.x < 5 || a.y < 5 || a.x > W - 5 || a.y > H - 5)
+            return false;
+        cx += a.x / (4 * W);
+        cy += a.y / (4 * H);
+        area += a.x * b.y - a.y * b.x;
+    }
+    if (area < .24 * W * H || abs(cx - .5) > .20 || abs(cy - .5) > .30)
+        return false;
+    int total = 0;
+    for (int i = 0; i < 4; i++) {
+        auto a = p[i], b = p[(i + 1) % 4];
+        const double length = dist(a, b);
+        const double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+        int votes[4] = {};
+        for (int j = 0; j < 32; j++) {
+            double t = (.05 + .90 * (j + .5) / 32) * length;
+            auto band = [&](double offset) {
+                return sample(camera, {a.x + t * dx - offset * dy, a.y + t * dy + offset * dx});
+            };
+            Tone inside = band(1.5), outside = band(-1.5);
+            Tone deep = band(4), surround = band(-4);
+            auto count = [&](float nearStep, float farStep, int channel) {
+                if (nearStep >= 12 && farStep >= 15)
+                    ++votes[channel];
+                if (nearStep <= -12 && farStep <= -15)
+                    ++votes[channel + 1];
+            };
+            count(inside.y - outside.y, deep.y - surround.y, 0);
+            count(inside.c - outside.c, deep.c - surround.c, 2);
+        }
+        int best = *max_element(votes, votes + 4);
+        if (best < 20)
+            return false;
+        total += best;
+    }
+    return total >= 100;
+}
+#endif
 } // namespace
 
 static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &score,
-                     bool *confirmedCard = nullptr) {
+                     bool *confirmedCard = nullptr, bool *verifiedBorder = nullptr) {
+    if (verifiedBorder)
+        *verifiedBorder = false;
     if (confirmedCard)
         *confirmedCard = false;
     if (!rgb || !corners || size != PF_BYTES)
@@ -630,10 +712,18 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                     ++total;
                 }
         int cardPolarity = 0;
+        Fit alternative{};
+        auto consider = [&](const Fit &proposal) {
+            if (verifiedBorder && proposal.score >= 4.6 && proposal.score > alternative.score &&
+                distinctBorder(camera, proposal.p))
+                alternative = proposal;
+        };
+        consider(coarse);
         for (int polarity : {1, -1, 2, -2}) {
             if (abs(polarity) == 2 && (coarse.score >= 5.4 || desk != total))
                 break;
             Fit other = detect(*image, polarity);
+            consider(other);
             if (other.score < 6.05 || !valid(other.p))
                 continue;
             auto shape = geometry(other.p);
@@ -667,6 +757,11 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                 cardPolarity = card ? polarity : 0;
             }
         }
+        if (verifiedBorder && coarse.score < 6.4 && alternative.score >= coarse.score && alternative.score >= 4.6 &&
+            (desk != total || !exteriorInk(*image, alternative.p))) {
+            coarse = alternative;
+            *verifiedBorder = true;
+        }
         if (cardPolarity && desk == total) {
             if (exteriorInk(*image, coarse.p))
                 return 0;
@@ -682,7 +777,7 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
     auto outline = coarse.p;
     // Scores are heuristic votes, not calibrated probabilities. Do not
     // compensate a weak fit when the print has no clear orientation.
-    if (coarse.score < 6.0) {
+    if (coarse.score < 6.0 && !(verifiedBorder && *verifiedBorder)) {
         // A sideways sheet needs a tall working plane for print alignment.
         bool sideways = false;
 #ifndef PF_LANDSCAPE_REPLAY
@@ -864,10 +959,14 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
     }
     int score = 0;
     bool confirmedCard = false;
-    int mode = detectRGB(rgb.data(), rgb.size(), corners, score, &confirmedCard);
+    bool verifiedBorder = false;
+    int mode = detectRGB(rgb.data(), rgb.size(), corners, score, &confirmedCard, &verifiedBorder);
     out.mode = pf_track(tracker, mode, corners);
     out.edgeScore = out.mode ? score : 0;
     out.confirmedCard = out.mode == 1 && confirmedCard;
+    out.verifiedBorder = out.mode == 1 &&
+        (verifiedBorder || (score >= 64 && distinctBorder(Camera{rgb.data()}, fromNormalized(corners))));
+    out.quietMargin = out.mode == 2 && quietMargin(Camera{rgb.data()}, fromNormalized(corners));
     if (out.mode) {
         auto q = fromNormalized(corners);
         out.skew = int(std::abs(geometry(q).skew) * 1000);

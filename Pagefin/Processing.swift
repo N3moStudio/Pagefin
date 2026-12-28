@@ -117,8 +117,11 @@ actor Processor {
         page.signature = SHA256.hash(data: bytes).description
         if embedded.isEmpty {
             do {
-                page.lines = try Self.recognize(cg, handwriting: false)
-                page.recognition = page.lines.isEmpty ? .empty : .automatic
+                // The mode is staged with the image so it survives a draft
+                // recovery. Recognition still starts only after the batch ends.
+                let handwriting = source.recognition == .handwriting
+                page.lines = try Self.recognize(cg, handwriting: handwriting)
+                page.recognition = page.lines.isEmpty ? .empty : (handwriting ? .handwriting : .automatic)
             } catch {
                 Trace.log("ocr.failed", ["code": (error as NSError).code])
                 page.recognition = .failed

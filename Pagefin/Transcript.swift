@@ -12,6 +12,7 @@ struct Transcript: View {
     @State private var selection: TextSelection?
     @State private var proposed: Sheet?
     @State private var comparison: Sheet?
+    @State private var inspected: ReviewWord?
     @State private var busy = false
     @State private var beforeRetry: String?
     @State private var message: String?
@@ -22,13 +23,6 @@ struct Transcript: View {
         guard var current = page else { return nil }
         if text != current.text { current.correction = text }
         return current
-    }
-
-    private var suspects: [String] {
-        var seen = Set<String>()
-        return (page?.lines ?? []).filter { $0.disputedReadings.isEmpty }.flatMap { $0.uncertainWords ?? [] }.filter {
-            seen.insert($0).inserted && text.contains($0)
-        }
     }
 
     var body: some View {
@@ -74,22 +68,7 @@ struct Transcript: View {
                     }.buttonStyle(.glass).font(.subheadline).disabled(busy)
                         .accessibilityIdentifier("compareNumbers")
                 }
-                if !suspects.isEmpty {
-                    Text("Check these words").font(.caption.bold())
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(suspects, id: \.self) { word in
-                                Button(word) {
-                                    guard let range = text.range(of: word) else { return }
-                                    focused = true
-                                    selection = TextSelection(range: range)
-                                }
-                                .padding(.horizontal, 12).frame(minHeight: 36)
-                                .background(.yellow.opacity(0.22), in: .capsule)
-                            }
-                        }
-                    }
-                }
+                wordReview
                 HStack {
                     Button("Page details & actions", systemImage: "text.magnifyingglass") { details = true }
                         .disabled(text.isEmpty)
@@ -145,7 +124,44 @@ struct Transcript: View {
             NumberReviewView(page: source, processor: session.processor, onApply: propose)
         }.task {
             reset()
-            if handwriting { read(true) }
+            if handwriting && page?.recognition != .handwriting { read(true) }
+        }
+    }
+
+    @ViewBuilder
+    private var wordReview: some View {
+        let suspects = page?.wordsForReview(in: text) ?? []
+        if let inspected, inspected.image == session.current?.image, suspects.contains(inspected) {
+            HStack {
+                WordPreview(word: inspected, processor: session.processor).id(inspected.id)
+                Button("Close preview", systemImage: "xmark.circle.fill") { self.inspected = nil }
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+            }
+        } else if !suspects.isEmpty {
+            Text("Check these words").font(.caption.bold())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(suspects) { word in
+                        Button {
+                            guard let current = page?.wordsForReview(in: text).first(where: { $0 == word }),
+                                current.image == session.current?.image
+                            else { return }
+                            inspected = current
+                            focused = true
+                            selection = TextSelection(range: current.range)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(word.value)
+                                Text("Line \(word.line)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(.yellow.opacity(0.22), in: .capsule)
+                        }
+                        .disabled(busy)
+                        .accessibilityHint("Selects this word and shows its scanned line")
+                    }
+                }
+            }
         }
     }
 
@@ -183,6 +199,7 @@ struct Transcript: View {
 
     private func reset() {
         selection = nil
+        inspected = nil
         proposed = nil
         text = beforeRetry ?? session.current?.text ?? ""
         beforeRetry = nil
@@ -193,6 +210,7 @@ struct Transcript: View {
         if proposed == nil { beforeRetry = text }
         proposed = candidate
         selection = nil
+        inspected = nil
         text = candidate.text
         message = nil
     }

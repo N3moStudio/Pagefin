@@ -19,6 +19,8 @@ struct LiveFrame: Sendable {
     var skew = 0
     var ink = 10
     var confirmedCard = false
+    var verifiedBorder = false
+    var quietMargin = false
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -38,6 +40,8 @@ struct LiveFrame: Sendable {
     // require dense interior print and a plausible sheet before we crop.
     private var needsCentering: Bool {
         guard coverage < 200, corners.count == 4 else { return false }
+        // Off-axis cards need a strong perimeter plus structure inside it.
+        if mode == 1, verifiedBorder, coverage >= 140, detail >= 30, ink >= 10 { return false }
         let center = corners.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
         return hypot(center.x / 4 - 0.5, center.y / 4 - 0.5) > 0.15
     }
@@ -54,12 +58,26 @@ struct LiveFrame: Sendable {
         guard min(width, height) >= 0.55 * max(width, height) else { return false }
         // A small off-axis box can be an illustration inside a page.
         if needsCentering { return false }
+        // Print alignment can independently recover a sheet whose coarse
+        // edge vote was weak. A propagated corner (mode 3) is not evidence.
+        // Require real type, space around the page and a non-square outline.
+        if mode == 2, edgeScore >= 40, detail >= 60, ink >= 12, coverage >= 100, margin >= 40,
+            quietMargin || (detail >= 120 && detail >= ink),
+            min(width, height) <= 0.8 * max(width, height)
+        {
+            return true
+        }
         // A squat landscape rectangle near the edge can include the desk
         // around a sheet. Require a strong fit or dense print for that shape.
         if margin <= 100 && width > height && height > width * 0.72 && edgeScore < 64 && detail < 180 { return false }
         // The detector checks all four sides of a faint, centered card in
         // the unamplified frame. Keep the same focus and stability window.
         if confirmedCard && mode == 1 && edgeScore >= 60 && width > height && detail >= 24 && ink >= 6 {
+            return true
+        }
+        // A weak edge vote may come from a document with different edge
+        // polarities. Each side must pass both raw pixel checks first.
+        if verifiedBorder, mode == 1, edgeScore >= 46, ink >= 10, detail >= 20, coverage >= 120 {
             return true
         }
         return edgeScore >= 64 || (edgeScore >= 54 && detail >= 180) || (edgeScore >= 60 && skew < 30 && detail >= 110)
@@ -84,6 +102,7 @@ struct LiveFrame: Sendable {
             "fit": mode, "edgeScore": edgeScore, "luma": light, "sharpness": sharpness,
             "clipped": highlights, "glare": glare ? 1 : 0, "ink": ink, "detail": detail, "skew": skew,
             "area": coverage, "margin": margin, "confirmedCard": confirmedCard ? 1 : 0,
+            "verifiedBorder": verifiedBorder ? 1 : 0, "quietMargin": quietMargin ? 1 : 0,
         ]
     }
     var vertices: [String: Int] {
@@ -211,6 +230,29 @@ struct LiveShutter {
 // Compare two eligible frames from the same steady window. The image and
 // corners always travel together, including in the replay executable.
 struct FrameChoice {
+    /// A matching border cannot prove a matching page. Two successive ID
+    /// sides or book pages can fill the exact same rectangle. Compare the
+    /// printed contrast pattern too, rejecting blank or ambiguous evidence.
+    static func matchesPrint(_ first: [Int], _ second: [Int]) -> Bool {
+        guard first.count == BookPrint.columns * BookPrint.rows, first.count == second.count,
+            !BookPrint.changed(from: first, to: second)
+        else { return false }
+        let n = Double(first.count)
+        let meanX = Double(first.reduce(0, +)) / n
+        let meanY = Double(second.reduce(0, +)) / n
+        var xx = 0.0
+        var yy = 0.0
+        var xy = 0.0
+        for (a, b) in zip(first, second) {
+            let x = Double(a) - meanX
+            let y = Double(b) - meanY
+            xx += x * x
+            yy += y * y
+            xy += x * y
+        }
+        return min(xx, yy) > 4 * n && xy > 0.75 * sqrt(xx * yy)
+    }
+
     static func preferPrior(_ prior: LiveFrame, over current: LiveFrame) -> Bool {
         guard prior.problem == nil, current.problem == nil, prior.sharpness * 10 > current.sharpness * 11,
             prior.edgeScore + 2 >= current.edgeScore, prior.highlights <= current.highlights + 5,

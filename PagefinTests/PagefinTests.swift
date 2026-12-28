@@ -647,6 +647,43 @@ extension PagefinTests {
             mode: 1, edgeScore: 73, light: 180, sharpness: 330, detail: 65)
     }
 
+    func testRecheckedBordersStillRequirePrintAndFourStableObservations() {
+        var frame = outline
+        frame.edgeScore = 48
+        frame.ink = 30
+        XCTAssertEqual(frame.problem, .contrast)
+        for source in [1, 2] {
+            frame.mode = source
+            XCTAssertEqual(frame.problem, .contrast)
+            frame.verifiedBorder = source == 1
+            frame.quietMargin = source == 2
+            var shutter = LiveShutter()
+            XCTAssertNil(frame.problem)
+            for i in 0..<3 {
+                XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true))
+            }
+            var weak = frame
+            weak.ink = 5
+            XCTAssertEqual(weak.problem, .contrast)
+            XCTAssertFalse(shutter.update(weak, at: 0.375, auto: true))
+            for i in 4..<8 {
+                XCTAssertEqual(shutter.update(frame, at: Double(i) / 8, auto: true), i == 7)
+            }
+            weak = frame
+            weak.mode = 3
+            XCTAssertEqual(weak.problem, .contrast)
+            weak = frame
+            weak.glare = true
+            XCTAssertEqual(weak.problem, .reflection)
+            weak = frame
+            weak.corners[0].x = 0.001
+            XCTAssertEqual(weak.problem, .back)
+        }
+        frame.corners[2].y = 0.64
+        frame.corners[3].y = 0.64
+        XCTAssertEqual(frame.problem, .contrast)
+    }
+
     func testShutterRequiresStablePageAndRemoval() {
         var shutter = LiveShutter()
         for i in 0..<4 {

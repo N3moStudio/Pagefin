@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class Session: Identifiable {
     enum Route { case camera, choose, processing, review }
     enum Panel: String, Identifiable, CaseIterable {
-        case text, export, compare, tables, handwriting, cleanup, sign, comments, markup, split
+        case text, export, compare, tables, handwriting, cleanup, sign, comments, markup, split, expenses
         var id: String { rawValue }
     }
     let id = UUID()
@@ -180,7 +180,8 @@ final class Session: Identifiable {
 
     func receiveScan(count: Int, originals: [URL?] = [], page: @escaping @MainActor (Int) throws -> UIImage) {
         guard route == .camera, progress == nil else { return }
-        let layout = captureStyle
+        let mode = captureStyle
+        let layout = mode?.usesLayout == true ? mode : nil
         captureStyle = nil
         let batch = layout?.batch ?? 1
         let total = retaking ? min(1, count) : (count + batch - 1) / batch
@@ -188,6 +189,7 @@ final class Session: Identifiable {
         route = .processing
         work { [self] in
             guard total > 0 else { throw ScannerError.unreadable }
+            let first = document.pages.count
             do {
                 for index in 0..<total {
                     progress = "Saving page \(index + 1) of \(total)…"
@@ -212,7 +214,8 @@ final class Session: Identifiable {
                         image = try page(index)
                     }
                     let original = layout == nil && originals.indices.contains(index) ? originals[index] : nil
-                    let staged = try await processor.stage(image, original: original, originalLayout: originalLayout)
+                    var staged = try await processor.stage(image, original: original, originalLayout: originalLayout)
+                    if mode == .handwriting { staged.recognition = .handwriting }
                     if retaking {
                         progress = "Reading replacement page…"
                         accept(try await processor.read(staged))
@@ -224,8 +227,12 @@ final class Session: Identifiable {
                 if document.hasUnprocessedPages { await recognizePending() }
                 throw error
             }
+            await prepareCameraMode(mode, startingAt: first)
             await recognizePending()
-            await reviewBatch(sourcePageCounts: [total])
+            await reviewBatch(sourcePageCounts: [document.pages.count - first])
+            if mode == .receipt, message == nil, panel == nil, route == .review {
+                panel = .expenses
+            }
         }
     }
 

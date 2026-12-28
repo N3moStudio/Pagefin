@@ -180,6 +180,14 @@ struct Home: View {
                 } label: {
                     Label("New scan", systemImage: "text.viewfinder")
                 }
+                Menu("Scan mode", systemImage: "camera") {
+                    ForEach(CaptureStyle.allCases) { style in
+                        Button(style.rawValue, systemImage: style.symbol) {
+                            begin(Scan(title: style.rawValue))
+                            active?.captureStyle = style
+                        }
+                    }
+                }
                 ForEach(Favorites.shared.items) { item in
                     Button(item.name, systemImage: "star") {
                         begin()

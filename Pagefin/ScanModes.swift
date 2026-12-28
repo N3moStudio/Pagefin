@@ -3,20 +3,50 @@ import PhotosUI
 import SwiftUI
 import VisionKit
 
-enum CaptureStyle: String, CaseIterable, Identifiable {
+enum CaptureStyle: String, CaseIterable, Identifiable, Sendable {
     case idCard = "ID card"
     case passport = "Passport"
+    case receipt = "Receipt"
+    case book = "Book"
+    case whiteboard = "Whiteboard"
+    case handwriting = "Handwriting"
+    case batch = "Batch"
     var id: Self { self }
-    var symbol: String { self == .idCard ? "person.text.rectangle" : "book.closed" }
+    var usesLayout: Bool { self == .idCard || self == .passport }
+    var symbol: String {
+        switch self {
+        case .idCard: "person.text.rectangle"
+        case .passport: "book.closed"
+        case .receipt: "receipt"
+        case .book: "book.pages"
+        case .whiteboard: "rectangle.and.pencil.and.ellipsis"
+        case .handwriting: "pencil.and.scribble"
+        case .batch: "square.stack.3d.up"
+        }
+    }
+
     var directions: String {
-        self == .idCard
-            ? "Scan the front, then the back. Pagefin places each pair together on a white sheet. You can also scan just one side."
-            : "Scan the photo page, keeping the corners and both lines at the bottom in frame. Each page gets its own white sheet."
+        switch self {
+        case .idCard:
+            "Scan the front, then the back. Pagefin places each pair together on a white sheet. You can also scan just one side."
+        case .passport:
+            "Scan the photo page, keeping the corners and both lines at the bottom in frame. Each page gets its own white sheet."
+        case .receipt:
+            "Scan one receipt at a time. For a long one, take up to four shots from top to bottom, overlapping by a third. Pagefin keeps unclear joins separate. Check the totals when you finish."
+        case .book:
+            "Center the spine with both pages in view. Pagefin splits clear spreads from left to right and straightens curved lines where possible."
+        case .whiteboard:
+            "Include the edges and avoid reflections. Pagefin evens out shadows and strengthens colored marker strokes."
+        case .handwriting:
+            "Keep the page flat and evenly lit. Pagefin enhances faint strokes and reads handwritten notes after you finish. Check names and numbers."
+        case .batch:
+            "Scan several pages in order. Finish once to read all pages and review the document together."
+        }
     }
     var batch: Int { self == .idCard ? 2 : 1 }
 
     func compose(_ images: [UIImage]) throws -> UIImage {
-        guard !images.isEmpty, images.count <= batch else { throw ScannerError.unreadable }
+        guard usesLayout, !images.isEmpty, images.count <= batch else { throw ScannerError.unreadable }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -44,9 +74,9 @@ struct ScanModes: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            ForEach(CaptureStyle.allCases) { style in
+        let count = size.isAccessibilitySize ? 1 : (size >= .xLarge ? 2 : 4)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: count), spacing: 8) {
+            ForEach(CaptureStyle.allCases.filter { $0.usesLayout }) { style in
                 Button {
                     selected = style
                 } label: {
@@ -59,6 +89,14 @@ struct ScanModes: View {
             } label: {
                 icon("QR code", "qrcode.viewfinder")
             }.accessibilityIdentifier("mode-QR")
+            Menu {
+                ForEach(CaptureStyle.allCases.filter { !$0.usesLayout }) { style in
+                    Button(style.rawValue, systemImage: style.symbol) { selected = style }
+                        .accessibilityIdentifier("mode-" + style.rawValue)
+                }
+            } label: {
+                icon("More", "ellipsis.circle")
+            }.accessibilityIdentifier("mode-More")
         }.buttonStyle(.plain)
             .confirmationDialog(
                 selected?.rawValue ?? "Scan",
@@ -75,7 +113,7 @@ struct ScanModes: View {
     private func icon(_ name: String, _ symbol: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title3).frame(height: 24)
-            Text(name).font(.subheadline.weight(.semibold))
+            Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
         }.padding(.vertical, 12).frame(maxWidth: .infinity)
             .foregroundStyle(look.accent).background(look.accent.opacity(0.09), in: .rect(cornerRadius: 17))
     }

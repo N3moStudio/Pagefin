@@ -115,6 +115,7 @@ struct Editor: View {
             case .cleanup: CleanupView(session: session)
             case .sign: SignView(session: session)
             case .comments: CommentsView(session: session)
+            case .expenses: ExpenseReview(session: session)
             case .markup: MarkupEditor(session: session)
             case .split: SplitView(session: session)
             case .export: ExportView(session: session)
@@ -322,6 +323,7 @@ struct Editor: View {
                     Button("Sign page", systemImage: "signature") { session.panel = .sign }
                     Button("Markup & redact", systemImage: "pencil.and.outline") { session.panel = .markup }
                     Button("Split & extract", systemImage: "scissors") { session.panel = .split }
+                    Button("Receipt details", systemImage: "receipt") { session.panel = .expenses }
                     Button("Comments", systemImage: "text.bubble") { session.panel = .comments }
                     Button("Print PDF", systemImage: "printer") {
                         quick.start(document, in: session.archive, printOnly: true)

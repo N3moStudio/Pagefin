@@ -32,6 +32,8 @@ int pf_track(PFTracker *state, int mode, double corners[8]);
 typedef struct {
     int mode, edgeScore, light, sharpness, highlights, glare, detail, skew, ink;
     int confirmedCard; // Faint card with four independently verified luminance steps.
+    int verifiedBorder; // Signed chroma or brightness steps at two depths on all four sides.
+    int quietMargin; // Continuous inner margin around a print-aligned sheet.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).

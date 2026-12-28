@@ -209,3 +209,156 @@ final class TextRecoveryTests: XCTestCase {
         XCTAssertEqual(Sheet(lines: [], correction: "Typed").searchableLines.first?.value, "Typed")
     }
 }
+
+extension TextRecoveryTests {
+    func testRegionalRetryFindsAnIsolatedWeakLineWithoutRereadingAFullPage() throws {
+        let size = CGSize(width: 1200, height: 1600)
+        let lines = [
+            row("Invoice", 0.9), row("Part", 0.8), row("Studio", 0.7),
+            row("Reseroation", 0.6, confidence: 0.38), row("Recorded", 0.5), row("Thank you", 0.4),
+        ]
+        XCTAssertFalse(TextRecovery.needsRetry(lines))
+        let regions = TextRecovery.windows(lines, in: size, thorough: false, handwriting: false)
+        XCTAssertEqual(regions.map(\.index), [3])
+        let window = try XCTUnwrap(regions.first)
+        XCTAssertFalse(window.literal)
+        XCTAssertLessThan(window.normalized.minX, lines[3].box.minX)
+        XCTAssertGreaterThan(window.normalized.maxX, lines[3].box.maxX)
+        XCTAssertLessThan(window.normalized.minY, lines[3].box.minY)
+        XCTAssertGreaterThan(window.normalized.maxY, lines[3].box.maxY)
+        XCTAssertLessThan(window.normalized.height, 0.15)
+        XCTAssertTrue(
+            TextRecovery.windows(Array(lines.prefix(3)), in: size, thorough: false, handwriting: false).isEmpty)
+    }
+
+    func testRetryPrioritizesIDsAndCapsRequestsEvenOnNoisyPages() {
+        var numeric = row("Balance 90.00", 0.4, confidence: 0.98)
+        numeric.uncertainWords = ["90.00"]
+        let lines = [
+            row("Name", 0.8, confidence: 0.25), row("Date", 0.7, confidence: 0.28),
+            row("ID 8765", 0.6, confidence: 0.77), row("ID 9O8", 0.5), numeric,
+            row("Embedded 1O6", 0.3, confidence: nil),
+        ]
+        let size = CGSize(width: 1200, height: 1600)
+        let automatic = TextRecovery.windows(lines, in: size, thorough: false, handwriting: false)
+        XCTAssertEqual(automatic.map(\.index), [2, 3])
+        XCTAssertTrue(automatic.allSatisfy(\.literal))
+        for ink in [false, true] {
+            let extra = TextRecovery.windows(lines, in: size, thorough: !ink, handwriting: ink)
+            XCTAssertEqual(extra.map(\.index), [2, 3, 4, 0])
+        }
+        let light = [row("Pencil note", 0.4, confidence: 0.72)]
+        XCTAssertTrue(TextRecovery.windows(light, in: size, thorough: false, handwriting: false).isEmpty)
+        XCTAssertEqual(TextRecovery.windows(light, in: size, thorough: false, handwriting: true).count, 1)
+    }
+
+    func testRegionalObservationsReturnToPageCoordinatesAfterEdgeClipping() throws {
+        let size = CGSize(width: 1234, height: 1933)
+        for box in [
+            CGRect(x: 0, y: 0, width: 0.3, height: 0.008),
+            CGRect(x: 0.698, y: 0.989, width: 0.3, height: 0.01),
+        ] {
+            var original = row("Receipt", 0.4, confidence: 0.45)
+            original.box = box
+            let region = try XCTUnwrap(
+                TextRecovery.windows([original], in: size, thorough: false, handwriting: false).first)
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(region.pixels))
+            XCTAssertEqual(region.pixels, region.pixels.integral)
+            XCTAssertGreaterThan(region.scale, 1)
+            XCTAssertLessThanOrEqual(region.scale, 3)
+            var observation = row("Receipt", 0)
+            let crop = region.normalized
+            observation.box = CGRect(
+                x: (box.minX - crop.minX) / crop.width, y: (box.minY - crop.minY) / crop.height,
+                width: box.width / crop.width, height: box.height / crop.height)
+            let mapped = try XCTUnwrap(region.pageLine(observation))
+            XCTAssertEqual(mapped.box.midX, box.midX, accuracy: 0.000001)
+            XCTAssertEqual(mapped.box.midY, box.midY, accuracy: 0.000001)
+            XCTAssertEqual(mapped.box.size.width, box.size.width, accuracy: 0.000001)
+            XCTAssertEqual(mapped.box.size.height, box.size.height, accuracy: 0.000001)
+            observation.box.origin.y = -0.1
+            XCTAssertNil(region.pageLine(observation))
+        }
+    }
+
+    func testRegionalRetryRejectsInvalidWindows() {
+        let size = CGSize(width: 1200, height: 1600)
+        for box in [
+            CGRect.zero, .null, .infinite, CGRect(x: -0.1, y: 0, width: 0.7, height: 0.01),
+            CGRect(x: 0, y: 0, width: 1, height: 0.5),
+        ] {
+            var bad = row("Weak", 0.5, confidence: 0.33)
+            bad.box = box
+            XCTAssertTrue(TextRecovery.windows([bad], in: size, thorough: true, handwriting: true).isEmpty)
+        }
+        for invalid in [CGSize.zero, CGSize(width: CGFloat.infinity, height: 500), CGSize(width: 8, height: 9)] {
+            XCTAssertTrue(
+                TextRecovery.windows(
+                    [row("Weak", 0.5, confidence: 0.33)], in: invalid, thorough: true, handwriting: true
+                ).isEmpty)
+        }
+    }
+
+    func testRegionalRetryCannotInsertNeighborsMoveBoxesOrMergeCells() throws {
+        let original = [row("TotaI", 0.48, confidence: 0.4), row("Balance", 0.42, confidence: 0.4)]
+        let extra = [row("Unknown", 0.52), row("Total", 0.482), row("Balnnce", 0.421)]
+        let result = TextRecovery.combine(original, with: extra, targetIndex: 0)
+        XCTAssertEqual(result.map(\.value), ["Total", "Balance"])
+        XCTAssertEqual(result.map(\.box), original.map(\.box))
+        XCTAssertEqual(TextRecovery.combine(original, with: extra, targetIndex: 5), original)
+        var fragment = row("To", 0.48)
+        fragment.box.size.width = 0.3
+        var merged = row("Total Balance", 0.42)
+        merged.box.size.height = 0.1
+        let misleading = [fragment, merged, row("To", 0.48), row(" ", 0.48), row("This\nrow", 0.48)]
+        XCTAssertEqual(TextRecovery.combine(original, with: misleading, targetIndex: 0), original)
+        let note = row("Pencil noto", 0.55, confidence: 0.7)
+        let better = row("Pencil note", 0.55, confidence: 0.97)
+        XCTAssertEqual(TextRecovery.combine([note], with: [better]), [note])
+        XCTAssertEqual(TextRecovery.combine([note], with: [better], targetIndex: 0), [better])
+    }
+
+    func testRegionalRetryChecksNumberAlternativesAndPreservesTheOriginalForReview() throws {
+        let original = row("Due $12.00", 0.5, confidence: 0.38)
+        var retry = row("Due $12.00", 0.501)
+        retry.alternatives = ["Due $1200", "Due $1200", "Due $12.00"]
+        let updated = TextRecovery.combine([original], with: [retry], targetIndex: 0)
+        let page = Sheet(lines: updated)
+        XCTAssertEqual(page.text, original.value)
+        XCTAssertEqual(page.lines.first?.box, original.box)
+        XCTAssertTrue(page.wordsForReview(in: page.text).isEmpty)
+        let conflict = try XCTUnwrap(page.numberConflicts.first)
+        XCTAssertEqual(conflict.alternatives, ["Due $1200"])
+        let resolved = try XCTUnwrap(page.resolving(conflict, with: original.value))
+        XCTAssertFalse(resolved.hasDisputedNumbers)
+        XCTAssertEqual(resolved.searchableLines.first?.box, original.box)
+    }
+
+    func testWordReviewSelectsExactRepeatedTokenAndSkipsStaleEdits() throws {
+        var weak = row("May   May ✅", 0.55)
+        weak.alternatives = ["May   Mary ✅"]
+        weak.uncertainWords = ["May"]
+        let page = Sheet(lines: [row("Maybe in May", 0.65), weak])
+        for text in [page.text, "📝 Notes\r\n\r\nMaybe in May\r\nMay   May ✅"] {
+            let words = page.wordsForReview(in: text)
+            XCTAssertEqual(words.count, 1)
+            let selected = try XCTUnwrap(words.first)
+            XCTAssertEqual(selected.image, page.image)
+            XCTAssertEqual(selected.box, weak.box)
+            let rect = try XCTUnwrap(TextRecovery.previewRect(for: selected.box, in: CGSize(width: 1000, height: 2000)))
+            XCTAssertEqual(rect.midY, 860, accuracy: 1)
+            XCTAssertEqual(selected.value, "May")
+            XCTAssertEqual(selected.line, text == page.text ? 2 : 4)
+            XCTAssertEqual(text[selected.range], "May")
+            XCTAssertTrue(text[..<selected.range.lowerBound].hasSuffix("May   "))
+        }
+        XCTAssertTrue(page.wordsForReview(in: "Maybe in May\nMay   Mary ✅").isEmpty)
+        XCTAssertTrue(page.wordsForReview(in: "Maybe in May\nMay   May ✅\nMay   May ✅").isEmpty)
+        weak.confidence = 0.4
+        weak.uncertainWords = ["May", "May", "✅"]
+        let duplicate = Sheet(lines: [weak, weak])
+        let words = duplicate.wordsForReview(in: duplicate.text)
+        XCTAssertEqual(words.map(\.value), ["May", "May", "✅", "May", "May", "✅"])
+        XCTAssertEqual(Set(words.map(\.id)).count, 6)
+    }
+}

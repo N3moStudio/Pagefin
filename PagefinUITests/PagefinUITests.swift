@@ -608,6 +608,35 @@ final class PagefinUITests: XCTestCase {
 
 extension PagefinUITests {
     @MainActor
+    func testReceiptModeOpensExpenseReviewAfterScanning() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Tools"].tap()
+        let more = app.buttons["mode-More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let receipt = app.buttons.matching(
+            NSPredicate(format: "identifier == 'mode-Receipt' OR label == 'Receipt'")
+        ).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 8))
+        attach("Additional scan modes")
+        receipt.tap()
+        app.buttons["Start scan"].tap()
+        let finish = app.buttons["Return one page"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["Expenses"].exists)
+        finish.tap()
+        let expenses = app.navigationBars["Expenses"]
+        XCTAssertTrue(expenses.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["View page"].waitForExistence(timeout: 10))
+        attach("Receipt review")
+        expenses.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testExperimentalCameraChoiceAndBatch() {
         continueAfterFailure = false
         let app = XCUIApplication()
