@@ -20,7 +20,13 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
-## Build 10 private web
+## Build 10 verification
+
+The [full build 10 run](https://github.com/N3moStudio/Pagefin/actions/runs/52212787032) at `bc47f25` passed 118 unit and processing tests and 19 UI tests on the iPhone 17 simulator. The separate dark appearance run also passed. The unsigned arm64 package includes the app, widget and share extension. Its SHA-256 is `83c26d0ffc0426412650f807fd967e298023c4adb8a8d8ddd9f4b468fff795fc`.
+
+An [earlier full run](https://github.com/N3moStudio/Pagefin/actions/runs/52205612544) finished all UI tests but tried to print the local HTML fixture before WebKit had loaded it. The corrected test waits for navigation to finish, verifies rejection of an unloaded page and checks both the heading and the body of the PDF. The website converter now refuses to print an unfinished page and clears its ready state if the web process exits.
+
+### Private web
 
 [Private web setup and simulator screenshots](PRIVATE-WEB.md) · [Five focused checks on iPhone 17](https://github.com/N3moStudio/Pagefin/actions/runs/52179227026)
 
