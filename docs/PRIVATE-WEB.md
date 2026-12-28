@@ -42,6 +42,14 @@ The GitHub Actions **private-web** suite exercises the keypad, settings, account
 
 A simulator cannot confirm live account login, two-factor challenges, playback, service changes or the exact app-switcher thumbnail on a physical phone. Keep personal accounts, recordings and sign-in details out of tests.
 
+## Build 11 simulator screens
+
+The [iPhone 17 checks](https://github.com/N3moStudio/Pagefin/actions/runs/52253539367) tested six-digit setup, account switching, inbox selection, manual pause, relocking and returning to Library. The web content used a local sample. No Instagram account was signed in.
+
+![Calm and DMs Only in Instagram view](../design/native/instagram-views.png)
+
+![Create PIN, duration, date and time, and manual pause](../design/native/pin-options.png)
+
 ## Build 10 reference screens
 
 The [build 10 feature run](https://github.com/N3moStudio/Pagefin/actions/runs/52179227026) compiled the Release target with Xcode 26.6. Four tests and one UI walkthrough passed. The walkthrough opened the browser with both the lock and the icon, entered a test PIN, switched profiles and returned to Library after Home. Separate tests checked Keychain persistence, cookie isolation, navigation rules and immediate hiding on deactivation. The screenshots below show the blank PIN prompt and the screen after returning to Pagefin.

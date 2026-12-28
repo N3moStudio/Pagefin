@@ -75,7 +75,17 @@ final class AppearanceTests: XCTestCase {
                 XCTAssertTrue(support.wait(for: \.isHittable, toEqual: true, timeout: 10))
                 XCTAssertFalse(support.frame.intersects(scan.frame), "Scan covers \(item) at \(name)")
             }
-            let shot = XCTAttachment(screenshot: app.screenshot())
+            let rendered = app.screenshot()
+            // Stay above the Appearance icon so it cannot mask a missing title.
+            let image = try XCTUnwrap(rendered.image.cgImage)
+            let scale = CGFloat(image.width) / app.frame.width
+            let title = try tones(
+                image,
+                in: CGRect(
+                    x: 12 * scale, y: (card.frame.minY - 56) * scale,
+                    width: CGFloat(image.width) * 0.55, height: 53 * scale))
+            assertLegible(title, dark: title[title.count / 2] < 128, region: "Settings title")
+            let shot = XCTAttachment(screenshot: rendered)
             shot.name = "Settings spacing \(name)"
             shot.lifetime = .keepAlways
             add(shot)

@@ -24,38 +24,44 @@ struct SettingsView<ScanButton: View>: View {
     @AppStorage("diagnosticsEnabled") private var logging = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            settingsList.clipped()
-            if spacing == .compact {
-                scanButton
-            } else {
-                // Share a row instead of letting a floating button obscure the last settings.
-                HStack(alignment: .bottom, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Support & information").font(.subheadline.bold()).foregroundStyle(look.muted)
-                            .padding(.leading, 12).accessibilityAddTraits(.isHeader)
-                        HStack(spacing: 8) {
-                            NavigationLink {
-                                DiagnosticsView()
-                            } label: {
-                                supportLabel("Diagnostics", value: logging ? "On" : "Off")
-                            }.accessibilityIdentifier("diagnostics")
-                            NavigationLink {
-                                About()
-                            } label: {
-                                supportLabel("About Pagefin", value: About.version)
-                            }.accessibilityIdentifier("about")
-                        }.buttonStyle(.plain)
-                    }
-                    .padding(.leading, 18).padding(.bottom, 14)
-                    scanButton.fixedSize(horizontal: true, vertical: false)
-                }.padding(.top, 8)
+        // The large iOS navigation title extends above the list. Only cover
+        // the footer, otherwise clipping the scroll view can hide the title.
+        settingsList
+            .background(look.background)
+            .navigationTitle("Settings")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                footer.background(look.background)
             }
+            .onChange(of: detectGaps) { _, value in Trace.log("settings.checks", ["enabled": value ? 1 : 0]) }
+            .onChange(of: suggestName) { _, value in Trace.log("settings.naming", ["enabled": value ? 1 : 0]) }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if spacing == .compact {
+            scanButton
+        } else {
+            // Share a row instead of letting a floating button obscure the last settings.
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Support & information").font(.subheadline.bold()).foregroundStyle(look.muted)
+                        .padding(.leading, 12).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 8) {
+                        NavigationLink {
+                            DiagnosticsView()
+                        } label: {
+                            supportLabel("Diagnostics", value: logging ? "On" : "Off")
+                        }.accessibilityIdentifier("diagnostics")
+                        NavigationLink {
+                            About()
+                        } label: {
+                            supportLabel("About Pagefin", value: About.version)
+                        }.accessibilityIdentifier("about")
+                    }.buttonStyle(.plain)
+                }
+                .padding(.leading, 18).padding(.bottom, 14)
+                scanButton.fixedSize(horizontal: true, vertical: false)
+            }.padding(.top, 8)
         }
-        .background(look.background)
-        .navigationTitle("Settings")
-        .onChange(of: detectGaps) { _, value in Trace.log("settings.checks", ["enabled": value ? 1 : 0]) }
-        .onChange(of: suggestName) { _, value in Trace.log("settings.naming", ["enabled": value ? 1 : 0]) }
     }
 
     private func supportLabel(_ name: String, value: String) -> some View {
