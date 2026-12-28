@@ -34,6 +34,7 @@ typedef struct {
     int confirmedCard; // Faint card with four independently verified luminance steps.
     int verifiedBorder; // Signed chroma or brightness steps at two depths on all four sides.
     int quietMargin; // Continuous inner margin around a print-aligned sheet.
+    int extendedEdge; // A strong border continues outside a weak card end.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).

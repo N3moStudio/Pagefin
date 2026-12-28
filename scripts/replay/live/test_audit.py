@@ -15,7 +15,7 @@ class AuditTests(unittest.TestCase):
         cases = expected()
         self.assertEqual(sum(k[0] == "pages" for k in cases), 150)
         self.assertEqual(sum(k[0] == "ids" and v["result"] != "new" for k, v in cases.items()), 150)
-        self.assertEqual(sum(v["result"] == "new" for v in cases.values()), 50)
+        self.assertEqual(sum(v["result"] == "new" for v in cases.values()), 100)
         self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "pages"), 24889)
         self.assertEqual(sum(k[0] == "negative" for k in cases), 9)
         self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "negative"), 1281)

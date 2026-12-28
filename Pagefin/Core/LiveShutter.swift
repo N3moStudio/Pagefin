@@ -21,6 +21,7 @@ struct LiveFrame: Sendable {
     var confirmedCard = false
     var verifiedBorder = false
     var quietMargin = false
+    var extendedEdge = false
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -55,7 +56,7 @@ struct LiveFrame: Sendable {
     }
 
     var trusted: Bool {
-        guard corners.count == 4, margin >= 12, coverage >= 70, skew <= 75 else { return false }
+        guard !extendedEdge, corners.count == 4, margin >= 12, coverage >= 70, skew <= 75 else { return false }
         func side(_ i: Int) -> CGFloat {
             let a = corners[i]
             let b = corners[(i + 1) % 4]
@@ -96,7 +97,7 @@ struct LiveFrame: Sendable {
     var problem: LiveShutter.Guide? {
         if light < 70 { return .dark }
         guard mode > 0, corners.count == 4 else { return .searching }
-        if margin < 12 { return .back }
+        if extendedEdge || margin < 12 { return .back }
         if coverage < 70 { return .closer }
         if glare { return .reflection }
         if skew > 75 { return .angle }
@@ -122,6 +123,7 @@ struct LiveFrame: Sendable {
             "clipped": highlights, "glare": glare ? 1 : 0, "ink": ink, "detail": detail, "skew": skew,
             "area": coverage, "margin": margin, "confirmedCard": confirmedCard ? 1 : 0,
             "verifiedBorder": verifiedBorder ? 1 : 0, "quietMargin": quietMargin ? 1 : 0,
+            "extendedEdge": extendedEdge ? 1 : 0,
         ]
     }
     var vertices: [String: Int] {

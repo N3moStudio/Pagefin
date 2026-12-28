@@ -8,6 +8,9 @@ HERE = Path(__file__).resolve().parent
 FRESH_DESIGNS = (
     "02_aut_drvlic_new", "16_deu_passport_new", "32_lva_passport", "38_rou_drvlic", "44_ukr_id"
 )
+ADDITIONAL_DESIGNS = (
+    "07_chl_id", "22_est_id", "29_irn_drvlic", "34_mda_passport", "46_ury_passport"
+)
 EXTRA_CONTROLS = {
     "1920x1080.avi": 33, "big_buck_bunny.avi": 26, "video_for_test.avi": 6, "vtest.avi": 398,
 }
@@ -32,7 +35,7 @@ def expected(sampled=False):
     )])
     if not sampled:
         prior.update(records([HERE / "build9-all-frames.csv"]))
-    for design in FRESH_DESIGNS:
+    for design in FRESH_DESIGNS + ADDITIONAL_DESIGNS:
         for scene in SCENES:
             key = "ids", f"{design}/{scene}"
             if key in prior:
@@ -51,6 +54,8 @@ def compare(rows, baseline):
     for key, row in rows.items():
         previous = baseline[key]
         group = "new IDs" if previous["result"] == "new" else key[0]
+        if group == "new IDs" and key[1].split("/")[0] in ADDITIONAL_DESIGNS:
+            group = "additional IDs"
         stats = totals.setdefault(group, [0, 0, 0, 0, 0])
         samples = int(row["samples"])
         captures = int(row["captures"])

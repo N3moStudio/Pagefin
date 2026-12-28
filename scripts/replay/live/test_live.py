@@ -127,6 +127,26 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(result[-1][1], guide)
             self.assertFalse(any(e[0] for e in result))
 
+    def test_card_portrait_is_not_an_outer_edge(self):
+        # The left strip is part of the card. A thumb obscures its upper
+        # corner and a high-contrast portrait competes with the real border.
+        for desk, strip, radius in [(92, 190, 48), (65, 165, 75), (92, 202, 54)]:
+            image = np.full((768, 432), desk, np.uint8)
+            image[256:480, 30:403] = strip
+            image[256:480, 78:403] = 211
+            for y in range(285, 465, 26):
+                cv.putText(image, "Pagefin card", (165, y), cv.FONT_HERSHEY_SIMPLEX,
+                           0.6, 22, 1, cv.LINE_AA)
+            image[310:406, 64:78] = 36
+            cv.ellipse(image, (114, 351), (26, 42), 0, 0, 360, 110, -1)
+            cv.circle(image, (24, 249), radius, desk, -1)
+            for view in (image, cv.flip(image, 1)):
+                events = self.process([view] * 6)
+                for shot, _, corners in events:
+                    if shot:
+                        self.assertLess(max(corners[0], corners[6]) * 432, 42)
+                        self.assertGreater(min(corners[2], corners[4]) * 432, 390)
+
     def test_motion_and_blank_rectangles(self):
         moving = [printed(shift=15 * (-1) ** i) for i in range(10)]
         blank = np.full((768, 432), 75, np.uint8)

@@ -605,6 +605,63 @@ bool valid(const Quad &p) {
 }
 
 #ifndef PF_LANDSCAPE_REPLAY
+// A hand can obscure one corner of a card. A portrait or printed column
+// then wins the short-side vote. Check both long edges past both ends.
+// One corner may be under a thumb. Reject a continuation that persists
+// at both depths, or a single-depth step with a weak short edge. A
+// high-contrast printed panel can itself pass the four-side border test.
+bool continuesPastCorner(const Camera &camera, const Quad &p) {
+    const auto width = dist(p[0], p[1]) + dist(p[2], p[3]);
+    const auto height = dist(p[0], p[3]) + dist(p[1], p[2]);
+    if (width < 1.2 * height || width > 1.85 * height)
+        return false;
+    auto step = [&](Point q, double nx, double ny) {
+        auto inside = sample(camera, {q.x + nx, q.y + ny});
+        auto outside = sample(camera, {q.x - nx, q.y - ny});
+        return Tone{inside.y - outside.y, inside.c - outside.c};
+    };
+    for (int i = 0; i < 4; ++i) {
+        const auto a = p[i], b = p[i ^ 1], side = p[3 - i];
+        const double dx = a.x - b.x, dy = a.y - b.y;
+        const double scale = 3.0 / dist(a, side);
+        const double nx = (side.x - a.x) * scale, ny = (side.y - a.y) * scale;
+        int continued = 0, aligned = 0;
+        for (int k = 0; k < 9; ++k) {
+            double t = .025 + k * .008;
+            Point q{a.x + dx * t, a.y + dy * t};
+            if (q.x < 4 || q.x >= W - 4 || q.y < 4 || q.y >= H - 4)
+                break;
+            const auto v = step(q, nx, ny);
+            if (v.y > 42 || v.c > 42) {
+                ++continued;
+                const auto close = step(q, nx * .5, ny * .5);
+                if ((v.y > 42 && close.y > 36) || (v.c > 42 && close.c > 36))
+                    ++aligned;
+            }
+        }
+        if (continued < 8)
+            continue;
+        if (aligned >= 8)
+            return true;
+        const double across = 2.5 / dist(a, b);
+        // A portrait has strong but alternating gradients. A true border
+        // should maintain its polarity along most of this side.
+        int votes[4] = {};
+        for (int j = 0; j < 24; ++j) {
+            const double t = (j + .5) / 24;
+            Point q{a.x + t * (side.x - a.x), a.y + t * (side.y - a.y)};
+            auto v = step(q, -dx * across, -dy * across);
+            votes[0] += v.y > 24;
+            votes[1] += v.y < -24;
+            votes[2] += v.c > 24;
+            votes[3] += v.c < -24;
+        }
+        if (*max_element(votes, votes + 4) < 16)
+            return true;
+    }
+    return false;
+}
+
 // A printed picture can have a stronger contrast step than the paper
 // surrounding it. Preserve an already credible sheet when the alternate
 // boundary lies completely inside and covers less than half of that sheet.
@@ -988,6 +1045,7 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
     out.quietMargin = out.mode == 2 && quietMargin(Camera{rgb.data()}, fromNormalized(corners));
     if (out.mode) {
         auto q = fromNormalized(corners);
+        out.extendedEdge = out.mode == 1 && continuesPastCorner(Camera{rgb.data()}, q);
         out.skew = int(std::abs(geometry(q).skew) * 1000);
         measure(rgb.data(), q, out);
     } else {

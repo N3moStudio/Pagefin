@@ -677,6 +677,25 @@ extension PagefinTests {
         XCTAssertFalse(captures(middle: card))
     }
 
+    func testOccludedCardNeverCropsAtAnInnerPortrait() {
+        var card = LiveFrame(
+            corners: [
+                CGPoint(x: 0.18, y: 0.33), CGPoint(x: 0.95, y: 0.33),
+                CGPoint(x: 0.92, y: 0.62), CGPoint(x: 0.18, y: 0.62),
+            ],
+            mode: 1, edgeScore: 65, light: 165, sharpness: 817, detail: 102, ink: 88)
+        XCTAssertTrue(card.trusted)
+        var shutter = LiveShutter()
+        for i in 0..<3 { XCTAssertFalse(shutter.update(card, at: Double(i) / 8, auto: true)) }
+        card.extendedEdge = true
+        XCTAssertFalse(card.trusted)
+        XCTAssertEqual(card.problem, .back)
+        for i in 3..<9 { XCTAssertFalse(shutter.update(card, at: Double(i) / 8, auto: true)) }
+        card.extendedEdge = false
+        for i in 9..<12 { XCTAssertFalse(shutter.update(card, at: Double(i) / 8, auto: true)) }
+        XCTAssertTrue(shutter.update(card, at: 1.5, auto: true))
+    }
+
     func testRecheckedSheetBordersStillRequirePrintAndFourStableObservations() {
         var frame = outline
         frame.edgeScore = 48
