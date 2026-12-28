@@ -112,6 +112,36 @@ final class HybridCaptureTests: XCTestCase {
         XCTAssertFalse(FrameChoice.matchesPrint(printGrid, Array(printGrid.dropLast())))
     }
 
+    func testTapBlocksDoneUntilVideoSaveOrPhotoCompletion() throws {
+        var activity = HybridCaptureActivity()
+        let video = try XCTUnwrap(activity.beginTap())
+        XCTAssertTrue(activity.busy)
+        XCTAssertNil(activity.beginTap())
+        activity.endTap(video)
+        XCTAssertFalse(activity.busy)
+
+        let photo = try XCTUnwrap(activity.beginTap())
+        activity.endTap(video)
+        XCTAssertTrue(activity.busy)
+        activity.photographing = true
+        activity.endTap(photo)
+        XCTAssertTrue(activity.busy)
+        activity.photographing = false
+        XCTAssertFalse(activity.busy)
+    }
+
+    func testBookResumeKeepsSavedPrintAndDiscardsUnfinishedTurn() {
+        let saved = pattern
+        var turn = PageTurn(reference: saved)
+        for _ in 0..<2 { _ = turn.update(nil, disrupted: true) }
+        XCTAssertTrue(turn.needsPrint)
+        let resumed = HybridCapturePolicy.interruptedTurn(turn, book: true)
+        XCTAssertEqual(resumed.reference, saved)
+        XCTAssertFalse(resumed.needsPrint)
+        XCTAssertFalse(resumed.ready)
+        XCTAssertTrue(HybridCapturePolicy.interruptedTurn(resumed, book: false).reference.isEmpty)
+    }
+
     func testStopTimeoutAndDelayedPhotoSaveExactlyOnce() {
         var pending = HybridPending<String>()
         XCTAssertTrue(pending.begin("first", id: 31))

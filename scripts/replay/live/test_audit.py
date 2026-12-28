@@ -17,11 +17,13 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(sum(k[0] == "ids" and v["result"] != "new" for k, v in cases.items()), 150)
         self.assertEqual(sum(v["result"] == "new" for v in cases.values()), 50)
         self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "pages"), 24889)
+        self.assertEqual(sum(k[0] == "negative" for k in cases), 9)
+        self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "negative"), 1281)
 
     def test_no_credit_for_wrong_or_extra_captures(self):
         self.assertFalse(compare({self.key: self.valid}, self.baseline)[1])
         for changes in [dict(extra="1", captures="2"), dict(incorrect="1"), dict(iou="0.89999"),
-                        dict(samples="29"), dict(first="31"), dict(iou="nan"),
+                        dict(samples="29"), dict(first="31"), dict(first="2"), dict(outlines="1"), dict(iou="nan"),
                         dict(first="", iou="", result="skipped", captures="0")]:
             with self.subTest(changes=changes):
                 self.assertTrue(compare({self.key: self.valid | changes}, self.baseline)[1])

@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import SwiftUI
 
 private final class CameraSurface: UIView {
@@ -46,7 +47,7 @@ struct ExperimentalCamera: View {
     @State private var auto = true
     @State private var book = false
     @State private var initializedMode = false
-    @State private var capturing = false
+    @State private var activity = HybridCaptureActivity()
     @State private var guide = LiveShutter.Guide.searching
     @State private var corners = [CGPoint]()
     @State private var pages = [PendingCapture]()
@@ -57,6 +58,7 @@ struct ExperimentalCamera: View {
     @State private var fixture: UIImage?
     #endif
 
+    private var capturing: Bool { activity.busy }
     private var full: Bool { session.retaking && !pages.isEmpty }
     private var instructions: String {
         if capturing { return "Saving page…" }
@@ -88,77 +90,96 @@ struct ExperimentalCamera: View {
     }
 
     var body: some View {
+        cameraWithSessionEvents
+            .onChange(of: phase, initial: true) { updateCamera(for: phase) }
+            .onDisappear { feed.stop() }
+            .onChange(of: discard) { feed.pause(discard) }
+            .sensoryFeedback(.success, trigger: pages.count) { before, after in after > before }
+            .confirmationDialog("Discard these scans?", isPresented: $discard, titleVisibility: .visible) {
+                Button("Discard scans", role: .destructive) { close() }
+                Button("Keep scanning", role: .cancel) {}
+            } message: {
+                Text("The pages in this camera session will be deleted.")
+            }
+            .alert("Camera", isPresented: showingError) {
+                Button("OK") { feed.pause(false) }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+    }
+
+    private var showingError: Binding<Bool> {
+        Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+    }
+
+    private func updateCamera(for value: ScenePhase) {
+        guard value == .active && !finishing else {
+            ready = false
+            activity = HybridCaptureActivity()
+            torch = false
+            corners = []
+            feed.stop()
+            return
+        }
+        if !initializedMode {
+            initializedMode = true
+            book = session.captureStyle == CaptureStyle.book && !session.retaking
+        }
+        feed.setBook(book)
+        feed.start(single: session.retaking, measurements: logging && testing, receive: receive)
+    }
+
+    private func sessionEvents(_ name: Notification.Name) -> AnyPublisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: name, object: feed.camera)
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+
+    private var cameraWithSessionEvents: some View {
+        cameraLayout
+            .onReceive(sessionEvents(AVCaptureSession.wasInterruptedNotification)) { _ in
+                ready = false
+                corners = []
+                Trace.log("live.interrupted")
+            }
+            .onReceive(sessionEvents(AVCaptureSession.interruptionEndedNotification)) { _ in
+                if phase == .active && !finishing { ready = true }
+            }
+            .onReceive(sessionEvents(AVCaptureSession.runtimeErrorNotification)) { _ in
+                Trace.log("live.runtimeError")
+                ready = false
+                unavailable = true
+                activity = HybridCaptureActivity()
+                feed.stop()
+            }
+    }
+
+    private var cameraLayout: some View {
         VStack(spacing: 10) {
             topBar
-            if unavailable {
-                ContentUnavailableView {
-                    Label("Camera unavailable", systemImage: "camera.fill")
-                } description: {
-                    Text("Close the scanner and check camera access, or select Apple Scanner in Settings.")
-                }
-            } else {
-                viewfinder
-                Text(ready ? instructions : "Starting camera…")
-                    .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-                    .foregroundStyle(guide == .reflection || guide == .dark ? Color.yellow : .white)
-                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 36)
-            }
+            cameraContent
             controls
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
         .background(Color.black.ignoresSafeArea()).foregroundStyle(.white)
         .environment(\.colorScheme, .dark).tint(.white)
         .disabled(finishing || capturing)
-        .onChange(of: phase, initial: true) { _, value in
-            if value == .active && !finishing {
-                feed.start(single: session.retaking, measurements: logging && testing, receive: receive)
-                if !initializedMode {
-                    initializedMode = true
-                    book = session.captureStyle == .book && !session.retaking
-                    if book { feed.setBook(true) }
-                }
-            } else {
-                ready = false
-                capturing = false
-                torch = false
-                corners = []
-                feed.stop()
+    }
+
+    @ViewBuilder private var cameraContent: some View {
+        if unavailable {
+            ContentUnavailableView {
+                Label("Camera unavailable", systemImage: "camera.fill")
+            } description: {
+                Text("Close the scanner and check camera access, or select Apple Scanner in Settings.")
             }
-        }
-        .onDisappear { feed.stop() }
-        .onReceive(
-            NotificationCenter.default.publisher(for: AVCaptureSession.wasInterruptedNotification, object: feed.camera)
-        ) { _ in
-            ready = false
-            corners = []
-            Trace.log("live.interrupted")
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for: AVCaptureSession.interruptionEndedNotification, object: feed.camera)
-        ) { _ in
-            if phase == .active && !finishing { ready = true }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: AVCaptureSession.runtimeErrorNotification, object: feed.camera)
-        ) { _ in
-            Trace.log("live.runtimeError")
-            ready = false
-            unavailable = true
-            feed.stop()
-        }
-        .onChange(of: discard) { _, visible in feed.pause(visible) }
-        .sensoryFeedback(.success, trigger: pages.count) { before, after in after > before }
-        .confirmationDialog("Discard these scans?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Discard scans", role: .destructive) { close() }
-            Button("Keep scanning", role: .cancel) {}
-        } message: {
-            Text("The pages in this camera session will be deleted.")
-        }
-        .alert("Camera", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK") { feed.pause(false) }
-        } message: {
-            Text(errorMessage ?? "")
+        } else {
+            viewfinder
+            let warning = guide == .reflection || guide == .dark
+            Text(ready ? instructions : "Starting camera…")
+                .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                .foregroundStyle(warning ? Color.yellow : Color.white)
+                .fixedSize(horizontal: false, vertical: true).frame(minHeight: 36)
         }
     }
 
@@ -208,19 +229,7 @@ struct ExperimentalCamera: View {
                     #else
                     CameraPreview(session: feed.camera)
                     #endif
-                    let outline = PageOutline(points: corners)
-                    let color: Color = guide == .ready || capturing ? .mint : .yellow
-                    outline.fill(color.opacity(0.10))
-                    GeometryReader { proxy in
-                        ForEach(corners.indices, id: \.self) { i in
-                            let p = corners[i]
-                            Circle().fill(min(p.x, p.y, 1 - p.x, 1 - p.y) < 0.025 ? Color.red : color)
-                                .frame(width: 9, height: 9).position(
-                                    x: p.x * proxy.size.width, y: p.y * proxy.size.height)
-                        }
-                    }
-                    outline.stroke(.black.opacity(0.65), lineWidth: 4)
-                    outline.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                    detectedOutline
                 } else {
                     ProgressView().tint(.white)
                 }
@@ -228,6 +237,24 @@ struct ExperimentalCamera: View {
             .clipShape(.rect(cornerRadius: 16))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var detectedOutline: some View {
+        let points = corners
+        let outline = PageOutline(points: points)
+        let color: Color = (guide == .ready || capturing) ? .mint : .yellow
+        outline.fill(color.opacity(0.10))
+        GeometryReader { proxy in
+            ForEach(points.indices, id: \.self) { i in
+                let p = points[i]
+                let edge = min(p.x, p.y, 1 - p.x, 1 - p.y) < 0.025
+                Circle().fill(edge ? Color.red : color)
+                    .frame(width: 9, height: 9)
+                    .position(x: p.x * proxy.size.width, y: p.y * proxy.size.height)
+            }
+        }
+        outline.stroke(.black.opacity(0.65), lineWidth: 4)
+        outline.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
     }
 
     private var controls: some View {
@@ -249,7 +276,8 @@ struct ExperimentalCamera: View {
                 }
             }.frame(maxWidth: .infinity)
             Button {
-                feed.take()
+                guard !finishing, let id = activity.beginTap() else { return }
+                feed.take(id)
             } label: {
                 Circle().fill(.white).padding(6)
                     .overlay(Circle().strokeBorder(.white, lineWidth: 3))
@@ -274,7 +302,8 @@ struct ExperimentalCamera: View {
         case .outline(let points, let status):
             corners = points
             guide = status
-        case .capturing(let value): capturing = value
+        case .capturing(let value): activity.photographing = value
+        case .tapEnded(let id): activity.endTap(id)
         case .page(let page):
             pages.append(page)
             guide = .turn
@@ -296,6 +325,7 @@ struct ExperimentalCamera: View {
     }
 
     private func finish() {
+        guard !finishing && !capturing else { return }
         finishing = true
         // Drain any in-flight write before snapshotting the ordered batch.
         feed.stop {

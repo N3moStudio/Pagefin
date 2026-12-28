@@ -8,6 +8,9 @@ HERE = Path(__file__).resolve().parent
 FRESH_DESIGNS = (
     "02_aut_drvlic_new", "16_deu_passport_new", "32_lva_passport", "38_rou_drvlic", "44_ukr_id"
 )
+EXTRA_CONTROLS = {
+    "1920x1080.avi": 33, "big_buck_bunny.avi": 26, "video_for_test.avi": 6, "vtest.avi": 398,
+}
 SCENES = ("CA", "CS", "HA", "HS", "KA", "KS", "PA", "PS", "TA", "TS")
 
 
@@ -35,6 +38,8 @@ def expected(sampled=False):
             if key in prior:
                 raise ValueError(f"Additional clip already in baseline {key}")
             prior[key] = {"samples": "30", "result": "new"}
+    for name, samples in EXTRA_CONTROLS.items():
+        prior["negative", name] = {"samples": str(samples), "result": "clear"}
     return prior
 
 
@@ -63,7 +68,8 @@ def compare(rows, baseline):
             if previous["result"] == "good":
                 failures.append((key, "lost baseline capture"))
         elif (captures != 1 or group == "negative" or row["result"] != "good"
-              or not 1 <= int(row["first"]) <= samples or not 0.90 <= float(row["iou"]) <= 1):
+              or not 3 <= int(row["first"]) <= samples or int(row["outlines"]) < 3
+              or not 0.90 <= float(row["iou"]) <= 1):
             failures.append((key, "incorrect first shot or extra capture"))
         if int(row["incorrect"]) or int(row["extra"]):
             failures.append((key, "incorrect or repeated capture"))

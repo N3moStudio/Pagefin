@@ -167,6 +167,8 @@ def jobs(args):
                 None,
                 1,
             )
+    for path in getattr(args, "empty_scene", []):
+        yield args.binary, "negative", path.name, path, None, 1
     if args.negative:
         for clip in CLIPS:
             name = Path(clip).name
@@ -179,6 +181,8 @@ def main():
     parser.add_argument("--pages", type=Path)
     parser.add_argument("--ids", type=Path)
     parser.add_argument("--negative", type=Path)
+    parser.add_argument("--empty-scene", type=Path, action="append", default=[],
+                        help="Additional video without a document. Repeat for each file.")
     parser.add_argument("--stills", type=Path, action="append", default=[])
     parser.add_argument("--stride", type=int, default=3)
     parser.add_argument("--workers", type=int, default=3)

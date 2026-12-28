@@ -611,7 +611,7 @@ extension PagefinUITests {
     func testReceiptModeOpensExpenseReviewAfterScanning() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-ExpenseEntryFixture"]
         app.launch()
         app.tabBars.buttons["Tools"].tap()
         let more = app.buttons["mode-More"]
@@ -623,14 +623,34 @@ extension PagefinUITests {
         XCTAssertTrue(receipt.waitForExistence(timeout: 8))
         attach("Additional scan modes")
         receipt.tap()
-        app.buttons["Start scan"].tap()
+        let start = app.buttons["Start scan"]
+        XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        start.tap()
         let finish = app.buttons["Return one page"]
         XCTAssertTrue(finish.waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars["Expenses"].exists)
         finish.tap()
         let expenses = app.navigationBars["Expenses"]
         XCTAssertTrue(expenses.waitForExistence(timeout: 60))
-        XCTAssertTrue(app.buttons["View page"].waitForExistence(timeout: 10))
+        let total = app.textFields["expense-Total"]
+        let copy = app.buttons["expenseCopy"]
+        XCTAssertTrue(total.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(copy.waitForExistence(timeout: 8))
+        XCTAssertFalse(copy.isEnabled)
+        total.tap()
+        total.typeText("1234\n")
+        XCTAssertTrue(copy.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        let view = app.descendants(matching: .any)["expenseViewPage"].firstMatch
+        XCTAssertTrue(view.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        view.tap()
+        let preview = app.navigationBars["Receipt page 1"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["expensePreview"].firstMatch.waitForExistence(timeout: 10))
+        preview.buttons.firstMatch.tap()
+        XCTAssertTrue(expenses.waitForExistence(timeout: 10))
+        XCTAssertTrue(total.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertEqual(total.value as? String, "1234")
+        XCTAssertTrue(copy.isEnabled)
         attach("Receipt review")
         expenses.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Page 1 of 1"].waitForExistence(timeout: 10))

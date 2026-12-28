@@ -44,6 +44,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         case ready(torch: Bool)
         case outline([CGPoint], LiveShutter.Guide)
         case capturing(Bool)
+        case tapEnded(UUID)
         case page(PendingCapture)
         case torch(Bool)
         case problem(String)
@@ -78,7 +79,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private var book = false
     private var turn = PageTurn()
     private var automatic = true
-    private var manual = false
+    private var tapID: UUID?
     private var paused = false
     private var onePage = false
     private var count = 0
@@ -104,7 +105,6 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             guard handler == nil else { return }
             handler = receive
             prior = nil
-            turn = PageTurn()
             disputed = []
             measuring = measurements
             onePage = single
@@ -207,10 +207,10 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 if camera.isRunning { camera.stopRunning() }
                 if measuring { report(now: Trace.now) }
                 Trace.log("live.stop", ["pages": count, "ms": Trace.ms(started)])
+                endTap()
                 handler = nil
                 prior = nil
-                turn = PageTurn()
-                manual = false
+                turn = HybridCapturePolicy.interruptedTurn(turn, book: book)
             }
             if let completion { DispatchQueue.main.async { completion() } }
         }
@@ -230,6 +230,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
 
     func setBook(_ enabled: Bool) {
         queue.async { [self] in
+            guard book != enabled else { return }
             if let id = pending.id { finishPhoto(id, data: nil) }
             if !turn.reference.isEmpty { shutter.saved() }
             prior = nil
@@ -256,16 +257,31 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                     turn.cancelCandidate()
                     shutter.saved()
                 }
-                manual = false
+                endTap()
                 prior = nil
             }
         }
     }
-    func take() {
+    func take(_ id: UUID) {
         queue.async { [self] in
-            guard handler != nil && !paused && pending.id == nil else { return }
-            manual = true
+            guard handler != nil && !paused && pending.id == nil && tapID == nil && (!onePage || count == 0) else {
+                send(.tapEnded(id))
+                return
+            }
+            tapID = id
+            // Interruption or an unreadable buffer may leave no next frame.
+            // A stale timer must never consume a later tap.
+            queue.asyncAfter(deadline: .now() + .milliseconds(1100)) { [weak self] in
+                guard let self, self.tapID == id else { return }
+                self.endTap()
+                self.send(.problem("No camera frame arrived. Try capturing the page again."))
+            }
         }
+    }
+    private func endTap() {
+        guard let tapID else { return }
+        self.tapID = nil
+        send(.tapEnded(tapID))
     }
     func undo() {
         queue.async { [self] in
@@ -315,6 +331,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         guard handler != nil && !paused && pending.id == nil && (!onePage || count == 0) else { return }
         frames += 1
         let now = Trace.now
+        let manual = tapID != nil
         guard manual || now - lastSample >= 0.075 else { return }
         lastSample = now
         guard var frame = analyze(pixels) else {
@@ -370,8 +387,10 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             Trace.log("live.sharperFrame")
         }
         prior = nil
+        // For a direct video save, release Done after the page event. For a
+        // photo, .capturing(true) takes over before the tap is released.
+        defer { endTap() }
         let tapped = manual
-        manual = false
         let canCrop = frame.trusted && PageEdits(corners: frame.corners).valid
         guard tapped || canCrop else { return }
         var points = canCrop ? frame.corners : []

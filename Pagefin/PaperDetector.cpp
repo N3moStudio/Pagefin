@@ -605,6 +605,25 @@ bool valid(const Quad &p) {
 }
 
 #ifndef PF_LANDSCAPE_REPLAY
+// A printed picture can have a stronger contrast step than the paper
+// surrounding it. Preserve an already credible sheet when the alternate
+// boundary lies completely inside and covers less than half of that sheet.
+bool nestedPicture(const Fit &sheet, const Quad &candidate) {
+    if (sheet.score < 6 || !valid(sheet.p) || !geometry(sheet.p).plausible())
+        return false;
+    double outer = 0, inner = 0;
+    for (int i = 0; i < 4; ++i) {
+        const auto a = sheet.p[i], b = sheet.p[(i + 1) % 4];
+        for (auto point : candidate)
+            if ((b.x - a.x) * (point.y - a.y) <= (b.y - a.y) * (point.x - a.x))
+                return false;
+        const auto c = candidate[i], d = candidate[(i + 1) % 4];
+        outer += a.x * b.y - a.y * b.x;
+        inner += c.x * d.y - c.y * d.x;
+    }
+    return inner * 2 < outer;
+}
+
 // Printed artwork can also have straight baselines. A sheet recovered from
 // type must have a continuous light, quiet margin on every side. Compare the
 // near and far bands inside the crop so a sharp line through text fails.
@@ -758,7 +777,7 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
             }
         }
         if (verifiedBorder && coarse.score < 6.4 && alternative.score >= coarse.score && alternative.score >= 4.6 &&
-            (desk != total || !exteriorInk(*image, alternative.p))) {
+            !nestedPicture(coarse, alternative.p) && (desk != total || !exteriorInk(*image, alternative.p))) {
             coarse = alternative;
             *verifiedBorder = true;
         }

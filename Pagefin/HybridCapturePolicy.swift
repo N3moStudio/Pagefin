@@ -12,6 +12,12 @@ enum HybridCapturePolicy {
     static let maximumEdge = 4608
     static let maximumPixels = 16_000_000
 
+    // A session interruption invalidates the partial turn, not the last
+    // saved sheet. Keep only its in-memory comparison grid in book mode.
+    static func interruptedTurn(_ turn: PageTurn, book: Bool) -> PageTurn {
+        PageTurn(reference: book ? turn.reference : [])
+    }
+
     /// A 4:3 still usually contains more background than the 9:16 preview.
     /// Use the overlapping center for comparison only. Re-detect in that
     /// center and map its own corners back onto the untouched full photo.
@@ -96,5 +102,24 @@ struct HybridPending<Shot> {
         guard id == request?.id else { return nil }
         defer { request = nil }
         return request?.shot
+    }
+}
+
+/// The shutter tap is synchronous on the main actor. Handing off a tap to
+/// a photo request and finishing a photo are separate, ordered events.
+struct HybridCaptureActivity {
+    private var tap: UUID?
+    var photographing = false
+    var busy: Bool { tap != nil || photographing }
+
+    mutating func beginTap() -> UUID? {
+        guard !busy else { return nil }
+        let id = UUID()
+        tap = id
+        return id
+    }
+
+    mutating func endTap(_ id: UUID) {
+        if tap == id { tap = nil }
     }
 }
