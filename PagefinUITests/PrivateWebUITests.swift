@@ -18,7 +18,7 @@ final class PrivateWebUITests: XCTestCase {
             snapshot.lifetime = .keepAlways
             add(snapshot)
         }
-        func openPrivate(holdIcon: Bool = false) {
+        func openPrivate(holdIcon: Bool = false, paused: Bool = false) {
             tap(app.tabBars.buttons["Settings"])
             let about = app.buttons["about"]
             if !about.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
@@ -30,8 +30,13 @@ final class PrivateWebUITests: XCTestCase {
             } else {
                 tap(app.buttons["openPrivate"])
             }
-            XCTAssertTrue(app.buttons["privateKey1"].waitForExistence(timeout: 20))
-            XCTAssertFalse(app.webViews.firstMatch.exists)
+            if paused {
+                XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
+                XCTAssertFalse(app.buttons["privateKey1"].exists)
+            } else {
+                XCTAssertTrue(app.buttons["privateKey1"].waitForExistence(timeout: 20))
+                XCTAssertFalse(app.webViews.firstMatch.exists)
+            }
         }
         func enter(_ code: String) {
             for digit in code { app.buttons["privateKey" + String(digit)].tap() }
@@ -42,7 +47,7 @@ final class PrivateWebUITests: XCTestCase {
             XCTAssertFalse(app.webViews.firstMatch.exists)
             XCTAssertFalse(app.buttons["privateKey1"].exists)
         }
-        let account = app.staticTexts["privateAccount"]
+        let account = app.buttons["privateAccounts"]
         openPrivate()
         capture("Private PIN setup")
         let two = app.buttons["privateKey2"]
@@ -57,38 +62,85 @@ final class PrivateWebUITests: XCTestCase {
         XCTAssertEqual(edit.label, "Delete")
         tap(edit)
         XCTAssertEqual(edit.label, "Cancel")
-        let pin = "18640273"
+        let pin = "016402"
         enter(pin)
+        tap(app.buttons["privateNext"])
         XCTAssertTrue(app.staticTexts["privatePrompt"].wait(for: \.label, toEqual: "Confirm Pagefin PIN", timeout: 10))
         enter(pin)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(
             app.webViews.staticTexts["Local private browser fixture"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertFalse(app.staticTexts["Local test"].exists)
+        XCTAssertFalse(app.staticTexts["privateAccount"].exists)
         capture("Local test profile")
         tap(app.buttons["privateAccounts"])
         tap(app.buttons["Add account"])
         XCTAssertTrue(account.wait(for: \.label, toEqual: "Account 2", timeout: 20))
-        tap(app.buttons["privateAccounts"])
+        tap(account)
+        tap(app.buttons["Instagram view"])
+        let calm = app.segmentedControls.buttons["Calm"].firstMatch
+        tap(calm)
+        capture("Instagram view Calm")
+        let messages = app.switches["messagesOnly"].firstMatch
+        XCTAssertTrue(messages.waitForExistence(timeout: 15))
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(calm.wait(for: \.isEnabled, toEqual: false, timeout: 15))
+        capture("Instagram view DMs Only")
+        tap(app.buttons["saveInstagramView"])
+        XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
+        tap(account)
         tap(app.buttons["Account 1"])
         XCTAssertTrue(account.wait(for: \.label, toEqual: "Account 1", timeout: 20))
 
+        XCTAssertTrue(app.webViews.staticTexts["Home fixture"].firstMatch.waitForExistence(timeout: 30))
+        tap(account)
+        tap(app.buttons["Account 2"])
+        XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state == .runningBackgroundSuspended)
         app.activate()
         checkLibrary()
         capture("Library after Home")
         openPrivate(holdIcon: true)
-        enter("00000000")
+        enter("000000")
         XCTAssertTrue(app.staticTexts["privateError"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.webViews.firstMatch.exists)
         enter(pin)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
-        tap(app.buttons["closePrivate"])
+        XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
+        tap(account)
+        tap(app.buttons["Close private web"])
         checkLibrary()
         openPrivate()
         XCTAssertEqual(app.staticTexts["privatePrompt"].label, "Enter Pagefin PIN")
         capture("Pagefin PIN keypad")
         tap(edit)
         checkLibrary()
+        openPrivate()
+        enter(pin)
+        tap(account)
+        tap(app.buttons["Pause PIN"])
+        let manual = app.segmentedControls.buttons["Manual"].firstMatch
+        XCTAssertTrue(manual.waitForExistence(timeout: 15))
+        capture("PIN duration")
+        tap(app.segmentedControls.buttons["Date & time"].firstMatch)
+        capture("PIN end date")
+        tap(manual)
+        capture("Manual PIN pause")
+        tap(app.buttons["confirmPause"])
+        XCTAssertTrue(app.buttons["privateKey1"].waitForExistence(timeout: 15))
+        enter(pin)
+        XCTAssertTrue(account.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        checkLibrary()
+        openPrivate(paused: true)
+        tap(account)
+        XCTAssertFalse(app.buttons["Change PIN"].exists)
+        tap(app.buttons["Turn PIN On"])
+        checkLibrary()
+        openPrivate()
+        XCTAssertEqual(app.staticTexts["privatePrompt"].label, "Enter Pagefin PIN")
     }
 }

@@ -1306,6 +1306,59 @@ final class SnapshotHistoryTests: XCTestCase {
 }
 
 final class PrivateWebPolicyTests: XCTestCase {
+    func testFocusStartsWithoutChangesAndRestoresChoicesAfterDMsOnly() throws {
+        var focus = InstagramFocus()
+        XCTAssertNil(focus.presentationScript)
+        XCTAssertEqual(focus.startURL.absoluteString, "https://www.instagram.com/")
+        focus.hidden = try XCTUnwrap(InstagramFocus.Preset.calm.hidden)
+        XCTAssertTrue(focus.permitsPage(URL(string: "https://www.instagram.com/explore/")!))
+        XCTAssertFalse(focus.permitsPage(URL(string: "https://www.instagram.com/reel/abc/")!))
+        focus.messagesOnly = true
+        XCTAssertEqual(focus.startURL.absoluteString, "https://www.instagram.com/direct/inbox/")
+        XCTAssertTrue(focus.effective.contains(.stories))
+        for path in ["/direct/inbox/", "/direct/t/123/", "/challenge/", "/accounts/login/?next=/direct/"] {
+            XCTAssertTrue(focus.permitsPage(URL(string: "https://www.instagram.com" + path)!))
+        }
+        for path in ["/", "/p/123", "/someprofile/", "/stories/a/", "/explore/", "/directed/", "/reels/"] {
+            XCTAssertFalse(focus.permitsPage(URL(string: "https://www.instagram.com" + path)!))
+        }
+        XCTAssertFalse(focus.permitsPage(URL(string: "https://instagram.com.example.org/direct/")!))
+        let encoded = try PropertyListEncoder().encode(focus)
+        var restored = try PropertyListDecoder().decode(InstagramFocus.self, from: encoded)
+        XCTAssertEqual(restored, focus)
+        restored.messagesOnly = false
+        XCTAssertEqual(restored.effective, [.suggestions, .reels, .explore])
+        XCTAssertFalse(restored.opensInbox)
+        restored.startInInbox = true
+        XCTAssertTrue(restored.opensInbox)
+        XCTAssertTrue(restored.permitsPage(URL(string: "https://www.instagram.com/")!))
+    }
+
+    func testEveryFilterCanBeEnabledIndependently() throws {
+        for feature in InstagramFocus.Feature.allCases {
+            let state = InstagramFocus(hidden: [feature])
+            XCTAssertEqual(state.opensInbox, feature == .home)
+            XCTAssertEqual(state.effective, [feature])
+            let script = try XCTUnwrap(state.presentationScript)
+            for forbidden in ["fetch(", "localStorage", "XMLHttpRequest", "document.cookie", "postMessage("] {
+                XCTAssertFalse(script.contains(forbidden))
+            }
+        }
+        XCTAssertNotNil(InstagramFocus(grayscale: true).presentationScript)
+        XCTAssertNil(InstagramFocus(startInInbox: true).presentationScript)
+    }
+
+    func testPINLengthIsChosenAtSetupWithoutTruncation() {
+        for pin in ["0", "0012", "123456", "01234567", String(repeating: "3", count: 300)] {
+            XCTAssertTrue(PrivateWebPolicy.validPIN(pin))
+            XCTAssertTrue(PrivateWebPolicy.validPIN(pin, length: pin.count))
+            XCTAssertFalse(PrivateWebPolicy.validPIN(pin, length: pin.count + 1))
+        }
+        for invalid in ["", "12 3", "abc", "٠٠١٢", "-1"] {
+            XCTAssertFalse(PrivateWebPolicy.validPIN(invalid))
+        }
+    }
+
     func testOnlySecureInstagramAndSignInHostsCanNavigate() throws {
         for address in [
             "https://instagram.com/", "https://www.instagram.com/accounts/login/",
@@ -1322,10 +1375,10 @@ final class PrivateWebPolicyTests: XCTestCase {
         }
     }
 
-    func testPINRequiresEightASCIIDigitsAndFailedAttemptsSurviveRestart() throws {
+    func testLegacyPINRequiresEightASCIIDigitsAndFailedAttemptsSurviveRestart() throws {
         XCTAssertTrue(PrivateWebPolicy.validPIN("01234567"))
         for pin in ["", "1234567", "123456789", "١٢٣٤٥٦٧٨", " 1234567", "1234567a"] {
-            XCTAssertFalse(PrivateWebPolicy.validPIN(pin))
+            XCTAssertFalse(PrivateWebPolicy.validPIN(pin, length: PrivateWebPolicy.legacyLength))
         }
         let start = Date(timeIntervalSince1970: 100)
         var attempts = PINAttempts()
@@ -1339,5 +1392,34 @@ final class PrivateWebPolicyTests: XCTestCase {
         XCTAssertEqual(attempts.remaining(at: later), 0)
         attempts.recordFailure(at: later)
         XCTAssertEqual(attempts.remaining(at: later), 120)
+    }
+}
+
+final class PINPauseTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testDurationEndsAtExactMinuteAndRejectsBackwardTime() throws {
+        let timer = try XCTUnwrap(PINPause.Request.duration(minutes: 95).starting(at: start))
+        XCTAssertFalse(timer.active(at: start.addingTimeInterval(-1)))
+        XCTAssertTrue(timer.active(at: start))
+        XCTAssertTrue(timer.active(at: start.addingTimeInterval(5_699)))
+        XCTAssertFalse(timer.active(at: start.addingTimeInterval(5_700)))
+        XCTAssertNil(PINPause.Request.duration(minutes: 0).starting(at: start))
+        XCTAssertNil(PINPause.Request.duration(minutes: -1).starting(at: start))
+    }
+
+    func testSpecificDateAndManualAreDistinctAfterReload() throws {
+        let end = start.addingTimeInterval(1_000_000)
+        let timed = try XCTUnwrap(PINPause.Request.deadline(end).starting(at: start))
+        let manual = try XCTUnwrap(PINPause.Request.manual.starting(at: start))
+        for pause in [timed, manual] {
+            let data = try PropertyListEncoder().encode(pause)
+            let saved = try PropertyListDecoder().decode(PINPause.self, from: data)
+            XCTAssertEqual(pause, saved)
+            XCTAssertEqual(saved.active(at: end), pause == .manual)
+            XCTAssertEqual(saved.active(at: .distantFuture), pause == .manual)
+        }
+        XCTAssertNil(PINPause.Request.deadline(start).starting(at: start))
+        XCTAssertNil(PINPause.Request.deadline(start).starting(at: end))
     }
 }

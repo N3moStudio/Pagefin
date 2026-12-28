@@ -44,6 +44,42 @@ final class AppearanceTests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsSpacingChoices() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        app.tabBars.buttons["Settings"].tap()
+        let card = app.buttons["appearance"]
+        let scanner = app.buttons["scannerSettings"]
+        var previousHeight: CGFloat = 0
+        for name in ["Compact", "Balanced", "Roomy"] {
+            XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            if name != "Compact" {
+                card.tap()
+                let choice = app.segmentedControls.buttons[name].firstMatch
+                XCTAssertTrue(choice.waitForExistence(timeout: 12))
+                if !choice.isHittable { app.scrollViews.firstMatch.swipeUp() }
+                XCTAssertTrue(choice.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                choice.tap()
+                XCTAssertTrue(choice.isSelected)
+                app.navigationBars.buttons.firstMatch.tap()
+            }
+            XCTAssertTrue(scanner.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            XCTAssertGreaterThan(scanner.frame.height, previousHeight)
+            previousHeight = scanner.frame.height
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Settings spacing \(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let about = app.buttons["about"]
+        if !about.isHittable { app.swipeUp() }
+        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        app.terminate()
+    }
+
+    @MainActor
     private func capture(_ name: String, card: XCUIElement? = nil, windowWidth: CGFloat? = nil) throws -> Bool {
         let shot = XCUIScreen.main.screenshot()
         let image = try XCTUnwrap(shot.image.cgImage)

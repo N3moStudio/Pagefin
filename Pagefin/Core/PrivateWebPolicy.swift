@@ -1,10 +1,11 @@
 import Foundation
 
 enum PrivateWebPolicy {
-    static let digits = 8
+    static let legacyLength = 8
 
-    static func validPIN(_ pin: String) -> Bool {
-        pin.utf8.count == digits && pin.utf8.allSatisfy { (48...57).contains($0) }
+    static func validPIN(_ pin: String, length: Int? = nil) -> Bool {
+        guard !pin.isEmpty, length == nil || length == pin.utf8.count else { return false }
+        return pin.utf8.allSatisfy { (48...57).contains($0) }
     }
 
     // Only the intended sites may present a top-level page inside the locked browser.
@@ -30,6 +31,38 @@ struct PINAttempts: Codable, Equatable, Sendable {
         failures = min(failures + 1, 9)
         if failures >= 5 {
             retryAfter = now.addingTimeInterval(TimeInterval(min(900, 60 << (failures - 5))))
+        }
+    }
+}
+
+/// An absent pause always means the PIN is required. Manual is an explicit
+/// choice so a missing end date cannot turn a timed pause into a permanent one.
+enum PINPause: Codable, Equatable, Sendable {
+    case timed(start: Date, end: Date)
+    case manual
+
+    func active(at now: Date) -> Bool {
+        switch self {
+        case .manual: return true
+        case .timed(let start, let end): return start <= now && now < end
+        }
+    }
+
+    enum Request: Equatable, Sendable {
+        case duration(minutes: Int)
+        case deadline(Date)
+        case manual
+
+        func starting(at now: Date) -> PINPause? {
+            switch self {
+            case .manual: return .manual
+            case .duration(let minutes):
+                guard minutes > 0 else { return nil }
+                return .timed(start: now, end: now.addingTimeInterval(Double(minutes) * 60))
+            case .deadline(let end):
+                guard end > now, end.timeIntervalSinceReferenceDate.isFinite else { return nil }
+                return .timed(start: now, end: end)
+            }
         }
     }
 }

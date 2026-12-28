@@ -48,7 +48,9 @@ if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs
   xcodebuild test "${target[@]}" -resultBundlePath "$base.xcresult" \
     -only-testing:PagefinTests/PrivateWebPolicyTests \
     -only-testing:PagefinTests/PrivateWebTests \
+    -only-testing:PagefinUITests/AppearanceTests/testSettingsSpacingChoices \
     -only-testing:PagefinUITests/PrivateWebUITests 2>&1 | tee build/xcodebuild.log
+  grep -Fq 'testSettingsSpacingChoices]' build/xcodebuild.log
   grep -Fq 'testLockedWebProfilesAndBackgroundReturn]' build/xcodebuild.log
   grep -Fq 'testPINIsPersistentAndSecondSetupCannotReplaceIt]' build/xcodebuild.log
   grep -Fq 'testIsolatedCookiesAndImmediateScreenRemoval]' build/xcodebuild.log

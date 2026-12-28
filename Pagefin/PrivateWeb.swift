@@ -77,6 +77,11 @@ struct PrivateWebSession: View {
     @State private var stage = Stage.loading
     @State private var digits = ""
     @State private var firstPIN = ""
+    @State private var pinLength = PrivateWebPolicy.legacyLength
+    @State private var pause: PINPause?
+    @State private var editingPause = false
+    @State private var editingView = false
+    @State private var preferences = PrivateWebVault.Preferences()
     @State private var profiles: [UUID] = []
     @State private var selected: UUID?
     @State private var error: String?
@@ -95,29 +100,42 @@ struct PrivateWebSession: View {
     private var vault: PrivateWebVault { .shared }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack {
             if let selected {
-                HStack {
-                    Button {
-                        gate.close()
-                    } label: {
-                        Image(systemName: "xmark").frame(width: 32, height: 32)
-                    }.buttonStyle(.glass).accessibilityLabel("Close private web").accessibilityIdentifier(
-                        "closePrivate")
-                    Spacer()
-                    Label(connection.origin, systemImage: "lock.fill")
-                        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer()
-                    accountMenu(selected)
-                }.padding(.horizontal, 14).padding(.vertical, 8)
                 browser(selected)
+                    .allowsHitTesting(!editingPause && !editingView)
+                    .accessibilityHidden(editingPause || editingView)
+                if editingView {
+                    InstagramOptions(
+                        current: preferences.view(for: selected),
+                        account: (profiles.firstIndex(of: selected) ?? 0) + 1,
+                        cancel: { editingView = false }
+                    ) { changed in
+                        editingView = false
+                        if changed != preferences.view(for: selected) {
+                            activate(selected, settings: changed)
+                        }
+                    }
+                    .background(look.background.ignoresSafeArea())
+                } else if editingPause {
+                    PrivatePINPause(length: pinLength, cancel: { editingPause = false }) { enabled in
+                        guard gate.visit == visit else { return }
+                        pause = enabled
+                        editingPause = false
+                    }
+                    .background(look.background.ignoresSafeArea())
+                }
+            } else if stage == .loading {
+                ProgressView()
             } else {
                 PrivatePINPad(
                     prompt: stage.rawValue,
                     hint: stage == .create
-                        ? "Choose 8 digits for Private Web.\nUse a different code from your iPhone." : nil,
-                    error: error, count: working ? PrivateWebPolicy.digits : digits.count,
-                    busy: stage == .loading || working, showKeys: stage != .loading && stage != .failed,
+                        ? "Choose your own length, then tap Next.\nUse a different PIN from your iPhone." : nil,
+                    error: error, count: working ? pinLength : digits.utf8.count,
+                    expected: stage == .create ? nil : pinLength,
+                    next: stage == .create ? submit : nil,
+                    busy: working, showKeys: stage != .failed,
                     onKey: enter, delete: { if !digits.isEmpty { digits.removeLast() } }, cancel: gate.close)
             }
         }
@@ -126,13 +144,39 @@ struct PrivateWebSession: View {
         .background(look.background.ignoresSafeArea())
         .task {
             do {
-                let configured = try await vault.configured()
+                let entry = try await vault.entry()
                 guard gate.visit == visit else { return }
-                stage = configured ? .unlock : .create
+                switch entry {
+                case .setup: stage = .create
+                case .locked(let length):
+                    pinLength = length
+                    stage = .unlock
+                case .paused(let enabled, let ids):
+                    guard enabled.active(at: Date()) else {
+                        gate.close()
+                        return
+                    }
+                    pause = enabled
+                    try await restore(ids)
+                }
             } catch {
                 stage = .failed
                 self.error = error.localizedDescription
             }
+        }
+        .task(id: pause) {
+            guard let pause, case .timed(_, let end) = pause else { return }
+            while !Task.isCancelled, gate.visit == visit {
+                let now = Date()
+                guard pause.active(at: now) else {
+                    finishExpiredPause()
+                    return
+                }
+                do { try await Task.sleep(for: .seconds(min(60, end.timeIntervalSince(now)))) } catch { return }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            if let pause, !pause.active(at: Date()) { finishExpiredPause() }
         }
         .onDisappear {
             digits = ""
@@ -140,17 +184,37 @@ struct PrivateWebSession: View {
         }
     }
 
+    private func finishExpiredPause() {
+        guard gate.visit == visit else { return }
+        gate.close()
+        // A subsequent entry always checks expiry even if iOS suspends this task.
+        Task { _ = try? await vault.entry() }
+    }
+
+    private func resumePIN() {
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await vault.resumePIN()
+                if gate.visit == visit { gate.close() }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func enter(_ number: Int) {
-        guard !working, digits.count < PrivateWebPolicy.digits else { return }
+        guard !working else { return }
         error = nil
         digits.append(String(number))
-        if digits.count == PrivateWebPolicy.digits { submit() }
+        if stage != .create && digits.utf8.count == pinLength { submit() }
     }
 
     private func submit() {
+        guard !working, !digits.isEmpty else { return }
         let pin = digits
         digits = ""
         if stage == .create {
+            pinLength = pin.utf8.count
             firstPIN = pin
             stage = .confirm
             return
@@ -178,8 +242,7 @@ struct PrivateWebSession: View {
                 }
                 // A slow verifier must never reopen a session after app switching.
                 guard gate.visit == visit else { return }
-                profiles = unlocked
-                selected = unlocked.first
+                try await restore(unlocked)
             } catch {
                 if confirming { stage = .create }
                 self.error = error.localizedDescription
@@ -187,12 +250,49 @@ struct PrivateWebSession: View {
         }
     }
 
+    private func restore(_ unlocked: [UUID]) async throws {
+        let stored = try await vault.preferences(for: unlocked)
+        guard gate.visit == visit else { return }
+        if let pause, !pause.active(at: Date()) {
+            finishExpiredPause()
+            return
+        }
+        profiles = unlocked
+        preferences = stored
+        let profile = stored.lastProfile.flatMap { unlocked.contains($0) ? $0 : nil } ?? unlocked[0]
+        switchTo(profile)
+    }
+
+    private func activate(_ id: UUID, settings: InstagramFocus? = nil) {
+        guard gate.visit == visit, !working, selected != id || settings != nil else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let updated = try await vault.select(id, view: settings, in: profiles)
+                guard gate.visit == visit else { return }
+                preferences = updated
+                switchTo(id)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func accountMenu(_ current: UUID) -> some View {
         Menu {
+            Section(connection.origin) {
+                Button("Close private web", systemImage: "xmark") { gate.close() }
+                Button("Instagram view", systemImage: "slider.horizontal.3") {
+                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+                    editingView = true
+                }
+                Button("Back", systemImage: "chevron.left") { connection.view?.goBack() }
+                    .disabled(!connection.canGoBack)
+                Button("Reload", systemImage: "arrow.clockwise") { connection.reload() }
+            }
             Section("Accounts on this iPhone") {
                 ForEach(Array(profiles.enumerated()), id: \.element) { index, id in
                     Button {
-                        switchTo(id)
+                        activate(id)
                     } label: {
                         Label("Account \(index + 1)", systemImage: current == id ? "checkmark" : "person")
                     }
@@ -205,61 +305,89 @@ struct PrivateWebSession: View {
                             let updated = try await vault.addProfile(to: profiles)
                             guard gate.visit == visit else { return }
                             profiles = updated
-                            switchTo(updated.last)
+                            if let added = updated.last {
+                                let stored = try await vault.select(added, in: updated)
+                                guard gate.visit == visit else { return }
+                                preferences = stored
+                                switchTo(added)
+                            }
                         } catch { self.error = error.localizedDescription }
                     }
                 }
             }
-            Button("Change PIN", systemImage: "key") {
-                stage = .create
-                switchTo(nil)
+            if let pause {
+                Section(pause.label) {
+                    Button("Turn PIN On", systemImage: "lock.fill") { resumePIN() }
+                }
+            } else {
+                Button("Pause PIN", systemImage: "clock") {
+                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+                    editingPause = true
+                }
+                Button("Change PIN", systemImage: "key") {
+                    stage = .create
+                    switchTo(nil)
+                }
             }
             Button("Clear this sign-in", systemImage: "trash", role: .destructive) { showClear = true }
         } label: {
-            Image(systemName: "person.crop.circle").font(.title3).frame(width: 32, height: 32)
-        }.buttonStyle(.glass).disabled(working)
-            .accessibilityLabel("Accounts").accessibilityIdentifier("privateAccounts")
-            .confirmationDialog(
-                "Clear this account on this iPhone?", isPresented: $showClear, titleVisibility: .visible
-            ) {
-                Button("Clear sign-in", role: .destructive) {
-                    let store =
-                        connection.view?.configuration.websiteDataStore ?? WKWebsiteDataStore(forIdentifier: current)
-                    gate.close()
-                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Clears this profile’s website data and locks private web. Other profiles stay signed in.")
+            Image(systemName: pause == nil ? "ellipsis" : "lock.open.fill")
+                .font(.body.weight(.semibold)).frame(width: 34, height: 34)
+        }
+        .buttonStyle(.glass).buttonBorderShape(.circle).disabled(working)
+        .accessibilityLabel("Account \((profiles.firstIndex(of: current) ?? 0) + 1)")
+        .accessibilityHint(pause == nil ? "Private web menu" : "Private web menu, PIN paused")
+        .accessibilityIdentifier("privateAccounts")
+        .confirmationDialog(
+            "Clear this account on this iPhone?", isPresented: $showClear, titleVisibility: .visible
+        ) {
+            Button("Clear sign-in", role: .destructive) {
+                let store =
+                    connection.view?.configuration.websiteDataStore ?? WKWebsiteDataStore(forIdentifier: current)
+                gate.close()
+                store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
             }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Clears this profile’s website data and returns to Library. Other profiles stay signed in.")
+        }
     }
 
     private func switchTo(_ profile: UUID?) {
-        guard gate.visit == visit, selected != profile else { return }
+        guard gate.visit == visit else { return }
         connection.view?.retireFromPagefin()
         connection = WebConnection()
+        if let profile { connection.focus = preferences.view(for: profile) }
         selected = profile
         error = nil
     }
 
     private func browser(_ profile: UUID) -> some View {
         VStack(spacing: 0) {
-            if connection.loading { ProgressView().controlSize(.small).padding(.vertical, 4) }
+            // Keep a destination indicator on the supported third-party sign-in pages.
+            if connection.origin.hasSuffix(".facebook.com") {
+                Label(connection.origin, systemImage: "lock.fill").font(.footnote).padding(6)
+            }
             if let notice = error ?? connection.notice {
                 Text(notice).font(.footnote).padding(8).accessibilityIdentifier("webNotice")
             }
             AccountWebView(profile: profile, gate: gate, visit: visit, connection: connection)
-                .id(profile)
-            HStack {
-                Button("Back", systemImage: "chevron.left") { connection.view?.goBack() }
-                    .disabled(!connection.canGoBack)
-                Spacer()
-                Text("Account \((profiles.firstIndex(of: profile) ?? 0) + 1)")
-                    .font(.subheadline.weight(.medium)).accessibilityIdentifier("privateAccount")
-                Spacer()
-                Button("Reload", systemImage: "arrow.clockwise") { connection.reload() }
-            }
-            .buttonStyle(.glass).labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
+                .id(ObjectIdentifier(connection))
+                .overlay(alignment: .center) {
+                    if connection.loading { ProgressView().allowsHitTesting(false) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    accountMenu(profile).padding(.trailing, 10).padding(.bottom, 74)
+                }
+        }
+    }
+}
+
+extension PINPause {
+    fileprivate var label: String {
+        switch self {
+        case .manual: "PIN paused until turned on"
+        case .timed(_, let end): "PIN paused until \(end.formatted(date: .abbreviated, time: .shortened))"
         }
     }
 }
@@ -271,7 +399,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     var loading = true
     var canGoBack = false
     var notice: String?
-    private static let home = URL(string: "https://www.instagram.com/")!
+    var focus = InstagramFocus()
 
     private var fixture: Bool {
         #if DEBUG && targetEnvironment(simulator)
@@ -287,21 +415,26 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         #if DEBUG && targetEnvironment(simulator)
         if fixture {
             view.loadHTMLString(
-                "<html><head><meta name='viewport' content='width=device-width'></head><body><p>Local private browser fixture</p></body></html>",
-                baseURL: nil)
+                """
+                <html><head><meta name="viewport" content="width=device-width"></head>
+                <body><p>Local private browser fixture</p>
+                <p>\(focus.opensInbox ? "Inbox fixture" : "Home fixture")</p>
+                <nav><a href="/reels/">Sample Reels</a><a href="/direct/inbox/">Messages</a></nav>
+                </body></html>
+                """, baseURL: focus.startURL)
             return
         }
         #endif
-        if let url = view.url, PrivateWebPolicy.allows(url) {
+        if let url = view.url, focus.permitsPage(url) {
             view.reload()
         } else {
-            view.load(URLRequest(url: Self.home))
+            view.load(URLRequest(url: focus.startURL))
         }
     }
 
     private func permitted(_ url: URL?) -> Bool {
-        if fixture { return url?.absoluteString == "about:blank" || url == nil }
-        return url.map(PrivateWebPolicy.allows) == true
+        if fixture { return url?.absoluteString == "about:blank" || url == nil || url == focus.startURL }
+        return url.map(focus.permitsPage) == true
     }
 
     func webView(
@@ -313,7 +446,10 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
             return
         }
         guard permitted(action.request.url) else {
-            notice = "External links stay closed in private web."
+            loading = false
+            notice =
+                action.request.url.map(PrivateWebPolicy.allows) == true
+                ? "Hidden by your Instagram view settings." : "External links stay closed in private web."
             decisionHandler(.cancel)
             return
         }
@@ -330,7 +466,8 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
         guard !response.isForMainFrame || permitted(response.response.url) else {
-            notice = "This destination is outside private web."
+            loading = false
+            notice = "This destination is outside your private view."
             decisionHandler(.cancel)
             return
         }
@@ -377,6 +514,11 @@ private struct AccountWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
+        if let script = connection.focus.presentationScript {
+            config.userContentController.addUserScript(
+                WKUserScript(
+                    source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = false
         config.allowsAirPlayForMediaPlayback = false

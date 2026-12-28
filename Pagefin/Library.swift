@@ -99,6 +99,7 @@ final class Library {
                 if ProcessInfo.processInfo.arguments.contains("-ResetUITests") {
                     UserDefaults.standard.removeObject(forKey: "scannerEngine")
                     UserDefaults.standard.removeObject(forKey: "scannerTesting")
+                    UserDefaults.standard.removeObject(forKey: "settingsSpacing")
                 }
                 if ProcessInfo.processInfo.arguments.contains("-ResetUITests"),
                     FileManager.default.fileExists(atPath: url.path)

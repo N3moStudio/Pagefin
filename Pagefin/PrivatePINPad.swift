@@ -6,6 +6,8 @@ struct PrivatePINPad: View {
     let hint: String?
     let error: String?
     let count: Int
+    let expected: Int?
+    let next: (() -> Void)?
     let busy: Bool
     let showKeys: Bool
     let onKey: (Int) -> Void
@@ -30,16 +32,25 @@ struct PrivatePINPad: View {
                             .disabled(busy)
                     }
                     Spacer(minLength: 16)
-                    Button {
-                        if count == 0 || busy { cancel() } else { delete() }
-                    } label: {
-                        Text(count == 0 || busy ? "Cancel" : "Delete")
-                            .font(.system(size: 16))
-                            .frame(minWidth: diameter, minHeight: 48)
-                            .contentShape(Rectangle())
+                    HStack {
+                        if let next {
+                            Button("Next", action: next)
+                                .frame(minWidth: diameter, minHeight: 48)
+                                .disabled(count == 0 || busy)
+                                .accessibilityIdentifier("privateNext")
+                        }
+                        Spacer()
+                        Button {
+                            if count == 0 || busy { cancel() } else { delete() }
+                        } label: {
+                            Text(count == 0 || busy ? "Cancel" : "Delete")
+                                .frame(minWidth: diameter, minHeight: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("privateEdit")
                     }
-                    .frame(width: 3 * diameter + 2 * columnGap, alignment: .trailing)
-                    .accessibilityIdentifier("privateEdit")
+                    .font(.system(size: 16))
+                    .frame(width: 3 * diameter + 2 * columnGap)
                     .padding(.bottom, height > 670 ? 18 : 8)
                 }
                 .frame(maxWidth: .infinity, minHeight: height)
@@ -87,16 +98,23 @@ struct PrivatePINPad: View {
             Text(prompt).font(.system(size: 20))
                 .accessibilityIdentifier("privatePrompt")
             if showKeys {
-                HStack(spacing: 15) {
-                    ForEach(0..<PrivateWebPolicy.digits, id: \.self) { index in
-                        Circle().fill(index < count ? Color.white : Color.clear)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: 1.25))
-                            .frame(width: 12, height: 12)
+                HStack(spacing: 13) {
+                    let total = expected ?? max(1, count)
+                    if total <= 10 {
+                        ForEach(0..<total, id: \.self) { index in
+                            Circle().fill(index < count ? Color.white : Color.clear)
+                                .overlay(Circle().strokeBorder(.white, lineWidth: 1.25))
+                                .frame(width: 12, height: 12)
+                        }
+                    } else {
+                        Text(expected == nil ? "\(count) digits" : "\(count) / \(total)")
+                            .font(.headline.monospacedDigit())
                     }
                 }
+                .frame(height: 18)
                 .padding(.top, 16)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(count) of \(PrivateWebPolicy.digits) digits entered")
+                .accessibilityLabel(expected.map { "\(count) of \($0) digits entered" } ?? "\(count) digits entered")
                 .accessibilityIdentifier("privateDots")
             }
             Group {

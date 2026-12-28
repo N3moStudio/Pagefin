@@ -1,6 +1,21 @@
 import SwiftUI
 
+private enum SettingsSpacing: String, CaseIterable {
+    case compact = "Compact"
+    case balanced = "Balanced"
+    case roomy = "Roomy"
+
+    var extra: CGFloat {
+        switch self {
+        case .compact: 0
+        case .balanced: 4
+        case .roomy: 8
+        }
+    }
+}
+
 struct SettingsView: View {
+    @AppStorage("settingsSpacing") private var spacing = SettingsSpacing.compact
     @Environment(\.look) private var look
     @AppStorage("scannerEngine") private var engine = ScannerEngine.apple
     @AppStorage("detectGaps") private var detectGaps = true
@@ -9,7 +24,7 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 17 + spacing.extra) {
                 NavigationLink {
                     Appearance()
                 } label: {
@@ -29,7 +44,8 @@ struct SettingsView: View {
                         }
                         Spacer()
                         arrow
-                    }.padding(16).background(look.paper, in: .rect(cornerRadius: 23))
+                    }.padding(.horizontal, 16).padding(.vertical, 16 + spacing.extra).background(
+                        look.paper, in: .rect(cornerRadius: 23))
                 }.accessibilityIdentifier("appearance")
 
                 group("Scanning") {
@@ -83,7 +99,7 @@ struct SettingsView: View {
     private var divider: some View { Divider().padding(.leading, 44) }
 
     private func group<Content: View>(_ heading: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 7 + spacing.extra / 2) {
             Text(heading).font(.subheadline.bold()).foregroundStyle(look.muted).padding(.leading, 12)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0, content: content).padding(.horizontal, 14)
@@ -107,11 +123,14 @@ struct SettingsView: View {
                 Text(value).font(.subheadline).foregroundStyle(look.muted)
                 arrow
             }
-        }.padding(.vertical, 8).frame(minHeight: detail == nil ? 50 : 58).contentShape(.rect)
+        }.padding(.vertical, 8 + spacing.extra)
+            .frame(minHeight: (detail == nil ? 50 : 58) + 2 * spacing.extra)
+            .contentShape(.rect)
     }
 }
 
 struct Appearance: View {
+    @AppStorage("settingsSpacing") private var spacing = SettingsSpacing.compact
     @AppStorage("step") private var step = 0
     @AppStorage("mode") private var mode = 0
     @AppStorage("solid") private var solid = false
@@ -171,6 +190,12 @@ struct Appearance: View {
                     Text("System").tag(0)
                     Text("Light").tag(1)
                     Text("Dark").tag(2)
+                }.pickerStyle(.segmented)
+                Text("Settings spacing").font(.subheadline).foregroundStyle(.secondary)
+                Picker("Settings spacing", selection: $spacing) {
+                    ForEach(SettingsSpacing.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
                 }.pickerStyle(.segmented)
             }.padding()
         }

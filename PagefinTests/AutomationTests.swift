@@ -176,6 +176,66 @@ final class PrivateWebTests: XCTestCase {
         XCTAssertNil(gate.visit)
     }
 
+    func testProfileViewChoicesAndLastAccountPersistIndependently() async throws {
+        let service = "studio.n3mo.Pagefin.vaultTests." + UUID().uuidString
+        let vault = PrivateWebVault(service: service)
+        let first = try await vault.setUp("01937")
+        let profiles = try await vault.addProfile(to: first)
+        let focus = InstagramFocus(hidden: [.stories], grayscale: true, messagesOnly: true)
+        _ = try await vault.select(profiles[1], view: focus, in: profiles)
+        let reopened = PrivateWebVault(service: service)
+        let restored = try await reopened.preferences(for: profiles)
+        XCTAssertEqual(restored.lastProfile, profiles[1])
+        XCTAssertEqual(restored.view(for: profiles[0]), InstagramFocus())
+        XCTAssertEqual(restored.view(for: profiles[1]), focus)
+        do {
+            _ = try await vault.select(UUID(), in: profiles)
+            XCTFail("Selected an unknown account")
+        } catch PrivateWebVault.Failure.unavailable {}
+        let changed = try await vault.select(profiles[0], in: profiles)
+        XCTAssertEqual(changed.view(for: profiles[1]), focus)
+        await vault.eraseTestRecord()
+    }
+
+    func testTimedAndManualPINPausesRequireVerificationAndPreserveThePIN() async throws {
+        let service = "studio.n3mo.Pagefin.vaultTests." + UUID().uuidString
+        let vault = PrivateWebVault(service: service)
+        let profiles = try await vault.setUp("0012")
+        let reopened = PrivateWebVault(service: service)
+        do {
+            _ = try await vault.beginPause(.manual, pin: "8888")
+            XCTFail("Paused with the wrong PIN")
+        } catch PrivateWebVault.Failure.wrong {}
+        let locked = try await reopened.entry()
+        XCTAssertEqual(locked, .locked(length: 4))
+        let end = Date().addingTimeInterval(3_600)
+        let timed = try await vault.beginPause(.deadline(end), pin: "0012")
+        let active = try await reopened.entry()
+        XCTAssertEqual(active, .paused(timed, profiles))
+        let expired = try await reopened.entry(at: end)
+        XCTAssertEqual(expired, .locked(length: 4))
+        let afterRollback = try await reopened.entry()
+        XCTAssertEqual(afterRollback, .locked(length: 4))
+        _ = try await vault.beginPause(.manual, pin: "0012")
+        let manual = try await reopened.entry(at: .distantFuture)
+        XCTAssertEqual(manual, .paused(.manual, profiles))
+        do {
+            try await reopened.changePIN("55555", for: profiles)
+            XCTFail("An open profile replaced the PIN during a pause")
+        } catch PrivateWebVault.Failure.unavailable {}
+        try await reopened.resumePIN()
+        let original = try await vault.unlock("0012")
+        XCTAssertEqual(original, profiles)
+        let long = String(repeating: "7", count: 300)
+        try await vault.changePIN(long, for: profiles)
+        let updated = try await reopened.entry()
+        XCTAssertEqual(updated, .locked(length: long.count))
+        let unlocked = try await reopened.unlock(long)
+        XCTAssertEqual(unlocked, profiles)
+        XCTAssertThrowsError(try AccessKey("0012"), "The folder password policy must stay unchanged")
+        await vault.eraseTestRecord()
+    }
+
     func testPINIsPersistentAndSecondSetupCannotReplaceIt() async throws {
         let service = "studio.n3mo.Pagefin.vaultTests." + UUID().uuidString
         let vault = PrivateWebVault(service: service)
