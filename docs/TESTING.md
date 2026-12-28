@@ -13,12 +13,26 @@ The scanner preference and the recording controls are independent. Apple Scanner
 | live.performance | Input FPS counts delivered buffers, analysis FPS counts inspected buffers, dropped counts AVFoundation drops and misses counts inspected frames without a fit. Mean MS covers detector work. Peak MB is the process high-water mark in MiB. Input FPS cannot establish the display refresh rate. |
 | live.page, live.crop | Manual shutter and crop decisions, wait and save durations, input and output sizes. Corners run clockwise from top left in thousandths of the frame. Area and nearest margin use thousandths. Skew measures projected nonorthogonality. Jitter is maximum displacement in the 432 × 768 working image. Neither the score nor the corner estimates can verify ground truth on a phone. |
 | live.sharperFrame, live.bookTurn | The saved image came from the preceding eligible frame with its own corners, or book mode saved a new page automatically after a disruption. Neither indicates OCR accuracy. |
+| live.photoFormat, live.photoResponse | The still dimensions chosen for this camera format, whether zero shutter lag is enabled and the callback delay. A response can arrive without qualifying for use. |
+| live.visionExtend, live.visionConflict | A supported outer border slightly expanded a tentative crop, or the camera disputed an inner rectangle. A disputed rectangle must change before Auto tries again. |
 | live.undo, live.cancel, live.writeFailed | Removed pages, discarded batch and numeric save error. A replacement uses the normal comparison and undo flow. |
 | ocr.batch.start, ocr.completed, ocr.batch.end | Recognition starts after Done. Compare page count with the captured batch, then check time, passes and Vision’s mean confidence per page. Confidence estimates can disagree with transcription accuracy. |
+
+Build 12 adds `extendedEdge` when a long edge continues past a proposed card corner and `verifiedBorder` for signed brightness or color differences at two distances on all four edges. `quietMargin` records a low-texture band just inside a print-aligned sheet. `live.page` records `still=1` only when the independent photograph was used. OCR logs the number of retry regions and changed lines. The measurements do not include text, the print grid or images.
 
 Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 reflection, 5 angle, 6 focus, 7 stabilize, 8 ready, 9 turn the page, 10 low edge confidence and 11 center the page. If the scanner waits for a page turn, move the sheet away to reveal a clear background or press the shutter. A manual shot with an uncertain outline retains the entire frame.
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
+
+## Build 12 verification
+
+Build 12 is waiting on the full iPhone simulator suite for its final revision.
+
+The [first simulator pass](https://github.com/N3moStudio/Pagefin/actions/runs/52357297754) covered 152 unit and processing tests, 21 interface tests and dark mode. The package from that run predates the final card and receipt fixes. An [Intel preflight](https://github.com/N3moStudio/Pagefin/actions/runs/52354541319) hit a Swift compiler timeout in the camera view. Splitting the camera layout and notification handlers into smaller expressions let Xcode compile the app on that runner.
+
+A subsequent [Intel test](https://github.com/N3moStudio/Pagefin/actions/runs/52358831350) passed 154 unit and processing tests, including the camera timing checks, and 14 of 21 UI tests. Receipt preview and editing passed. In the failed UI recordings, Undo was disabled while the simulator generated the next page, several OCR operations were still running and the Photos picker was loading. Launch also failed to terminate a prior process. Saving a manual video frame now ends the corresponding tap with the page count update. Tests wait for Undo and Done to be enabled and allow extra time for Vision and Photos on Intel. They still use the real processing calls. GitHub could not assign an [ARM runner](https://github.com/N3moStudio/Pagefin/actions/runs/52375750835) to the next release attempt.
+
+The local Swift suite passed 94 tests. The portable script also checked 2,500 page operations, corner detection, page turns, shaded scenes, faint cards and false triggers. The [camera results](../scripts/replay/live/BUILD12.md) describe first captures, omissions and fresh footage. Neither these pixel replays nor the simulator can verify real iPhone optics or compare the live cameras side by side.
 
 ## Build 11 verification
 

@@ -1,0 +1,5 @@
+source,clip,samples,outlines,captures,first,result,iou,incorrect,extra,common_guide
+negative,1920x1080.avi,33,13,0,,clear,,0,0,0
+negative,big_buck_bunny.avi,26,0,0,,clear,,0,0,0
+negative,video_for_test.avi,6,0,0,,clear,,0,0,3
+negative,vtest.avi,398,7,0,,clear,,0,0,0

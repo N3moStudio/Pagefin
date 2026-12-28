@@ -1,5 +1,7 @@
 # Pagefin Experimental
 
+[Build 12 camera results](BUILD12.md) · [Build 12 user guide](../../../docs/BUILD12.md)
+
 [Build 9 results and reproduction instructions](BUILD9.md) · [Build 9 user guide](../../../docs/BUILD9.md)
 
 ## Build 7

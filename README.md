@@ -10,9 +10,17 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 [![Pagefin iPhone tests](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml/badge.svg)](https://github.com/N3moStudio/Pagefin/actions/workflows/ios.yml)
 
-[**Build 9 guide**](docs/BUILD9.md) · [**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
+[**Build 12 guide**](docs/BUILD12.md) · [**Feature list**](FEATURES.md) · [**Build plan**](docs/PLAN.md) · [**Interface guide**](docs/INTERFACE.md) · [**Scanner comparison**](docs/RESEARCH.md)
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
+
+## Build 12 · Scan modes and recognition
+
+Hold **Scan** to choose a mode. In **Tools**, tap **More** for Receipt, Book, Whiteboard, Handwriting and Batch. Finish scanning before reviewing any text. For a long receipt, overlap each section by about a third. Check the total before copying a row to a spreadsheet.
+
+Choose **Settings → Scanner → Pagefin Experimental** to try the custom camera. It checks faint borders, compares the print before choosing a sharper frame and can use a higher-resolution photo when the page matches. A manual shot is available if Auto waits. Apple Scanner remains the default.
+
+[How to use the modes](docs/BUILD12.md) · [Camera results](scripts/replay/live/BUILD12.md) · [Simulator checks](docs/TESTING.md#build-12-verification)
 
 ## Build 11 · Settings and Private Web
 

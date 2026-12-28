@@ -1,7 +1,7 @@
 """A missing video or a bad second trigger must never count as a perfect run."""
 
 import unittest
-from audit import compare, expected
+from audit import HERE, compare, expected, records
 
 
 class AuditTests(unittest.TestCase):
@@ -19,6 +19,16 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "pages"), 24889)
         self.assertEqual(sum(k[0] == "negative" for k in cases), 9)
         self.assertEqual(sum(int(v["samples"]) for k, v in cases.items() if k[0] == "negative"), 1281)
+
+    def test_recorded_reports_have_every_scene_and_no_unsafe_shots(self):
+        # The dense and sparse paper tests use the same clips. Audit each
+        # independently to catch lost wins even if the total stays the same.
+        other = ["control", "extra", "ids", "held", "bonus"]
+        for sampled, suffix in ((False, "paper"), (True, "stride")):
+            with self.subTest(suffix=suffix):
+                rows = records([HERE / f"build12-{name}.csv" for name in other + [suffix]])
+                _, failures = compare(rows, expected(sampled))
+                self.assertFalse(failures)
 
     def test_no_credit_for_wrong_or_extra_captures(self):
         self.assertFalse(compare({self.key: self.valid}, self.baseline)[1])
