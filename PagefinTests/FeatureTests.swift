@@ -7,6 +7,24 @@ import XCTest
 @testable import Pagefin
 
 #if targetEnvironment(simulator)
+@MainActor private final class PrintPageLoad: NSObject, WKNavigationDelegate {
+    let completed = XCTestExpectation(description: "WebKit finished the local print fixture")
+    private(set) var success: Bool?
+
+    private func complete(_ loaded: Bool) {
+        guard success == nil else { return }
+        success = loaded
+        completed.fulfill()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { complete(true) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { complete(false) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        complete(false)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { complete(false) }
+}
+
 final class FeatureTests: XCTestCase {
     func testSmartDocReplay() throws {
         let bundle = Bundle(for: Self.self)
@@ -128,16 +146,23 @@ final class FeatureTests: XCTestCase {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790), configuration: config)
-        view.loadHTMLString("<html><body><h1>Pagefin</h1><p>Printed from a web page.</p></body></html>", baseURL: nil)
-        for _ in 0..<100 {
-            try await Task.sleep(for: .milliseconds(100))
-            if !view.isLoading && view.estimatedProgress == 1 { break }
+        let load = PrintPageLoad()
+        view.navigationDelegate = load
+        defer {
+            view.navigationDelegate = nil
+            view.stopLoading()
         }
+        XCTAssertThrowsError(try DocumentConverter.renderWebPage(view))
+        let html = "<html><body><h1>Pagefin</h1><p>Printed from a web page.</p></body></html>"
+        _ = try XCTUnwrap(view.loadHTMLString(html, baseURL: nil))
+        await fulfillment(of: [load.completed], timeout: 60)
+        guard load.success == true else { return XCTFail("The local page did not finish loading") }
         XCTAssertFalse(view.isLoading)
-        let url = try DocumentConverter.render(view.viewPrintFormatter())
+        let url = try DocumentConverter.renderWebPage(view)
         defer { try? FileManager.default.removeItem(at: url) }
         let pdf = try XCTUnwrap(PDFDocument(url: url))
         XCTAssertTrue(pdf.string?.contains("Pagefin") == true)
+        XCTAssertTrue(pdf.string?.contains("Printed from a web page.") == true)
     }
 
     @MainActor func testCreatePDF() throws {

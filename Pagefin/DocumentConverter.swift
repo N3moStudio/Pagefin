@@ -68,6 +68,12 @@ enum DocumentConverter {
         formatter.color = .black
         return try render(formatter)
     }
+    static func renderWebPage(_ view: WKWebView) throws -> URL {
+        // A new navigation can start between the toolbar update and a tap.
+        // Asking WebKit for a formatter during a load can fail inside UIKit.
+        guard !view.isLoading, view.estimatedProgress == 1 else { throw ScannerError.unreadable }
+        return try render(view.viewPrintFormatter())
+    }
     static func render(_ formatter: UIPrintFormatter) throws -> URL {
         let renderer = Paper()
         renderer.addPrintFormatter(formatter, startingAtPageAt: 0)
@@ -185,6 +191,7 @@ enum DocumentConverter {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         failed()
     }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed() }
     private func failed() {
         busy = false
         ready = false
@@ -231,7 +238,7 @@ struct WebPDF: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Create PDF") {
-                            do { finish(try DocumentConverter.render(page.view.viewPrintFormatter())) } catch {
+                            do { finish(try DocumentConverter.renderWebPage(page.view)) } catch {
                                 page.problem = error.localizedDescription
                             }
                         }.disabled(!page.ready)
