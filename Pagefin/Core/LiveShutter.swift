@@ -24,6 +24,8 @@ struct LiveFrame: Sendable {
     var extendedEdge = false
     var isolatedSheet = false
     var marginSupport = 0
+    var seamSupport = 0
+    var interruptedMargin = false
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -88,7 +90,7 @@ struct LiveFrame: Sendable {
         // A squat landscape rectangle near the edge can include the desk
         // around a sheet. Require a strong fit or dense print for that shape.
         if width > height, height > width * 0.72, edgeScore < 64,
-            (margin <= 100 && detail < 180) || (coverage < 200 && skew > 50)
+            (margin <= 100 && detail < 180) || (mode == 1 && edgeScore < 60 && coverage < 200 && skew > 50)
         {
             return false
         }
@@ -106,12 +108,14 @@ struct LiveFrame: Sendable {
     }
 
     // Dense print alone can survive a clipped corner. Small, weak print
-    // fits need at least one observation in the steady window with a
-    // clean majority of each inner margin and modest perspective skew.
+    // fits need a clean interior or an independent outline. A visible
+    // interruption on a disputed edge means this sample cannot confirm it.
     var confirmsMargin: Bool {
         if mode == 1 { return true }
         guard mode == 2 else { return false }
-        return quietMargin || coverage >= 180 || edgeScore >= 50 || (marginSupport > 16 && skew <= 40)
+        if coverage >= 180 { return true }
+        if interruptedMargin { return false }
+        return quietMargin || edgeScore >= 50 || (skew <= 40 && (marginSupport > 16 || seamSupport >= 12))
     }
 
     // A single weak sample clears the stability window. Auto never saves a
@@ -147,6 +151,7 @@ struct LiveFrame: Sendable {
             "verifiedBorder": verifiedBorder ? 1 : 0, "quietMargin": quietMargin ? 1 : 0,
             "extendedEdge": extendedEdge ? 1 : 0,
             "isolatedSheet": isolatedSheet ? 1 : 0, "marginSupport": marginSupport,
+            "seamSupport": seamSupport, "interruptedMargin": interruptedMargin ? 1 : 0,
         ]
     }
     var vertices: [String: Int] {

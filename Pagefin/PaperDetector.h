@@ -37,6 +37,8 @@ typedef struct {
     int extendedEdge; // A strong border continues outside a weak card end.
     int isolatedSheet; // Light upright page independently separated from its surroundings.
     int marginSupport; // Quiet samples (0 to 32) on the least supported print-aligned side.
+    int seamSupport; // Supported boundary samples on the least visible print-aligned side.
+    int interruptedMargin; // A dark object crosses a side with little boundary evidence.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).

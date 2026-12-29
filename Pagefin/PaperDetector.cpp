@@ -613,6 +613,90 @@ bool valid(const Quad &p) {
 }
 
 #ifndef PF_LANDSCAPE_REPLAY
+// A dark printed frame can look like the card boundary, particularly on
+// a pale surface. Check for a second, parallel edge on the other side of
+// the light border. Never grow a crop by an unconditional fixed padding.
+bool checkCardRim(const Camera &camera, Quad &p) {
+    const double width = (dist(p[0], p[1]) + dist(p[2], p[3])) / 2;
+    const double height = (dist(p[1], p[2]) + dist(p[3], p[0])) / 2;
+    if (width < W * .55 || width < height * 1.22 || width > height * 1.85)
+        return true;
+    Point normals[4];
+    double shift[4] = {};
+    int bright = 0, sides = 0;
+    for (int i = 0; i < 4; ++i) {
+        Point a = p[i], b = p[(i + 1) % 4];
+        const double length = dist(a, b);
+        const Point n{(b.y - a.y) / length, (a.x - b.x) / length};
+        normals[i] = n;
+        auto at = [&](int k, double d) {
+            const double t = .07 + .86 * (k + .5) / 32;
+            return sample(camera, {a.x + t * (b.x - a.x) + n.x * d,
+                                   a.y + t * (b.y - a.y) + n.y * d});
+        };
+        int light = 0;
+        for (int j = 0; j < 32; ++j)
+            light += at(j, 1.5).y - at(j, -1.5).y >= 10;
+        if (light < 16)
+            return true;
+        bright += light;
+        int strongest = 0;
+        for (double d = 3; d <= min(8., width * .05); d += .5) {
+            Point c{a.x + n.x * (d + 1.5), a.y + n.y * (d + 1.5)};
+            Point e{b.x + n.x * (d + 1.5), b.y + n.y * (d + 1.5)};
+            if (min(c.x, e.x) < 1 || max(c.x, e.x) >= W - 1 ||
+                min(c.y, e.y) < 1 || max(c.y, e.y) >= H - 1)
+                break;
+            int votes[4] = {}, weight[4] = {};
+            for (int j = 0; j < 32; ++j) {
+                Tone inner = at(j, d - 1), outer = at(j, d + 1);
+                Tone near = at(j, d - 1.5), far = at(j, d + 1.5);
+                auto vote = [&](double step, double wide, int channel) {
+                    if (abs(step) < 8 || abs(wide) < 12 || step * wide <= 0)
+                        return;
+                    channel += step < 0;
+                    ++votes[channel];
+                    weight[channel] += min(32, int(abs(step)));
+                };
+                vote(inner.y - outer.y, near.y - far.y, 0);
+                vote(inner.c - outer.c, near.c - far.c, 2);
+            }
+            // One sharp object next to a corner is insufficient. The
+            // same contrast direction must continue across most of a side.
+            for (int k = 0; k < 4; ++k)
+                if (votes[k] >= 18 && weight[k] > strongest) {
+                    strongest = weight[k];
+                    shift[i] = d;
+                }
+        }
+        if (strongest >= 320)
+            ++sides;
+    }
+    if (bright < 100 || sides < 2)
+        return true;
+    // A possible outer edge on only part of the card is a reason to
+    // wait for a clearer view, never to infer the missing sides.
+    if (sides < 4)
+        return false;
+    // Intersect the four shifted lines in the original perspective.
+    Quad outer = p;
+    for (int i = 0; i < 4; ++i) {
+        int j = (i + 3) % 4;
+        const auto a = normals[j], b = normals[i];
+        const double dot = a.x * b.x + a.y * b.y;
+        if (abs(dot) > .40)
+            return false;
+        const double u = (shift[j] - dot * shift[i]) / (1 - dot * dot);
+        const double v = shift[i] - dot * u;
+        outer[i].x += a.x * u + b.x * v;
+        outer[i].y += a.y * u + b.y * v;
+    }
+    if (!valid(outer))
+        return false;
+    p = outer;
+    return true;
+}
+
 // A hand can obscure one corner of a card. A portrait or printed column
 // then wins the short-side vote. Check both long edges past both ends.
 // One corner may be under a thumb. Reject a continuation that persists
@@ -727,6 +811,47 @@ bool quietMargin(const Camera &camera, const Quad &p, int *support = nullptr) {
     if (support)
         *support = weakest;
     return weakest >= 22 && total >= 108;
+}
+
+// Ink, cables or objects may cross a weak, print-aligned edge. A clean
+// patch inside the crop is not sufficient when the paper itself continues.
+// Check two depths on each side, including a narrow overlap shadow.
+void checkPrintBoundary(const Camera &camera, const Quad &p, PFObservation &out) {
+    out.seamSupport = 32;
+    for (int i = 0; i < 4; ++i) {
+        const auto a = p[i], b = p[(i + 1) % 4];
+        const double length = dist(a, b);
+        const double nx = (a.y - b.y) / length, ny = (b.x - a.x) / length;
+        int votes = 0, crossings = 0;
+        for (int j = 0; j < 32; ++j) {
+            const double t = .04 + .92 * (j + .5) / 32;
+            auto at = [&](double d) {
+                return sample(camera, {a.x + t * (b.x - a.x) + d * nx,
+                                       a.y + t * (b.y - a.y) + d * ny});
+            };
+            auto band = [&](double d) {
+                auto u = at(d - .5), v = at(d), w = at(d + .5);
+                return Tone{(u.y + v.y + w.y) / 3, (u.c + v.c + w.c) / 3};
+            };
+            auto inside = band(1.5), deep = band(3);
+            auto outside = band(-1.5), surround = band(-3);
+            if (deep.y + at(4.5).y + at(6).y < 330 &&
+                surround.y + at(-4.5).y + at(-6).y < 330)
+                ++crossings;
+            if (min(inside.y, deep.y) < 105 || abs(inside.y - deep.y) >= 26 || abs(inside.c - deep.c) >= 20)
+                continue;
+            bool boundary = (inside.y - outside.y >= 5 && deep.y - surround.y >= 5) ||
+                            (inside.c - outside.c >= 5 && deep.c - surround.c >= 5);
+            if (!boundary && outside.y > 105) {
+                float low = min({at(-1).y, at(-.5).y, at(0).y, at(.5).y, at(1).y});
+                boundary = min(inside.y, outside.y) - low >= 6;
+            }
+            votes += boundary;
+        }
+        out.seamSupport = min(out.seamSupport, votes);
+        if (crossings >= 2 && votes * 3 < 32)
+            out.interruptedMargin = true;
+    }
 }
 
 // A white sheet on a patterned dark surface can lose a line vote to
@@ -997,6 +1122,24 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
             return 0;
         }
     }
+#ifndef PF_LANDSCAPE_REPLAY
+    if (verifiedBorder && mode == 1 && score >= 46) {
+        if (!checkCardRim(camera, outline))
+            return 0;
+        // On a weak, squat landscape proposal, a second rectangle on
+        // the desk may be straighter than the sheet. Strong baselines
+        // that disagree with the proposed page plane veto the crop.
+        const double w = dist(outline[0], outline[1]) + dist(outline[2], outline[3]);
+        const double h = dist(outline[0], outline[3]) + dist(outline[1], outline[2]);
+        if (score < 64 && w > h && h > .72 * w) {
+            Quad upright = outline;
+            rotate(upright.begin(), upright.begin() + 1, upright.end());
+            const auto lines = angle(camera, Plane(upright));
+            if (lines.quality >= 2 && abs(lines.degrees) >= 4)
+                return 0;
+        }
+    }
+#endif
     for (int i = 0; i < 4; i++) {
         corners[2 * i] = outline[i].x / W;
         corners[2 * i + 1] = outline[i].y / H;
@@ -1088,7 +1231,7 @@ int pf_track(PFTracker *state, int mode, double corners[8]) {
 // otherwise darker paper suggests glare. A uniformly white page alone does not.
 static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
     constexpr int N = 12;
-    int tiles[N][N] = {}, clips[N][N] = {};
+    int tiles[N][N] = {}, clips[N][N] = {}, strokes[N][N] = {};
     int histogram[256] = {};
     int samples = 0, sum = 0, saturated = 0, detail = 0, sharpness = 0;
     const auto gray = [&](int x, int y) {
@@ -1113,6 +1256,13 @@ static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
             int d = std::abs(4*l - gray(x-1,y) - gray(x+1,y) - gray(x,y-1) - gray(x,y+1));
             sharpness += std::min(d, 55);
             detail += d > 24;
+            // Thin strokes have darker pixels on opposite sides. A large
+            // light rectangle, reflection or key cap rarely does.
+            if (d > 24 && l >= 165 && x >= 4 && x + 4 < PF_WIDTH && y >= 4 && y + 4 < PF_HEIGHT) {
+                const bool vertical = max(gray(x - 4, y), gray(x + 4, y)) + 40 <= l;
+                const bool horizontal = max(gray(x, y - 4), gray(x, y + 4)) + 40 <= l;
+                strokes[j/8][i/8] += vertical || horizontal;
+            }
             ++samples;
         }
     }
@@ -1131,6 +1281,32 @@ static void measure(const uint8_t *rgb, Quad q, PFObservation &out) {
         for (int x = 0; x < N; ++x)
             hot += clips[y][x] >= 36 && tiles[y][x] / 64 > out.light + 27;
     out.glare = hot >= 2 && hot <= 48;
+    // Light type on a dark ticket can have no pixels below the normal
+    // ink threshold. Look for sharp light strokes spread through the
+    // interior. A white rim, a bright spot or a blank card is insufficient.
+    if (out.mode == 1 && out.edgeScore >= 64 && out.ink < 3 && out.detail >= 35 &&
+        out.light >= 70 && out.light <= 145 && !out.glare && out.highlights <= 10) {
+        const double w = dist(q[0], q[1]) + dist(q[2], q[3]);
+        const double h = dist(q[0], q[3]) + dist(q[1], q[2]);
+        if (w >= 1.25 * h && w <= 1.85 * h && w >= W * 1.2) {
+            int occupied = 0, rows = 0, columns = 0, bright = 0, middle = 0;
+            for (int j = 1; j < N - 1; ++j) {
+                int across = 0, down = 0;
+                for (int i = 1; i < N - 1; ++i) {
+                    across += strokes[j][i] >= 3;
+                    down += strokes[i][j] >= 3;
+                    bright += strokes[j][i];
+                    if (i >= 4 && i < 8 && j >= 4 && j < 8)
+                        middle += strokes[j][i] >= 3;
+                }
+                occupied += across;
+                rows += across >= 2;
+                columns += down >= 2;
+            }
+            if (occupied >= 12 && rows >= 3 && columns >= 4 && middle >= 3)
+                out.ink = bright * 1000 / samples;
+        }
+    }
 }
 
 PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t length,
@@ -1170,6 +1346,8 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
     if (out.mode) {
         auto q = fromNormalized(corners);
         out.extendedEdge = out.mode == 1 && continuesPastCorner(Camera{rgb.data()}, q);
+        if (out.mode == 2)
+            checkPrintBoundary(Camera{rgb.data()}, q, out);
         out.skew = int(std::abs(geometry(q).skew) * 1000);
         measure(rgb.data(), q, out);
     } else {
