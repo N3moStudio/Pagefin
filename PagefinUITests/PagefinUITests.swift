@@ -539,6 +539,45 @@ final class PagefinUITests: XCTestCase {
     }
 
     @MainActor
+    func testToolSearchOpensThePageContainingCorrectedText() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests"]
+        app.launch()
+        func tap(_ item: XCUIElement) {
+            XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            item.tap()
+        }
+        tap(app.buttons["quickScan"])
+        tap(app.buttons["Return two pages"])
+        XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
+        tap(app.buttons["Page 1"])
+        tap(app.buttons["reviewText"])
+        let token = "87320165"
+        let text = app.textViews.firstMatch
+        tap(text)
+        text.typeText(token)
+        tap(app.navigationBars.buttons["Done"])
+        tap(app.navigationBars.buttons["Save"])
+        tap(app.tabBars.buttons["Tools"])
+        tap(app.buttons["tool-Extract text"])
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText(token + "\n")
+        let document = app.buttons["document"].firstMatch
+        XCTAssertTrue(document.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        attach("Search inside a saved scan")
+        document.tap()
+        XCTAssertTrue(app.navigationBars["Text · Page 1"].waitForExistence(timeout: 15))
+        let corrected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", token), object: text)
+        wait(for: [corrected], timeout: 10)
+        tap(app.navigationBars.buttons["Done"])
+        XCTAssertTrue(app.staticTexts["Page 1 of 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Next match"].exists)
+    }
+
+    @MainActor
     func testSavedScanToImages() {
         continueAfterFailure = false
         let app = XCUIApplication()

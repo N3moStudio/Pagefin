@@ -947,6 +947,37 @@ extension PagefinTests {
             XCTAssertThrowsError(try doc.extracted(invalid, separate: true))
         }
     }
+    func testScanSearchPrefersFirstCurrentPageAndFallsBackToMetadata() throws {
+        var corrected = page("Obsolete OCR")
+        corrected.correction = "West Pier 42"
+        let document = Scan(title: "West Pier", pages: [page("Notes"), corrected, page("West Pier")])
+        var tagged = Scan(title: "Other", pages: [page("Details")])
+        tagged.tags = ["West Pier"]
+        let unrelated = Scan(title: "Unrelated", pages: [page("East dock")])
+        let visible = [document, tagged, unrelated]
+        let search = ScanSearch("  WEST pier\n", visible: visible)
+        let matches = try search.find(in: visible)
+        XCTAssertEqual(matches[document.id], ScanSearch.Match(term: "WEST pier", page: 1))
+        XCTAssertEqual(matches[tagged.id], ScanSearch.Match(term: "WEST pier", page: nil))
+        XCTAssertNil(matches[unrelated.id])
+        XCTAssertTrue(try ScanSearch("obsolete", visible: visible).find(in: visible).isEmpty)
+        XCTAssertTrue(try ScanSearch("   ", visible: visible).find(in: visible).isEmpty)
+    }
+
+    func testScanSearchInvalidatesWhenVisibilityOrPageContentChanges() throws {
+        var document = Scan(title: "Signed", pages: [page("West Pier")])
+        let search = ScanSearch("west", visible: [document])
+        XCTAssertNotNil(try search.find(in: [document])[document.id])
+        let locked = ScanSearch("west", visible: [])
+        XCTAssertNotEqual(search, locked)
+        XCTAssertTrue(try locked.find(in: []).isEmpty)
+        document.pages[0].correction = "East dock"
+        document.modified.addTimeInterval(1)
+        let updated = ScanSearch("west", visible: [document])
+        XCTAssertNotEqual(search, updated)
+        XCTAssertTrue(try updated.find(in: [document]).isEmpty)
+    }
+
     func testSmartFoldersAndTags() {
         var a = page("Union Station")
         a.signature = "image1"

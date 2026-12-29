@@ -9,7 +9,7 @@ enum ImportSource {
 
 struct ToolSource: View {
     let tool: Tool
-    let open: (Scan) -> Void
+    let open: (Scan, ScanSearch.Match?) -> Void
     let pick: (ImportSource) -> Void
     @State private var query = ""
 

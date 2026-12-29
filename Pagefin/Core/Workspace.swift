@@ -39,13 +39,18 @@ extension Scan {
             }
     }
     var canSync: Bool { deletedAt == nil && !draft && !pages.isEmpty && !hasUnprocessedPages }
+    fileprivate func metadataContains(_ term: String) -> Bool {
+        title.localizedCaseInsensitiveContains(term)
+            || labels.contains { $0.localizedCaseInsensitiveContains(term) }
+            || category.rawValue.localizedCaseInsensitiveContains(term)
+    }
+
     func matches(_ input: String) -> Bool {
         let term = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        return term.isEmpty || category.rawValue.localizedCaseInsensitiveContains(term)
-            || title.localizedCaseInsensitiveContains(term)
-            || labels.contains { $0.localizedCaseInsensitiveContains(term) }
+        return term.isEmpty || metadataContains(term)
             || pages.contains { $0.text.localizedCaseInsensitiveContains(term) }
     }
+
     static func tags(from text: String) -> [String] {
         var seen = Set<String>()
         return text.split(separator: ",").compactMap {
@@ -67,6 +72,46 @@ extension Scan {
         let indices = try PageSelection.indices(input, count: pages.count)
         if separate { return indices.map { Self.copy([pages[$0]], title: "\(title) · \($0+1)") } }
         return [Self.copy(indices.map { pages[$0] }, title: title + " · Selection")]
+    }
+}
+
+// Search only the visible library snapshot. The request and its results keep
+// IDs and offsets, never copies of page text or a second catalog of documents.
+struct ScanSearch: Equatable, Sendable {
+    struct Match: Equatable, Sendable {
+        let term: String
+        let page: Int?
+    }
+
+    private struct Revision: Equatable, Sendable {
+        let id: UUID
+        let modified: Date
+    }
+
+    let term: String
+    private let revisions: [Revision]
+
+    init(_ query: String, visible: [Scan]) {
+        term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        revisions = term.isEmpty ? [] : visible.map { Revision(id: $0.id, modified: $0.modified) }
+    }
+
+    func find(in visible: [Scan]) throws -> [UUID: Match] {
+        guard !term.isEmpty else { return [:] }
+        var results = [UUID: Match]()
+        for scan in visible {
+            try Task.checkCancellation()
+            // A suggested file name can contain the same words as a page.
+            // Prefer that page so page-specific tools start in the right place.
+            let index = try scan.pages.firstIndex { page in
+                try Task.checkCancellation()
+                return page.text.localizedCaseInsensitiveContains(term)
+            }
+            if index != nil || scan.metadataContains(term) {
+                results[scan.id] = Match(term: term, page: index)
+            }
+        }
+        return results
     }
 }
 

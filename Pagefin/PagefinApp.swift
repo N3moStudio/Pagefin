@@ -141,6 +141,14 @@ struct Home: View {
         active = Session(scan: scan, store: library, archive: storage, route: action, tool: tool)
     }
 
+    private func review(_ scan: Scan, match: ScanSearch.Match?, tool: Tool? = nil) {
+        guard !library.isLocked(scan.id) else { return }
+        begin(scan, .review, tool: tool)
+        guard let match, let index = match.page, scan.pages.indices.contains(index) else { return }
+        active?.findText = match.term
+        active?.selected = index
+    }
+
     private func handleLaunch() {
         guard phase == .active, let request = launcher.pending else { return }
         launcher.pending = nil
@@ -205,19 +213,7 @@ struct Home: View {
             Tab("Library", systemImage: "tray.full") {
                 NavigationStack {
                     DocumentList(
-                        query: $query,
-                        open: { scan in
-                            begin(scan, .review)
-                            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !term.isEmpty,
-                                let match = scan.pages.firstIndex(where: {
-                                    $0.text.localizedCaseInsensitiveContains(term)
-                                })
-                            {
-                                active?.findText = term
-                                active?.selected = match
-                            }
-                        }, append: { begin($0) },
+                        query: $query, open: { review($0, match: $1) }, append: { begin($0) },
                         delete: { pendingDelete = $0 }
                     )
                     .navigationTitle("Library").onAppear { Trace.log("tab.library") }
@@ -263,7 +259,7 @@ struct Home: View {
                             ForEach(Tool.allCases) { tool in
                                 NavigationLink {
                                     ToolSource(
-                                        tool: tool, open: { begin($0, .review, tool: tool) },
+                                        tool: tool, open: { review($0, match: $1, tool: tool) },
                                         pick: { pick($0, for: tool) })
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
@@ -412,35 +408,66 @@ struct DocumentList: View {
     @Environment(Library.self) private var library
     @Environment(\.look) private var look
     @State private var quick = QuickShare()
+    @State private var result: (request: ScanSearch, hits: [UUID: ScanSearch.Match])?
     @Binding var query: String
-    var open: (Scan) -> Void
+    var open: (Scan, ScanSearch.Match?) -> Void
     var append: ((Scan) -> Void)?
     var delete: ((Scan) -> Void)?
     var source: ToolInput?
 
-    private var matches: [Scan] {
-        library.scans.filter { $0.matches(query) }
-    }
-
     var body: some View {
-        if source != nil && library.scans.isEmpty {
-            rows
-        } else {
-            rows.searchable(
-                text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text")
+        let scans = library.scans
+        let request = ScanSearch(query, visible: scans)
+        Group {
+            if source != nil && scans.isEmpty {
+                rows(scans, request: request)
+            } else {
+                rows(scans, request: request).searchable(
+                    text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search scans and text"
+                )
+            }
+        }
+        .task(id: request) {
+            guard !Task.isCancelled, result?.request != request else { return }
+            result = nil
+            guard !request.term.isEmpty, !scans.isEmpty else { return }
+            do {
+                // Skip intermediate keystrokes and keep large OCR reads off the main actor.
+                try await Task.sleep(for: .milliseconds(120))
+                let worker = Task.detached(priority: .userInitiated) { try request.find(in: scans) }
+                let hits = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
+                result = (request, hits)
+            } catch {
+                // A new query, a visibility change or leaving the list cancels this search.
+            }
         }
     }
 
-    private var rows: some View {
-        List {
-            if let source {
-                Section {
-                    source.listRowSeparator(.hidden).listRowBackground(look.paper)
-                }
+    @ViewBuilder private var importOptions: some View {
+        if let source {
+            Section {
+                source.listRowSeparator(.hidden).listRowBackground(look.paper)
             }
-            if matches.isEmpty {
+        }
+    }
+
+    private func rows(_ scans: [Scan], request: ScanSearch) -> some View {
+        // Never render a previous search after an edit, deletion or folder lock.
+        let hits = result?.request == request ? result?.hits : nil
+        let searching = !request.term.isEmpty && !scans.isEmpty
+        let matches = searching ? scans.filter { hits?[$0.id] != nil } : scans
+        return List {
+            if !searching { importOptions }
+            if searching && hits == nil {
+                ProgressView("Searching…").listRowBackground(Color.clear)
+            } else if matches.isEmpty {
                 Section {
-                    if query.isEmpty {
+                    if request.term.isEmpty || (source != nil && scans.isEmpty) {
                         ContentUnavailableView {
                             Label(
                                 source == nil ? "Ready to scan" : "No saved scans",
@@ -467,12 +494,14 @@ struct DocumentList: View {
                 if !group.isEmpty {
                     Section(draft ? "Continue scanning" : (library.index.order.isEmpty ? "Recent" : "Scans")) {
                         ForEach(group) { scan in
+                            let match = hits?[scan.id]
+                            let index = match?.page ?? 0
                             Button {
-                                open(scan)
+                                open(scan, match)
                             } label: {
                                 HStack(spacing: 14) {
-                                    if let first = scan.pages.first, let storage = library.archive {
-                                        PageImage(url: storage.image(first.image, thumbnail: true))
+                                    if scan.pages.indices.contains(index), let storage = library.archive {
+                                        PageImage(url: storage.image(scan.pages[index].image, thumbnail: true))
                                             .frame(width: 48, height: 62).shadow(color: .black.opacity(0.14), radius: 3)
                                     }
                                     VStack(alignment: .leading, spacing: 5) {
@@ -483,6 +512,10 @@ struct DocumentList: View {
                                             "\(scan.category.rawValue) · \(scan.pages.count) \(scan.pages.count == 1 ? "page" : "pages") · \(scan.modified.formatted(date: .abbreviated, time: .omitted))"
                                         )
                                         .font(.footnote).foregroundStyle(look.muted)
+                                        if let page = match?.page {
+                                            Text("Match on page \(page + 1)")
+                                                .font(.footnote.weight(.semibold)).foregroundStyle(look.accent)
+                                        }
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -518,6 +551,8 @@ struct DocumentList: View {
                     }.listRowBackground(look.paper)
                 }
             }
+            // Keep Files and Photos accessible without pushing matches under the keyboard.
+            if searching { importOptions }
         }.scrollContentBackground(.hidden).background(look.background)
             .modifier(QuickSharePresenter(share: quick))
 
