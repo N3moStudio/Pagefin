@@ -17,7 +17,26 @@ final class Library {
     var trash: [Scan] { catalog.filter { $0.deletedAt != nil && !isLocked($0.id) } }
     // A scan may open while a coordinated provider read is waiting for iCloud.
     // Never let a late download replace the copy in the editor.
-    var editingID: UUID?
+    private(set) var editor = EditorLifetime()
+    var editingID: UUID? {
+        get { editor.document }
+        set { editor.present(newValue) }
+    }
+
+    func canEdit(_ visit: EditorLifetime.Visit) -> Bool {
+        editor.isCurrent(visit) && !isLocked(visit.document)
+    }
+
+    func beginEditorWork(_ visit: EditorLifetime.Visit) -> UUID? {
+        guard canEdit(visit) else { return nil }
+        return editor.begin(visit)
+    }
+
+    func endEditorWork(_ job: UUID) {
+        editor.end(job)
+        if cleanupPending { clean() }
+    }
+
     private var stagingBackup = false
     private var cleanupPending = false
     func beginBackup() { stagingBackup = true }
@@ -40,12 +59,19 @@ final class Library {
         if let folder = index.membership[id], index.keys[folder] != nil { return !unlocked.contains(folder) }
         return false
     }
+    private func revokeProtectedEditor() {
+        // Locking can precede the full-screen cover's dismissal callback.
+        // A later unlock must never authorize that earlier editor again.
+        if let editingID, isLocked(editingID) { editor.present(editingID) }
+    }
+
     func lockAll() {
         generation += 1
         unlocked.removeAll()
+        revokeProtectedEditor()
     }
     func clean() {
-        guard editingID == nil, !stagingBackup else {
+        guard !editor.blocksCleanup, !stagingBackup else {
             cleanupPending = true
             return
         }
@@ -74,6 +100,7 @@ final class Library {
     func lock(_ id: UUID) {
         unlocked.remove(id)
         for (scan, folder) in index.membership where folder == id { unlocked.remove(scan) }
+        revokeProtectedEditor()
     }
     func verify(_ password: String, for id: UUID, remove: Bool) async throws -> Bool {
         let start = generation

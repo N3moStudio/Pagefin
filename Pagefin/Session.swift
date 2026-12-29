@@ -11,6 +11,7 @@ final class Session: Identifiable {
     }
     let id = UUID()
     let store: Library
+    private let visit: EditorLifetime.Visit
     let archive: Archive
     let processor: Processor
     let favorites: Favorites
@@ -46,6 +47,7 @@ final class Session: Identifiable {
         self.favorites = favorites ?? .shared
         canFileNewBatch = scan.pages.isEmpty && tool == nil
         self.store = store
+        self.visit = store.editor.visit(for: scan.id)
         self.archive = archive
         self.processor = Processor(archive: archive)
         self.document = scan
@@ -57,7 +59,15 @@ final class Session: Identifiable {
 
     var current: Sheet? { document.pages.indices.contains(selected) ? document.pages[selected] : nil }
 
+    private var isCurrent: Bool { document.id == visit.document && store.canEdit(visit) }
+
     func commit(_ change: (inout Scan) -> Void) {
+        // Signing and cleanup can finish after a protected editor was closed.
+        // Never even apply an old page index to a different document version.
+        guard isCurrent else {
+            store.clean()
+            return
+        }
         var updated = document
         change(&updated)
         updated.draft = true
@@ -77,6 +87,7 @@ final class Session: Identifiable {
     }
 
     func finish() throws {
+        guard isCurrent else { throw CancellationError() }
         var copy = document
         copy.draft = false
         try store.save(copy)
@@ -85,6 +96,7 @@ final class Session: Identifiable {
     }
 
     func accept(_ page: Sheet) {
+        guard isCurrent else { return }
         Trace.log(
             "page.add", ["retake": retaking ? 1 : 0, "insert": insertion ?? -1, "warnings": page.quality?.count ?? 0])
         if retaking, let current {
@@ -165,11 +177,16 @@ final class Session: Identifiable {
     }
 
     func work(_ action: @escaping @MainActor () async throws -> Void) {
-        guard progress == nil else { return }
+        guard progress == nil, let job = store.beginEditorWork(visit) else { return }
         progress = "Reading page…"
         Task {
-            defer { progress = nil }
+            defer {
+                store.endEditorWork(job)
+                progress = nil
+            }
+            guard isCurrent else { return }
             do { try await action() } catch {
+                guard isCurrent else { return }
                 canFileNewBatch = false
                 Trace.log("session.failed", ["code": (error as NSError).code])
                 if !document.pages.isEmpty { review() } else { route = .choose }
@@ -192,6 +209,7 @@ final class Session: Identifiable {
             let first = document.pages.count
             do {
                 for index in 0..<total {
+                    guard isCurrent else { return }
                     progress = "Saving page \(index + 1) of \(total)…"
                     let image: UIImage
                     var originalLayout: UIImage?
@@ -215,6 +233,7 @@ final class Session: Identifiable {
                     }
                     let original = layout == nil && originals.indices.contains(index) ? originals[index] : nil
                     var staged = try await processor.stage(image, original: original, originalLayout: originalLayout)
+                    guard isCurrent else { return }
                     if mode == .handwriting { staged.recognition = .handwriting }
                     if retaking {
                         progress = "Reading replacement page…"
@@ -229,6 +248,7 @@ final class Session: Identifiable {
             }
             await prepareCameraMode(mode, startingAt: first)
             await recognizePending()
+            guard isCurrent else { return }
             await reviewBatch(sourcePageCounts: [document.pages.count - first])
             if mode == .receipt, message == nil, panel == nil, route == .review {
                 panel = .expenses
@@ -241,17 +261,20 @@ final class Session: Identifiable {
         Trace.log("ocr.resume")
         work { [self] in
             await recognizePending()
+            guard isCurrent else { return }
             await reviewBatch(sourcePageCounts: [document.pages.count])
         }
     }
 
     private func recognizePending() async {
+        guard isCurrent else { return }
         let indices = document.pages.indices.filter { document.pages[$0].awaitingOCR == true }
         let started = Trace.now
         let activity = ReadingActivity()
         activity.begin(indices.count)
         Trace.log("ocr.batch.start", ["pages": indices.count])
         for (offset, index) in indices.enumerated() {
+            guard isCurrent else { break }
             progress = "Reading text · Page \(offset + 1) of \(indices.count)"
             var result = document.pages[index]
             do {
@@ -261,6 +284,7 @@ final class Session: Identifiable {
                 result.recognition = .failed
                 result.awaitingOCR = nil
             }
+            guard isCurrent else { break }
             commit { $0.finishReading(result, at: index) }
             await activity.update(offset + 1)
         }
@@ -274,6 +298,7 @@ final class Session: Identifiable {
             Trace.log("import.files", ["count": urls.count])
             var sourcePageCounts = [Int]()
             for url in urls {
+                guard isCurrent else { return }
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 let source = url
@@ -291,6 +316,7 @@ final class Session: Identifiable {
                     sourcePageCounts.append(count)
                     Trace.log("import.pdf", ["pages": count])
                     for i in 0..<(retaking ? 1 : count) {
+                        guard isCurrent else { return }
                         progress = "Reading page \(i+1) of \(count)…"
                         accept(try await processor.pdfPage(url, index: i))
                     }
@@ -300,6 +326,8 @@ final class Session: Identifiable {
                     accept(try await processor.capture(data, autoCrop: true))
                 }
             }
+            // Only the editor that persisted the import may consume its inbox.
+            guard isCurrent else { return }
             if let inbox, !unsaved { try? FileManager.default.removeItem(at: inbox) }
             await reviewBatch(sourcePageCounts: sourcePageCounts)
         }
@@ -309,10 +337,12 @@ final class Session: Identifiable {
         work { [self] in
             Trace.log("import.photos", ["count": items.count])
             for (i, item) in items.enumerated() {
+                guard isCurrent else { return }
                 progress = "Reading image \(i+1) of \(items.count)…"
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw ScannerError.unreadable }
                 accept(try await processor.capture(data, autoCrop: true))
             }
+            guard isCurrent else { return }
             await reviewBatch(sourcePageCounts: Array(repeating: 1, count: items.count))
         }
     }

@@ -380,3 +380,80 @@ extension TextRecoveryTests {
         XCTAssertEqual(Set(words.map(\.id)).count, 6)
     }
 }
+
+final class EditorLifetimePolicyTests: XCTestCase {
+    func testReopeningTheSameDocumentCannotRestoreAnOldEditorsAccess() throws {
+        let scan = UUID()
+        var editor = EditorLifetime()
+        editor.present(scan)
+        let closed = editor.visit(for: scan)
+        XCTAssertTrue(editor.isCurrent(closed))
+        XCTAssertNil(editor.begin(editor.visit(for: UUID())))
+        editor.present(nil)
+        XCTAssertFalse(editor.isCurrent(closed))
+        XCTAssertFalse(editor.blocksCleanup)
+        editor.present(scan)
+        XCTAssertNil(editor.begin(closed))
+        XCTAssertFalse(editor.isCurrent(closed))
+        XCTAssertTrue(editor.isCurrent(editor.visit(for: scan)))
+        XCTAssertTrue(editor.blocksCleanup)
+    }
+
+    func testDeferredCleanupWaitsForAllJobsEvenWhenTheyFinishOutOfOrder() throws {
+        var editor = EditorLifetime()
+        let first = UUID()
+        editor.present(first)
+        let older = editor.visit(for: first)
+        let one = try XCTUnwrap(editor.begin(older))
+        let second = UUID()
+        editor.present(second)
+        let newer = editor.visit(for: second)
+        let two = try XCTUnwrap(editor.begin(newer))
+        XCTAssertFalse(editor.isCurrent(older))
+        editor.present(nil)
+        XCTAssertFalse(editor.isCurrent(newer))
+        XCTAssertTrue(editor.blocksCleanup)
+        editor.end(two)
+        editor.end(two)
+        editor.end(UUID())
+        XCTAssertTrue(editor.blocksCleanup)
+        editor.end(one)
+        XCTAssertFalse(editor.blocksCleanup)
+    }
+
+    func testClosingDuringPageStagingCannotPublishFilesThatCleanupRemoves() throws {
+        let folder = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let archive = try Archive(folder: folder)
+        _ = try archive.load()
+        let saved = Sheet(lines: [], awaitingOCR: true)
+        var scan = Scan(pages: [saved])
+        try Data([1]).write(to: archive.image(saved.image))
+        try archive.save([scan])
+        var editor = EditorLifetime()
+        editor.present(scan.id)
+        let old = editor.visit(for: scan.id)
+        let job = try XCTUnwrap(editor.begin(old))
+        let late = Sheet(lines: [], awaitingOCR: true)
+        try Data([2]).write(to: archive.image(late.image))
+        editor.present(nil)
+        if !editor.blocksCleanup { try archive.removeUnusedImages(in: archive.load()) }
+        XCTAssertEqual(try Data(contentsOf: archive.image(late.image)), Data([2]))
+        editor.present(scan.id)
+        scan.title = "Later edit"
+        try archive.save([scan])
+        if editor.isCurrent(old) {
+            scan.pages.append(late)
+            try archive.save([scan])
+        }
+        editor.end(job)
+        editor.present(nil)
+        if !editor.blocksCleanup { try archive.removeUnusedImages(in: archive.load()) }
+        let result = try XCTUnwrap(archive.load().first)
+        XCTAssertEqual(result.title, "Later edit")
+        XCTAssertEqual(result.pages, [saved])
+        XCTAssertTrue(result.hasUnprocessedPages)
+        XCTAssertEqual(try Data(contentsOf: archive.image(saved.image)), Data([1]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: archive.image(late.image).path))
+    }
+}
