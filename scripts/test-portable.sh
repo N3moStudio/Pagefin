@@ -21,4 +21,7 @@ python3 "$p/noise.py" "$out/portrait" --out "$out/noise.csv"
 python3 "$p/faint_cards.py" "$out/portrait" --out "$out/faint-cards.csv"
 python3 "$p/faint_cards.py" "$out/portrait" --stress --out "$out/faint-stress.csv"
 python3 "$p/conditions.py" "$out/portrait" --out "$out/conditions.csv"
+for group in tickets lights receipts; do
+    python3 "$p/print_checks.py" "$out/portrait" --group "$group" --out "$out/$group.csv"
+done
 echo "Portable checks passed. iPhone testing is a separate step in scripts/test-ios.sh."

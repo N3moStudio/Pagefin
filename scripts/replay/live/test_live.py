@@ -1,17 +1,79 @@
 """Small deterministic scenes for the committed iPhone detector and shutter."""
 
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+from PIL import Image
 
 from conditions import BLOCKED, GAPS, PANEL_SEEDS, TARGETS, check_results, grade, receipt, samples
+from cord_probe import fractions, photo
+from photo_margins import geometry
+from corner_photos import display_size, fit, grade as photo_grade, usable
 
 
 class ScoringTests(unittest.TestCase):
+    def test_geometry_uses_original_labels_and_the_stricter_alternate(self):
+        a = np.float32([[0, 0], [150, 0], [150, 400], [0, 400]])
+        b = np.float32([[0, 0], [150, 0], [150, 100], [0, 250]])
+        self.assertEqual(geometry([a], (300, 400)), ("portrait", .5, 0.))
+        orientation, area, angle = geometry([a, b], (300, 400))
+        self.assertEqual(orientation, "portrait")
+        self.assertAlmostEqual(area, 150 * 175 / 120000)
+        self.assertAlmostEqual(angle, 45.)
+        self.assertEqual(geometry([b, a], (300, 400)), (orientation, area, angle))
+
+    def test_corner_photo_orientation_matches_the_labels(self):
+        # EXIF orientation 6 rotates the display clockwise. It is undone
+        # when the displayed portrait frame enters the landscape replay.
+        source = Image.new("RGB", (400, 300), "white")
+        source.paste("black", (30, 50, 110, 200))
+        source.getexif()[274] = 6
+        self.assertEqual(display_size(source), (300, 400))
+        box = np.float32([[100, 30], [250, 30], [250, 110], [100, 110]])
+        self.assertTrue(usable([box], display_size(source)))
+        frame, boxes = fit(source, [box])
+        self.assertEqual(frame.shape, (432, 768, 3))
+        ys, xs = np.where(frame[:, :, 0] < 128)
+        bounds = np.float32([[xs.min(), ys.min()], [xs.max()+1, ys.min()],
+                             [xs.max()+1, ys.max()+1], [xs.min(), ys.max()+1]]) / [768, 432]
+        self.assertGreater(photo_grade(bounds.tolist(), boxes)[1], .97)
+
+    def test_invalid_or_conflicting_photo_labels_cannot_inflate_scores(self):
+        rect = np.float32([[0, 0], [100, 0], [100, 200], [0, 200]])
+        self.assertFalse(usable([rect], (99, 200)))
+        other = rect.copy()
+        other[1] = (10, 100)
+        self.assertFalse(usable([rect, other], (100, 200)))
+        page = rect / 200
+        displaced = page + [.25, 0]
+        good, bad = [page.tolist(), displaced.tolist()]
+        self.assertEqual(photo_grade(good, [good])[0], "good")
+        self.assertEqual(photo_grade(good, [good, bad])[0], "poor")
+        self.assertEqual(photo_grade(good, [bad, good]), photo_grade(good, [good, bad]))
+
+    def test_photo_word_coverage_across_padding_and_rotation(self):
+        for width, height in ((432, 768), (320, 1000), (960, 1280)):
+            # A synthetic box at the edge of the original photo. Padding
+            # must never add to its visible area.
+            quad = dict(x1=0, y1=0, x2=width, y2=0, x3=width, y3=height, x4=0, y4=height)
+            image = Image.new("RGB", (width, height), "white")
+            rgb, truth = photo(image, {"valid_line": [{"words": [{"quad": quad}]}]})
+            self.assertEqual(rgb.shape, (432, 768, 3))
+            x, y, sx, sy, _ = truth
+            for portion in (.5, .97, 1):
+                points = [(0, 0), (portion * width, 0), (portion * width, height), (0, height)]
+                poly = [((j * sy + y) / 768, 1 - (i * sx + x) / 432) for i, j in points]
+                self.assertAlmostEqual(fractions(poly, truth)[0], portion, places=5)
+
+    def test_unlabelled_photo_is_not_a_success(self):
+        with self.assertRaises(ValueError):
+            photo(Image.new("RGB", (432, 768)), {"valid_line": []})
+
     def test_overlap_alone_cannot_pass_a_clipped_margin(self):
         page = [(0, 0), (1, 0), (1, 1), (0, 1)]
         clipped = [(.05, 0), (1, 0), (1, 1), (.05, 1)]
@@ -82,6 +144,19 @@ class LiveTests(unittest.TestCase):
         subprocess.run(
             ["bash", Path(__file__).with_name("build.sh"), cls.binary], check=True
         )
+
+    def test_camera_row_padding_preserves_observations(self):
+        source = Path(__file__).resolve().parent
+        app = source.parents[2] / "Pagefin"
+        checker = self.binary.parent / "check_buffer"
+        subprocess.run([
+            "clang++", "-std=c++17", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror",
+            "-I", app, app / "PaperDetector.cpp", source / "check_buffer.cpp", "-o", checker,
+        ], check=True)
+        with subprocess.Popen([sys.executable, source / "buffer_frames.py"], stdout=subprocess.PIPE) as buffers:
+            result = subprocess.run([checker], stdin=buffers.stdout, stdout=subprocess.PIPE, check=True)
+            self.assertEqual(buffers.wait(), 0)
+        self.assertIn(b"88 source frames matched 176 padded observations", result.stdout)
 
     def process(self, frames, *, book=False, hd=False):
         outcomes = []

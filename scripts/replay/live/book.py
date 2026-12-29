@@ -68,7 +68,10 @@ def cases(binary, folder, alternate=False, fresh=None):
     if fresh:
         # Unused moments in the same recordings, with different page
         # pairings. Treat these as repeat views, not independent documents.
-        start, end, offset = {"middle": (23, 56, 7), "late": (36, 70, -3)}[fresh]
+        start, end, offset = {
+            "middle": (23, 56, 7), "late": (36, 70, -3),
+            "early": (4, 38, 9), "cross": (29, 63, -11),
+        }[fresh]
     groups = defaultdict(dict)
     with gzip.open(folder / "metadata.csv.gz", "rt") as source:
         for row in csv.DictReader(source):
@@ -94,7 +97,8 @@ def main():
     parser.add_argument("--workers", type=int, default=3)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--alternate", action="store_true", help="Use frames 8 and 65 and adjacent layouts")
-    group.add_argument("--fresh", choices=["middle", "late"], help="Additional staged transitions")
+    group.add_argument("--fresh", choices=["middle", "late", "early", "cross"],
+                       help="Additional staged transitions from the same clips")
     args = parser.parse_args()
     totals = Counter()
     with ProcessPoolExecutor(args.workers) as pool, args.out.open("w", newline="") as out:

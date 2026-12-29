@@ -13,6 +13,7 @@ on:
       - 'Package.swift'
       - 'PagefinTests/Replay/**'
       - 'scripts/replay/**'
+      - 'scripts/test-portable.sh'
       - '.github/workflows/scanner.yml'
   pull_request:
     paths: *camera
@@ -52,6 +53,11 @@ jobs:
           python scripts/replay/live/noise.py "$RUNNER_TEMP/portrait" --out build/camera/noise.csv
       - name: Require whole pages and receipts under mixed conditions
         run: python scripts/replay/live/conditions.py "$RUNNER_TEMP/portrait" --out build/camera/conditions.csv
+      - name: Verify light text, glare controls and narrow receipts
+        run: |
+          for group in tickets lights receipts; do
+            python scripts/replay/live/print_checks.py "$RUNNER_TEMP/portrait" --group "$group" --out "build/camera/$group.csv"
+          done
       - name: Save per-scene results
         if: always()
         uses: actions/upload-artifact@v7

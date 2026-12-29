@@ -6,12 +6,31 @@ import unittest
 from pathlib import Path
 
 from paired_study import (
-    CONTROLS, HEADERS, exact_lower, interpretation, outcomes, paired_interval,
+    CONTROLS, HEADERS, PAPER, condition_report, exact_lower, interpretation, outcomes, paired_interval,
     prepare, read_pairs, report, schedule,
 )
 
 
 class IntervalTests(unittest.TestCase):
+    def test_joint_intervals_widen_and_require_complete_denominators(self):
+        low, high = paired_interval(0, 0, 300, comparisons=11)
+        self.assertAlmostEqual(-low, 1 - (.05 / 44) ** (1 / 300))
+        self.assertAlmostEqual(high, -low)
+        self.assertLess(low, -.02)
+        self.assertGreater(paired_interval(0, 0, 300)[0], -.02)
+        for bad in [(-1, 1, 10, 1), (0, 0, 0, 1), (0, 0, 10, 0)]:
+            with self.assertRaises(ValueError):
+                paired_interval(*bad)
+
+    def test_conditions_do_not_turn_shared_failures_into_quality(self):
+        all_failed = [{"pagefin": "M", "apple": "M", "condition": PAPER[0]}] * 400
+        lines = "\n".join(condition_report(all_failed, .02))
+        self.assertIn("disadvantage in 1 of 10", lines)
+        self.assertIn("supported practical equivalence in 1", lines)
+        self.assertIn("favored Pagefin in 0", lines)
+        self.assertIn("below 95% observed success in 1 of", lines)
+        self.assertEqual(lines.count("No pairs"), 9)
+
     def test_extremes_and_ties(self):
         self.assertEqual(exact_lower(0, 9, .025), 0)
         self.assertAlmostEqual(exact_lower(1, 9, .025), 1 - .975 ** (1 / 9))

@@ -118,16 +118,21 @@ def exact_lower(k, n, tail):
     return lo
 
 
-def paired_interval(wins, losses, n):
+def paired_interval(wins, losses, n, comparisons=1):
     """Conservative simultaneous 95% interval for P(Pagefin only) - P(Apple only).
 
     Each count has a binomial marginal over n independent cases. No independence
-    between scanners is assumed. Four tails share the 5% error budget.
+    between scanners is assumed. The four tails for each planned comparison
+    share a single 5% error budget.
     """
-    if wins + losses > n:
-        raise ValueError("A pair cannot be won by both scanners")
+    if any(type(k) is not int or k < 0 for k in (wins, losses, n, comparisons)):
+        raise ValueError("Counts must be nonnegative integers")
+    if comparisons == 0 or n == 0 or wins + losses > n:
+        raise ValueError("A comparison needs distinct wins and losses within its observed pairs")
+    tail = .05 / (4 * comparisons)
+
     def bounds(k):
-        return exact_lower(k, n, .0125), 1 - exact_lower(n - k, n, .0125)
+        return exact_lower(k, n, tail), 1 - exact_lower(n - k, n, tail)
 
     win, loss = bounds(wins), bounds(losses)
     return win[0] - loss[1], win[1] - loss[0]
@@ -148,6 +153,43 @@ def interpretation(low, high, margin):
     if low > -margin:
         return "This rules out the specified Pagefin disadvantage. An advantage remains unproven."
     return "Inconclusive. A Pagefin disadvantage of the specified size remains possible."
+
+
+def condition_report(docs, margin):
+    """A joint 95% screen across the ten named conditions and their planned mix."""
+    lines = [
+        "", "## Does the result hold across conditions?", "",
+        "Use this table for claims about multiple conditions. It allows for all ten "
+        "conditions and the full mix together, so the intervals are wider than the primary "
+        "interval. All differences and bounds are in percentage points.", "",
+        "| Condition | Pagefin passes | Apple passes | Difference | Joint lower | Joint upper |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    within = higher = similar = low_quality = 0
+    for name in ("Full mix", *PAPER):
+        group = docs if name == "Full mix" else [r for r in docs if r["condition"] == name]
+        n = len(group)
+        if not n:
+            lines.append(f"| {name} | No pairs | — | — | — | — |")
+            continue
+        both, wins, losses, _ = outcomes(group)
+        low, high = paired_interval(wins, losses, n, comparisons=1 + len(PAPER))
+        lines.append(f"| {name} | {both + wins}/{n} | {both + losses}/{n} | "
+                     f"{100*(wins-losses)/n:+.2f} | {100*low:+.2f} | {100*high:+.2f} |")
+        if name in PAPER:
+            within += low > -margin
+            higher += low > 0
+            similar += low > -margin and high < margin
+            low_quality += (both + wins) / n < .95
+    lines += [
+        "", f"The joint intervals ruled out the specified disadvantage in {within} of {len(PAPER)} "
+        f"planned conditions, supported practical equivalence in {similar} and favored Pagefin in {higher}. "
+        "These counts overlap. A condition with no pairs contributes no evidence.",
+        f"Pagefin fell below 95% observed success in {low_quality} of the conditions with data. "
+        "A tie can include many shared failures. Review absolute success and individual errors separately.",
+    ]
+    return lines
+
 
 def report(plan, rows):
     docs = [r for r in rows if r["condition"] in PAPER]
@@ -191,6 +233,7 @@ def report(plan, rows):
     for name in CONTROLS:
         summarize(name, [r for r in controls if r["condition"] == name])
 
+    lines += condition_report(docs, margin)
     lines += ["", "## Failures and timing", ""]
     for key in ("pagefin", "apple"):
         name = "Pagefin" if key == "pagefin" else "Apple"
@@ -219,7 +262,7 @@ def report(plan, rows):
         lines += ["", "No shared passes for a timing comparison."]
     lines += [
         "", "The interval assumes independent pairs sampled from the planned mix and one final analysis. "
-        "Condition, order and timing summaries are descriptive. Review shared failures and absolute quality "
+        "Order and timing summaries are descriptive. Review shared failures and absolute quality "
         "before making a release decision. Findings apply to this setup only.",
     ]
     return "\n".join(lines) + "\n"

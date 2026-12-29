@@ -1274,6 +1274,29 @@ extension PagefinTests {
         XCTAssertTrue(frame.trusted)
     }
 
+    func testInterruptedMarginCannotConfirmALowConfidencePrintFit() {
+        var frame = LiveFrame(
+            corners: [
+                CGPoint(x: 0.2, y: 0.38), CGPoint(x: 0.8, y: 0.38),
+                CGPoint(x: 0.8, y: 0.62), CGPoint(x: 0.2, y: 0.62),
+            ], mode: 2, edgeScore: 48, light: 160, sharpness: 145, detail: 190, skew: 22, ink: 120,
+            seamSupport: 11)
+        XCTAssertFalse(frame.confirmsMargin)
+        frame.seamSupport = 12
+        XCTAssertTrue(frame.confirmsMargin)
+        frame.skew = 41
+        XCTAssertFalse(frame.confirmsMargin)
+        frame.quietMargin = true
+        frame.edgeScore = 53
+        frame.interruptedMargin = true
+        XCTAssertFalse(frame.confirmsMargin)
+        var shutter = LiveShutter()
+        for i in 0..<6 { XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true)) }
+        XCTAssertEqual(shutter.guide, .contrast)
+        frame.interruptedMargin = false
+        XCTAssertTrue(shutter.update(frame, at: 0.75, auto: true))
+    }
+
     func testReceiptNeedsIndependentEdgesPrintAndFourSteadyFrames() {
         var receipt = LiveFrame(
             corners: [
