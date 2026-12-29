@@ -12,6 +12,7 @@ struct Editor: View {
     @State private var files = false
     @State private var confirmDelete = false
     @State private var rename = false
+    @State private var showPage = false
     @State private var title = ""
 
     private var pdfOnly: Bool { session.initialTool?.pdfOnly == true && session.document.pages.isEmpty }
@@ -55,7 +56,7 @@ struct Editor: View {
                             session.review()
                         } else if session.unsaved {
                             do {
-                                try session.store.save(document)
+                                try session.retrySaveDraft()
                                 dismiss()
                             } catch { session.message = "Couldn’t save this draft. " + error.localizedDescription }
                         } else {
@@ -79,6 +80,7 @@ struct Editor: View {
         }
         .accessibilityHidden(session.panel != nil)
         .modifier(QuickSharePresenter(share: quick))
+        .fullScreenCover(isPresented: $showPage) { ScanReader(session: session) }
         .disabled(session.progress != nil)
         .overlay {
             if let progress = session.progress {
@@ -225,17 +227,32 @@ struct Editor: View {
     private var review: some View {
         VStack(spacing: 10) {
             if let page = session.current {
-                PageImage(url: session.archive.image(page.image), matchPage: page, term: session.findText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .shadow(color: .black.opacity(0.13), radius: 6)
-                    .contentShape(.rect)
-                    .gesture(
-                        DragGesture(minimumDistance: 32).onEnded { gesture in
-                            if abs(gesture.translation.width) > abs(gesture.translation.height) {
-                                let index = session.selected + (gesture.translation.width < 0 ? 1 : -1)
-                                if document.pages.indices.contains(index) { session.selected = index }
-                            }
-                        })
+                PageImage(
+                    url: session.archive.image(page.image), matchPage: page, term: session.findText, maxEdge: 2048
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .shadow(color: .black.opacity(0.13), radius: 6)
+                .contentShape(.rect)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.callout.weight(.semibold))
+                        .frame(width: 34, height: 34)
+                        .glassEffect(.regular, in: .circle)
+                        .padding(5).allowsHitTesting(false).accessibilityHidden(true)
+                }
+                .onTapGesture { showPage = true }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Enlarge page")
+                .accessibilityIdentifier("enlargePage")
+                .accessibilityAction { showPage = true }
+                .gesture(
+                    DragGesture(minimumDistance: 32).onEnded { gesture in
+                        if abs(gesture.translation.width) > abs(gesture.translation.height) {
+                            let index = session.selected + (gesture.translation.width < 0 ? 1 : -1)
+                            if document.pages.indices.contains(index) { session.selected = index }
+                        }
+                    })
             }
             HStack {
                 Button {

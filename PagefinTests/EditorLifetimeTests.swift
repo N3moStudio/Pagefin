@@ -43,6 +43,8 @@ final class EditorLifetimeTests: XCTestCase {
         gate.continuation.finish()
         try await waitUntil { old.progress == nil }
         XCTAssertThrowsError(try old.finish())
+        old.unsaved = true
+        XCTAssertThrowsError(try old.retrySaveDraft())
         XCTAssertEqual(old.document, original)
         XCTAssertTrue(FileManager.default.fileExists(atPath: pendingFile.path))
         library.editingID = nil

@@ -206,6 +206,22 @@ final class PagefinUITests: XCTestCase {
         finish.tap()
         XCTAssertTrue(app.staticTexts["Page 2 of 2"].waitForExistence(timeout: processingTimeout))
         attach("Batch review")
+        let enlarge = app.descendants(matching: .any)["enlargePage"].firstMatch
+        XCTAssertTrue(enlarge.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        enlarge.tap()
+        let reader = app.descendants(matching: .any)["readerPage"].firstMatch
+        XCTAssertTrue(reader.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        reader.doubleTap()
+        let zoomed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@ AND value != nil", "100%"), object: reader)
+        wait(for: [zoomed], timeout: 10)
+        attach("Enlarged page")
+        app.buttons["readerPrevious"].tap()
+        XCTAssertTrue(app.navigationBars["Page 1 of 2"].waitForExistence(timeout: 10))
+        app.buttons["readerNext"].tap()
+        XCTAssertTrue(app.navigationBars["Page 2 of 2"].waitForExistence(timeout: 10))
+        app.buttons["readerDone"].tap()
+        XCTAssertTrue(app.buttons["Edit"].wait(for: \.isHittable, toEqual: true, timeout: 10))
         app.buttons["Edit"].tap()
         app.buttons["Clean up page"].tap()
         let book = app.buttons["Book"]

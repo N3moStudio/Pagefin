@@ -558,25 +558,3 @@ struct DocumentList: View {
 
     }
 }
-
-struct PageImage: View {
-    let url: URL
-    var matchPage: Sheet? = nil
-    var term = ""
-    @State private var image: UIImage?
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().overlay {
-                    if let matchPage { MatchOverlay(page: matchPage, term: term) }
-                }
-            } else {
-                ProgressView()
-            }
-        }.task(id: url) {
-            image = nil
-            let bytes = await Task.detached(priority: .userInitiated) { [url] in try? Data(contentsOf: url) }.value
-            if !Task.isCancelled, let bytes { image = UIImage(data: bytes) }
-        }
-    }
-}

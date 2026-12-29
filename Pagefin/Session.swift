@@ -86,6 +86,12 @@ final class Session: Identifiable {
         }
     }
 
+    func retrySaveDraft() throws {
+        guard isCurrent, unsaved else { throw CancellationError() }
+        try store.save(document)
+        unsaved = false
+    }
+
     func finish() throws {
         guard isCurrent else { throw CancellationError() }
         var copy = document
