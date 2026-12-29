@@ -43,6 +43,7 @@ jobs:
           python scripts/replay/live/test_live.py
           python scripts/replay/live/test_audit.py
           python scripts/replay/live/test_paired_study.py
+          python scripts/replay/live/test_pilot_pdf.py
           python scripts/replay/live/benchmark.py "$RUNNER_TEMP/portrait" --out build/camera
       - name: Check shaded, low-contrast desks against paired blank scenes
         run: python scripts/replay/live/contrast.py "$RUNNER_TEMP/portrait" --out build/camera/contrast.csv

@@ -18,13 +18,11 @@ import cv2 as cv
 import numpy as np
 
 from conditions import grade
+from pilot_pdf import KEYS
 
 PDF = Path(__file__).resolve().parents[3] / "docs/scanner-pilot/Pagefin-field-test.pdf"
 W, H = 1080, 1920
 MM = 72 / 25.4
-KEYS = {"A": ("A68421", "428.60"), "B": ("0427", "B61590"),
-        "C": ("C48207", "32.80"), "D": ("D73916", "5804"),
-        "E": ("E51627", "8629"), "F1": ("F31082",), "F2": ("F79361",)}
 DESKS = ("plain", "pale", "busy", "dim")
 
 

@@ -1,6 +1,6 @@
 # Does Pagefin keep as many usable scans as Apple?
 
-Use the original sheet as the answer key. Two scanners can make the same mistake. An incorrectly clipped scan loses even when the other scanner missed the sheet entirely. A shared failure counts against both.
+Use the original sheet as the answer key. Two scanners can make the same mistake. If one clips the page and the other misses it entirely, both fail. A shared failure counts against both pass rates.
 
 Pagefin's **Settings → Scanner** selector puts **Apple Scanner** (Apple's [VisionKit document camera](https://developer.apple.com/documentation/visionkit/vndocumentcameraviewcontroller)) and **Pagefin Experimental** in the same app. Use the same build to compare the two camera workflows through the same downstream text and PDF processing. This tests the experience a Pagefin user gets. Apple Notes and Files would require separate tests.
 
@@ -24,6 +24,16 @@ Pagefin's **Settings → Scanner** selector puts **Apple Scanner** (Apple's [Vis
 | E | The app, save, export or observation failed. |
 
 Record one primary code per arm. For overlapping faults on a saved scan use C, D, R, T in that order. Record any other faults separately. The pilot reuses documents and helps identify what to fix. **It cannot substantiate a general claim of parity.** Its exported pilot CSV stays separate from the larger study.
+
+### Check the pilot exports offline
+
+Pagefin [places searchable text under the page image](../Pagefin/Export.swift). On a computer with Python 3.10+ and Poppler’s `pdftotext`, give the [PDF checker](../scripts/replay/live/pilot_pdf.py) a document task number and unedited, unencrypted exports. For example, the following checks the two-page task in two anonymous files.
+
+~~~sh
+python3 scripts/replay/live/pilot_pdf.py 11 first.pdf second.pdf
+~~~
+
+The tool reports files by position. It checks the page count and exact keys on their expected pages. It flags missing text, swapped identifiers and extra pages and returns a nonzero status for review. Controls 04 and 12 require observation only. The checker cannot see the visible page, determine capture time, judge readability or prove the text is correct elsewhere. A key can appear in more than one place. Verify each visible instance and the app’s Text view against the original before scoring. The checker writes no scan contents or files.
 
 ## Make a claim testable
 
@@ -78,9 +88,32 @@ Let W be Pagefin-only passes and L be Apple-only passes. The estimated differenc
 * An interval wholly inside −2 to +2 points supports practical equivalence at that margin. A small but measurable advantage can also lie inside this range.
 * An upper bound below zero favors Apple. An interval that still permits a material disadvantage is insufficient evidence for Pagefin parity.
 
-Always show absolute pass rates, shared failures, clipped pages, false triggers, duplicate shots and misses. As a suggested product check, investigate an observed Pagefin pass rate below 95% and review every clipping, count, false-trigger and app error before sign-off. These are review prompts. They are separate from the confidence interval. The tool also reports a one-sided 95% upper bound for each scanner's failed-control rate, counting observation errors conservatively. Even zero failures in 100 controls leaves a risk as high as about 3%. Per-condition differences and timing are descriptive.
+Always show absolute pass rates, shared failures, clipped pages, false triggers, duplicate shots and misses. As a suggested product check, investigate an observed Pagefin pass rate below 95% and review every clipping, count, false-trigger and app error before sign-off. These are review prompts. They are separate from the confidence interval. The tool also reports a one-sided 95% upper bound for each scanner's failed-control rate, counting observation errors conservatively. Even zero failures in 100 controls leaves a risk as high as about 3%. With 300 clean controls, that upper bound is just under 1%. Timing and order comparisons are descriptive.
 
 Sample size depends heavily on how often scanners disagree. In a hypothetical 300-pair tie with 15 unique successes each, this interval spans roughly −6 to +6 points. A 300-pair tie with zero disagreements spans about −1.45 to +1.45. The second example could include hundreds of shared failures. Neither example is a measured Apple result. Do not add trials until a preferred answer appears. If inconclusive, report that result and plan a new independent run.
+
+### What would “in most conditions” mean?
+
+The primary interval measures the planned mix. A strong average can hide weak performance in glare. For a separate claim about **most of these ten conditions**, define the claim before testing. One possible rule requires at least six of ten to clear the same chosen threshold. To claim higher success, use a positive lower bound in each counted condition. To rule out a material disadvantage, use a lower bound above the negative margin. To claim practical equivalence, require both bounds inside the margin.
+
+Use the calculator's **joint** intervals for this rule. They divide the error budget among all four tails of all 11 comparisons, including the full mix. The 95% coverage applies to the full table together, assuming independent sampling according to the plan. Missing conditions contribute no evidence. Always identify the measured conditions, any material losses and low absolute pass rates. For a claim about the average and the individual conditions together, use the full-mix row of that same joint table. The primary interval alone cannot support a statement about most conditions.
+
+### How many pairs might it take?
+
+The following are prospective calculations with a two-point margin and the conservative primary interval. They illustrate the effect of scanner disagreement. Actual disagreement must be estimated from separate work before choosing a sample size.
+
+| Assumed Pagefin-only wins | Assumed Apple-only wins | Independent pairs | Chance of ruling out a two-point deficit | Chance of showing practical equivalence | Chance of showing higher success |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2% | 2% | 500 | 14.3% | Under 0.1% | Under 0.1% |
+| 2% | 2% | 2,500 | 95.9% | 91.8% | 0.1% |
+| 5% | 5% | 5,000 | 90.9% | 81.8% | 0.1% |
+| 4% | 2% | 2,500 | Over 99.9% | 0.1% | 82.3% |
+
+These calculations treat ties together. They predict neither scanner's absolute pass rate. Additional controls, multiple conditions, multiple devices and correlated documents need separate planning. The optional [planning tool](../scripts/replay/live/plan_power.py) uses SciPy and NumPy. It averages over the binomial number of Pagefin-only wins and the conditional binomial number of Apple-only wins among the remaining pairs.
+
+```sh
+python3 scripts/replay/live/plan_power.py --pairs 500 2500 --pagefin-only .02 --apple-only .02
+```
 
 ## Check code changes separately
 
@@ -93,4 +126,4 @@ python3 "$p/conditions.py" "$out/portrait" --offset 1000 --out "$out/held-condit
 python3 "$p/printed.py" "$out/portrait" --out "$out/printed.csv"
 ```
 
-[Recorded replay instructions](../scripts/replay/live/BUILD12.md) and [iPhone testing notes](TESTING.md) describe additional coverage. These checks exercise Pagefin's own code. A replay cannot measure Apple Scanner's live camera, autofocus, high-resolution photo selection, iOS Vision boundary checks, actual text recognition or end-to-end PDF quality.
+[Local scanner results](SCANNER-RESULTS.md), [recorded replay instructions](../scripts/replay/live/BUILD12.md) and [iPhone testing notes](TESTING.md) describe additional coverage. These checks exercise Pagefin's own code. A replay cannot measure Apple Scanner's live camera, autofocus, high-resolution photo selection, iOS Vision boundary checks, actual text recognition or end-to-end PDF quality.
