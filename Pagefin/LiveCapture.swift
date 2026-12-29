@@ -152,7 +152,9 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         camera.addInput(input)
         // The live frame remains the guaranteed fallback while a separate
         // exposure is verified. Keep the preview and replay's 9:16 geometry.
-        camera.sessionPreset = camera.canSetSessionPreset(.hd4K3840x2160) ? .hd4K3840x2160 : .hd1920x1080
+        let preset: AVCaptureSession.Preset = camera.canSetSessionPreset(.hd4K3840x2160) ? .hd4K3840x2160 : .hd1920x1080
+        guard camera.canSetSessionPreset(preset) else { throw ScannerError.unreadable }
+        camera.sessionPreset = preset
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true
         guard camera.canAddOutput(output) else { throw ScannerError.unreadable }
@@ -192,7 +194,7 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             ["width": Int(size.width), "height": Int(size.height), "zeroLag": photos.isZeroShutterLagEnabled ? 1 : 0])
     }
 
-    func stop(completion: (@MainActor () -> Void)? = nil) {
+    func stop(releaseDevice: Bool = false, completion: (@MainActor () -> Void)? = nil) {
         queue.async { [self] in
             if handler != nil {
                 // Flush the already accepted frame before the main queue
@@ -211,6 +213,20 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 handler = nil
                 prior = nil
                 turn = HybridCapturePolicy.interruptedTurn(turn, book: book)
+            }
+            // A setup fault may leave a partially attached input or output.
+            // Tear down only hardware on this queue before a queued retry.
+            // Keep the batch, turn reference and the user's capture choices.
+            if releaseDevice {
+                if !camera.inputs.isEmpty || !camera.outputs.isEmpty {
+                    output.setSampleBufferDelegate(nil, queue: nil)
+                    camera.beginConfiguration()
+                    for attached in camera.outputs { camera.removeOutput(attached) }
+                    for input in camera.inputs { camera.removeInput(input) }
+                    camera.commitConfiguration()
+                }
+                device = nil
+                photoSize = nil
             }
             if let completion { DispatchQueue.main.async { completion() } }
         }
@@ -525,7 +541,12 @@ final class LiveCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             if tapped { tapID = nil }
             send(.page(page, completedTap: completedTap))
             #if DEBUG && targetEnvironment(simulator)
-            prepareFixture()
+            let arguments = ProcessInfo.processInfo.arguments
+            if count == 1 && arguments.contains("-UITesting") && arguments.contains("-CameraRecoveryFixture") {
+                send(.unavailable)
+            } else {
+                prepareFixture()
+            }
             #endif
         } catch {
             Trace.log("live.writeFailed", ["code": (error as NSError).code])

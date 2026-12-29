@@ -125,6 +125,7 @@ struct ExperimentalCamera: View {
             initializedMode = true
             book = session.captureStyle == CaptureStyle.book && !session.retaking
         }
+        unavailable = false
         feed.setBook(book)
         feed.start(single: session.retaking, measurements: logging && testing, receive: receive)
     }
@@ -143,15 +144,22 @@ struct ExperimentalCamera: View {
                 Trace.log("live.interrupted")
             }
             .onReceive(sessionEvents(AVCaptureSession.interruptionEndedNotification)) { _ in
-                if phase == .active && !finishing { ready = true }
+                if phase == .active && !finishing && !unavailable { ready = true }
             }
             .onReceive(sessionEvents(AVCaptureSession.runtimeErrorNotification)) { _ in
                 Trace.log("live.runtimeError")
-                ready = false
-                unavailable = true
-                activity = HybridCaptureActivity()
-                feed.stop()
+                cameraFailed()
             }
+    }
+
+    private func cameraFailed() {
+        guard !finishing, !unavailable else { return }
+        ready = false
+        unavailable = true
+        torch = false
+        corners = []
+        activity = HybridCaptureActivity()
+        feed.stop(releaseDevice: true)
     }
 
     private var cameraLayout: some View {
@@ -171,7 +179,15 @@ struct ExperimentalCamera: View {
             ContentUnavailableView {
                 Label("Camera unavailable", systemImage: "camera.fill")
             } description: {
-                Text("Close the scanner and check camera access, or select Apple Scanner in Settings.")
+                if pages.isEmpty {
+                    Text("Try again to start the camera.")
+                } else {
+                    Text("Your captured pages are still here. Retry the camera or tap Done to review them.")
+                }
+            } actions: {
+                Button("Retry camera") { updateCamera(for: phase) }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("retryCamera")
             }
         } else {
             viewfinder
@@ -296,8 +312,8 @@ struct ExperimentalCamera: View {
     private func receive(_ event: LiveCapture.Event) {
         switch event {
         case .ready(let available):
+            guard !finishing && !unavailable else { return }
             ready = true
-            unavailable = false
             hasTorch = available
         case .outline(let points, let status):
             corners = points
@@ -310,7 +326,7 @@ struct ExperimentalCamera: View {
             guide = .turn
         case .torch(let enabled): torch = enabled
         case .problem(let description): errorMessage = description
-        case .unavailable: unavailable = true
+        case .unavailable: cameraFailed()
         #if DEBUG && targetEnvironment(simulator)
         case .sample(let image): fixture = image
         #endif
