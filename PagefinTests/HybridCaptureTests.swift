@@ -62,6 +62,29 @@ final class HybridCaptureTests: XCTestCase {
         XCTAssertEqual(HybridCapturePolicy.compareVision(rectangle(0.003), to: frame), .unchanged)
     }
 
+    func testReceiptNeedsIndependentSupportForPhotoReplacement() {
+        var receipt = detected()
+        receipt.corners = [
+            CGPoint(x: 0.30, y: 0.12), CGPoint(x: 0.70, y: 0.12),
+            CGPoint(x: 0.70, y: 0.88), CGPoint(x: 0.30, y: 0.88),
+        ]
+        receipt.ink = 18
+        receipt.isolatedSheet = true
+        let grid = pattern
+        func accepts(_ still: LiveFrame) -> Bool {
+            HybridCapturePolicy.acceptsPhoto(still, over: receipt, photoPrint: grid, videoPrint: grid)
+        }
+        XCTAssertTrue(accepts(receipt))
+        var photo = receipt
+        photo.isolatedSheet = false
+        XCTAssertFalse(accepts(photo))
+        photo = receipt
+        photo.corners = photo.corners.map { CGPoint(x: $0.x, y: $0.y + 0.02) }
+        XCTAssertFalse(accepts(photo))
+        let inner = receipt.corners.map { CGPoint(x: $0.x, y: 0.5 + ($0.y - 0.5) * 0.9) }
+        XCTAssertEqual(HybridCapturePolicy.compareVision(inner, to: receipt), .unchanged)
+    }
+
     func testMatchingPhotoNeedsFreshDetectionAndEqualQuality() {
         let frame = detected()
         let grid = pattern

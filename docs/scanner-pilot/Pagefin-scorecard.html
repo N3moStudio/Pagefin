@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Pagefin · Scanner scorecard</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152e31;--mute:#53696c;--teal:#086351;--mint:#e3f3ec;--rule:#d4e0de;--mist:#f4f7f6;--warm:#984017;--outline:#07805f}
+body{margin:0;color:var(--ink);background:var(--mist);font:15px/1.55 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1160px;margin:0 auto;padding:0 28px}
+header{border-bottom:1px solid var(--rule);background:white}
+header>div{display:flex;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:16px;gap:18px}
+.brand,.tools,.row,.status,.progress,.pair,summary{display:flex;align-items:center;gap:11px}
+.brand{font-size:19px;letter-spacing:-.6px;font-weight:750}
+small,.sub,dt{font-size:13px;color:var(--mute)}
+.brand small{font-weight:500;letter-spacing:0;border-left:1px solid var(--rule);padding-left:14px;margin-left:4px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #b8ceca;border-radius:9px;min-height:42px;padding:8px 12px;max-width:100%}
+button{cursor:pointer;font-size:14px;font-weight:600;transition:background .15s}
+button:hover{background:var(--mint)}
+button.primary{background:var(--teal);border-color:var(--teal);color:white}
+button.primary:hover{background:#084c40}
+:focus-visible{outline:3px solid #0f8770;outline-offset:2px}
+h1,h2,h3,p,dl{margin:0}h1{font-size:clamp(29px,4vw,45px);line-height:1.13;letter-spacing:-1.7px;margin-bottom:14px}
+h2{font-size:21px;letter-spacing:-.6px}
+h3{font-size:17px;line-height:1.2;letter-spacing:-.3px}
+.intro{margin:38px 0 25px}.intro p{max-width:755px;color:var(--mute);font-size:16px}
+.meta,details,article,aside{background:#fff;border:1px solid var(--rule);border-radius:15px}
+.meta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;padding:18px}
+.meta label,.field{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0}
+.meta input{width:100%;font-size:16px;font-weight:400}
+details{margin:12px 0 24px;padding:15px 20px}
+summary{cursor:pointer;color:var(--teal);font-weight:650;justify-content:space-between}
+summary::after{content:'+';font-size:20px;font-weight:400;line-height:1}details[open] summary::after{content:'−'}
+ol{padding-left:20px;margin-bottom:0;max-width:920px}li{margin:8px 0}
+main>section{display:grid;grid-template-columns: minmax(0,1fr) 332px;align-items:start;gap:22px}
+aside{padding:22px;position:sticky;top:15px;grid-column:2;grid-row:1}
+aside h2{margin-bottom:10px}
+aside>p{color:var(--mute);font-size:13px}
+.progress{justify-content:space-between;color:var(--teal);font-weight:650;font-size:13px}
+progress{width:100%;accent-color:var(--teal);height:10px;border:0;border-radius:8px;overflow:hidden;display:block;margin:8px 0 18px;background:var(--mint)}
+progress::-webkit-progress-bar{background:var(--mint)}progress::-webkit-progress-value{background:var(--teal);border-radius:7px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:13px 0 18px}
+th,td{text-align:right;padding:9px 0;border-bottom:1px solid var(--rule);font-weight:600}
+th{font-weight:500;color:var(--mute)}tr>:first-child{text-align:left}
+dl{margin-top:8px}dl div{display:flex;align-items:center;justify-content:space-between;padding:4px 0}dt{color:var(--ink);font-size:14px}dd{font-weight:700}
+.stats-title{font-size:13px;letter-spacing:.4px;font-weight:700;text-transform:uppercase;color:var(--mute)}
+#speed{margin:14px 0;padding:12px 0;border-block:1px solid var(--rule);color:var(--ink)}
+#alerts{color:var(--warm);margin:8px 0;font-size:14px}
+#storage{margin:18px 0 2px}#reset{font-size:13px;color:var(--mute);padding:6px 0;min-height:32px;border:0;text-decoration:underline;text-underline-offset:4px}
+article{padding:22px 22px 20px;margin-bottom:13px;break-inside:avoid}
+.status{justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.no{font-size:13px;display:inline-grid;place-items:center;color:var(--teal);background:var(--mint);font-weight:700;border-radius:8px;height:31px;min-width:31px}
+.tag{font-size:12px;color:var(--mute);background:var(--mist);padding:5px 10px;border-radius:20px;font-weight:600;white-space:nowrap}
+.tag.done{color:var(--teal);background:var(--mint)}.tag.alert{color:#993b17;background:#fff0e7}
+.prompt{margin-top:13px}.key{font-size:14px;color:var(--mute);margin-top:3px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;margin-top:17px;padding-top:15px;border-top:1px solid var(--rule)}
+.team{min-width:0}.team b{font-size:14px}.team small{font-weight:400;font-size:12px;margin-right:6px}
+.inputs{display:flex;gap:8px;margin-top:7px}
+select{width:100%;font-size:15px;min-width:0;padding:8px}
+.time{flex:none;position:relative;width:86px}.time input{font-size:16px;width:100%;padding:8px 21px 8px 9px;-moz-appearance:textfield}
+.time input::-webkit-inner-spin-button{appearance:none}
+.time span{position:absolute;right:10px;top:9px;color:var(--mute);font-size:14px}
+input:disabled{background:var(--mist)}.error{color:var(--warm);font-size:13px;margin-top:5px}
+footer{color:var(--mute);font-size:14px;text-align:center;padding:18px 0 38px}
+@media(max-width:980px){main>section{grid-template-columns:1fr}aside{grid-column:auto;position:static;grid-row:auto}.results{display:grid;grid-template-columns:1fr 1fr;gap:22px}aside #storage{margin-top:10px}}
+@media(max-width:620px){main,header>div{padding-inline:14px}.brand small{display:none}h1{letter-spacing:-1px}.intro{margin:23px 0 20px}.intro p{font-size:15px}aside,article,.meta{padding:15px}.meta,.pair{grid-template-columns:1fr;gap:12px}.meta label{grid-template-columns:86px 1fr;align-items:center}.tools{gap:6px}button{padding:7px 10px;font-size:13px}.status{gap:8px}select{font-size:16px}.results{display:block}.team b{font-size:15px}.row{gap:9px}}
+@media print{body{font-size:11px;background:white}header,details,#reset,#storage,footer{display:none}.intro{margin-top:10px}main{padding:0}h1{font-size:22px}main>section{display:block}aside{position:static;break-inside:avoid;margin:10px 0}.pair,.meta,.results{display:grid;grid-template-columns:1fr 1fr}.meta{grid-template-columns:repeat(3,1fr)}article{margin:7px 0;padding:10px}.prompt,.pair{margin-top:6px}.pair{padding-top:4px}select,input{min-height:28px!important;font-size:12px!important;padding:4px!important}.time span{top:5px}.results{gap:30px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><svg width="28" height="30" viewBox="0 0 28 30" fill="none" aria-hidden="true"><rect y="1" width="27" height="28" rx="7" fill="#086351"/><path d="M7 10h14M7 16h9M7 22h5" stroke="white" stroke-width="2.6"/></svg>Pagefin <small>Scanner testing</small></div>
+<div class="tools"><button id="print">Print</button><button class="primary" id="save">Save CSV</button></div></div></header>
+<main><div class="intro"><h1>Two scanners, same page</h1><p>Use the printed field test on one iPhone. Run each pair in the order shown, then score both first attempts against the original. A shared mistake counts against both scanners.</p></div>
+<div class="meta"><label>iPhone model<input id="phone" maxlength="50" placeholder="Device used"></label><label>iOS version<input id="os" maxlength="18" placeholder="Version"></label><label>Pagefin build<input id="build" maxlength="48" placeholder="Build or commit"></label></div>
+<details><summary>How to score a pair</summary>
+<ol><li>Print the targets single-sided. Cut out C and D. In Pagefin choose Settings → Scanner → Apple Scanner or Pagefin Experimental. Use standard Scan with Auto on, no torch and book mode off.</li>
+<li>Keep the phone, distance, light and document position fixed for each pair. Start timing when the target is steady in the preview. Give each page 10 seconds, then allow 2 seconds after a shot to check for duplicates. For the batch, enter the slower time.</li>
+<li>Use the first scan without manual capture, edits or retries. Compare the PDF to the original and the recognized text to the key. A pass requires complete readable content, the correct page count and order, exact key values and on-time capture. Mark a clipped page first if it also has other problems.</li>
+<li>For tasks 04 and 12, wait 10 seconds. Any automatic shot fails. Never discard a missed shot or failed run. If possible, ask a second reviewer to grade copies with the scanner names hidden.</li>
+<li>Record both results before moving on. Only finished pairs enter the scores. Save a CSV for your records. No scans or personal documents are needed.</li></ol></details>
+<section>
+<aside><h2>Paired results</h2><div class="progress"><span id="count" aria-live="polite">0 of 12 pairs</span><span>Pilot</span></div><progress max="12" value="0"></progress>
+<div class="results"><div><table><thead><tr><th>Passed</th><th>Pagefin</th><th>Apple</th></tr></thead><tbody>
+<tr><th>Documents</th><td id="docP"></td><td id="docA"></td></tr>
+<tr><th>Idle controls</th><td id="idleP"></td><td id="idleA"></td></tr></tbody></table>
+</div><div><div class="stats-title">Document outcomes</div><dl><div><dt>Both passed</dt><dd id="both"></dd></div><div><dt>Pagefin only</dt><dd id="pOnly"></dd></div><div><dt>Apple only</dt><dd id="aOnly"></dd></div><div><dt>Both failed</dt><dd id="neither"></dd></div></dl></div></div>
+<p id="speed"></p><p id="alerts" role="status"></p>
+<p>This pilot can flag problems. It reuses targets and cannot establish overall parity or superiority.</p>
+<p id="storage"></p><button id="reset">Clear this run</button></aside>
+<div id="cards"></div>
+</section><footer>Offline worksheet · 10 document tasks and 2 controls · No uploads</footer></main>
+<script>
+'use strict'
+const cases=[
+["01","Invoice","A","Dark matte desk, even light","Apple","A68421 and 428.60"],
+["02","Pale desk","A","White sheet on white desk","Pagefin","A68421 and 428.60"],
+["03","Interior panel","B","Show all four paper edges","Pagefin","0427 and B61590"],
+["04","Partial sheet","B","Fill the frame with the inner box and top reference. Outer edges off screen.","Apple","No shutter for 10 seconds"],
+["05","Long receipt","C","Cut along the dotted line","Apple","C48207 and 32.80"],
+["06","Small card","D","Cut out and lay flat on white","Pagefin","D73916 and 5804"],
+["07","Busy desk","D","Same card over a printed page","Apple","D73916 and 5804"],
+["08","Low light","E","Dim room, no flash or torch","Pagefin","E51627 and 8629"],
+["09","Reflection","E","Clear sleeve, lamp off to one side","Apple","E51627 and 8629"],
+["10","Tilted view","A","Tilt the phone about 15 degrees","Pagefin","A68421 and 428.60"],
+["11","Two pages","F","Scan F1 then F2 in one batch","Apple","F31082 then F79361"],
+["12","Empty desk","-","No document in the frame","Pagefin","No shutter for 10 seconds"]
+]
+
+const key='pagefin-pilot-1'
+const get=id=>document.getElementById(id)
+const send=(id,t)=>get(id).textContent=t
+const grades={P:'Pass',C:'Clipped',M:'Miss / timeout',D:'Count / order',R:'Unreadable',T:'Text error',F:'False shot',E:'Error'}
+const tasks=cases.map(([num,title,code,how,first,answer])=>({num,title,code,how,first,answer,idle:num==='04'||num==='12'}))
+function engine(task,name,pos) {
+ const {num,idle}=task,id=num+name[0]
+ const options=(idle?['P','F','E']:['P','M','C','D','R','T','E']).map(v=>'<option value="'+v+'">'+(idle&&v==='P'?'Stayed idle':grades[v])+'</option>').join('')
+ return '<div class="team"><small>'+pos+'</small><b>'+name+'</b><div class="inputs"><select id="g'+id+'" aria-label="Task '+num+' '+name+' outcome"><option value="">Result</option>'+options+'</select>'+(idle?'':'<label class="time"><input aria-label="Task '+num+' '+name+' seconds" type="number" min="0.01" max="10" step="0.01" inputmode="decimal" id="t'+id+'" disabled><span>s</span></label>')+'</div><div class="error" id="e'+id+'"></div></div>'
+}
+for(const a of tasks) {
+ const el=document.createElement('article')
+ el.innerHTML='<div class="status"><div class="row"><span class="no">'+a.num+'</span><h3>'+a.title+'</h3></div><span class="tag" id="s'+a.num+'"></span></div><p class="prompt">'+(a.code==='-'?'':'<b>Target '+a.code+'</b> · ')+a.how+'</p><p class="key">'+(a.idle?'Control':'Text check')+' · '+a.answer+'</p><div class="pair">'+engine(a,a.first,'First')+engine(a,a.first==='Apple'?'Pagefin':'Apple','Second')+'</div>'
+ get('cards').append(el)
+}
+const fields=[...document.querySelectorAll('input,select')]
+const med=a=>{a.sort((x,y)=>x-y);return (a[Math.floor(a.length/2)]+a[Math.ceil(a.length/2)-1])/2}
+function answer(task,k){
+ const id=task.num+k, grade=get('g'+id).value, time=get('t'+id)
+ if(time){time.disabled=grade!=='P';if(time.disabled)time.value=''}
+ const invalid=time&&!time.disabled&&(!time.value||!time.validity.valid)
+ send('e'+id,invalid?'Enter 0.01 to 10 seconds for a pass.':'')
+ return {grade,seconds:time?.value??'',ok:!!grade&&!invalid}
+}
+function gradePair(task) {
+ const p=answer(task,'P'),a=answer(task,'A')
+ let verdict='Pending'
+ if(p.ok&&a.ok)verdict=p.grade==='P'?(a.grade==='P'?'Both passed':'Pagefin only'):(a.grade==='P'?'Apple only':'Both failed')
+ return {...task,p,a,verdict}
+}
+function refresh(){
+ const rows=tasks.map(gradePair)
+ for(const r of rows) {
+  send('s'+r.num,r.verdict)
+  get('s'+r.num).className='tag '+(r.verdict==='Pending'?'':r.verdict==='Both failed'?'alert':'done')
+ }
+ const full=rows.filter(x=>x.verdict!=='Pending'),docs=full.filter(x=>!x.idle),idle=full.filter(x=>x.idle)
+ send('count',full.length+' of 12 pairs')
+ document.querySelector('progress').value=full.length
+ const passed=(set,k)=>set.length?set.filter(x=>x[k].grade==='P').length+' / '+set.length:'—'
+ for(const k of ['P','A']){send('doc'+k,passed(docs,k.toLowerCase()));send('idle'+k,passed(idle,k.toLowerCase()))}
+ for(const [id,text] of Object.entries({both:'Both passed',pOnly:'Pagefin only',aOnly:'Apple only',neither:'Both failed'}))send(id,docs.filter(x=>x.verdict===text).length)
+ const matched=docs.filter(x=>x.num!=='11'&&x.verdict==='Both passed')
+ send('speed',matched.length?'Median time on '+matched.length+' shared single-page passes · Pagefin '+med(matched.map(x=>+x.p.seconds)).toFixed(2)+' s · Apple '+med(matched.map(x=>+x.a.seconds)).toFixed(2)+' s':'Timing compares single pages that both scanners passed.')
+ const flags=rows.flatMap(x=>['p','a'].filter(k=>['C','D','F'].includes(x[k].grade)).map(k=>x.num+' '+(k==='p'?'Pagefin':'Apple')))
+ send('alerts',flags.length?'Review crop, count or false shot · '+flags.join(', '):'')
+ return rows
+}
+function save(){
+ refresh()
+ try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(f=>[f.id,f.value]))));send('storage','Saved in this browser. Export before leaving.')}
+ catch{send('storage','This browser cannot save locally. Export before leaving.')}
+}
+try{const values=JSON.parse(localStorage.getItem(key)||'{}');for(const field of fields)if(typeof values[field.id]==='string')field.value=values[field.id]}catch{}
+fields.forEach(f=>f.addEventListener('input',save))
+get('reset').onclick=()=>{if(confirm('Clear all recorded scores and device details?')){for(const f of fields)f.value='';save()}}
+get('print').onclick=()=>window.print()
+function csv(value){
+ let s=String(value).replace(/[\n\r]/g,' ')
+ if(/^\s*[=+@-]/.test(s))s="'"+s
+ return '"'+s.replaceAll('"','""')+'"'
+}
+get('save').onclick=()=>{
+ const rows=refresh(),data=[['pilot_task','condition','first','phone','ios','build','pagefin','pagefin_s','apple','apple_s','pair']]
+ for(const x of rows)data.push([x.num,x.title,x.first,get('phone').value,get('os').value,get('build').value,grades[x.p.grade]||'',x.p.seconds,grades[x.a.grade]||'',x.a.seconds,x.verdict])
+ const file=new Blob([data.map(line=>line.map(csv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Pagefin-pilot.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+save()
+</script></body></html>

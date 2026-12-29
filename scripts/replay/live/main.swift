@@ -1,30 +1,35 @@
 import Foundation
 
-// One process per scene. Feed row-major 432 x 768 BGRA8 at eight samples
-// per second. No labels, filenames or camera metadata enter the shutter.
+// One process per scene at eight samples per second. The default is
+// 432 x 768 BGRA8. --hd exercises the camera downsampler with a 1080 x 1920
+// buffer and 32 padding bytes per row. Labels never enter the shutter.
 var detector = LiveAnalysis()
 var shutter = LiveShutter()
 let input = FileHandle.standardInput
 let book = CommandLine.arguments.contains("--book")
+let hd = CommandLine.arguments.contains("--hd")
+let width = hd ? 1080 : 432
+let height = hd ? 1920 : 768
+let rowBytes = hd ? 4352 : width * 4
 var turn = PageTurn()
 var priorPrint = [Int]()
 var prior: LiveFrame?
 var priorData = Data()
 func pattern(_ data: Data, _ frame: LiveFrame) -> [Int] {
     data.withUnsafeBytes {
-        BookPrint.sample($0, width: 432, height: 768, stride: 432 * 4, corners: frame.corners)
+        BookPrint.sample($0, width: width, height: height, stride: rowBytes, corners: frame.corners)
     }
 }
 var index = 0
-let byteCount = 432 * 768 * 4
+let byteCount = height * rowBytes
 while true {
     var data = Data()
     while data.count < byteCount, let block = try input.read(upToCount: byteCount - data.count), !block.isEmpty {
         data.append(block)
     }
     if data.isEmpty { break }
-    guard data.count == 432 * 768 * 4 else { fatalError("Incomplete frame") }
-    var frame = data.withUnsafeBytes { detector.read($0, width: 432, height: 768, stride: 432 * 4) }
+    guard data.count == byteCount else { fatalError("Incomplete frame") }
+    var frame = data.withUnsafeBytes { detector.read($0, width: width, height: height, stride: rowBytes) }
     let printGrid = book && frame.problem == nil ? pattern(data, frame) : []
     let fired = shutter.update(frame, at: Double(index) / 8, auto: true, turn: &turn, printGrid: printGrid)
     let earlier =

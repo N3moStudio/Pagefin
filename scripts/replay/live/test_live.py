@@ -83,13 +83,18 @@ class LiveTests(unittest.TestCase):
             ["bash", Path(__file__).with_name("build.sh"), cls.binary], check=True
         )
 
-    def process(self, frames, *, book=False):
+    def process(self, frames, *, book=False, hd=False):
         outcomes = []
+        command = [self.binary] + (["--book"] if book else []) + (["--hd"] if hd else [])
         with subprocess.Popen(
-            [self.binary] + (["--book"] if book else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE
         ) as proc:
             for frame in frames:
-                proc.stdin.write(cv.cvtColor(frame, cv.COLOR_GRAY2BGRA).tobytes())
+                pixels = cv.cvtColor(frame, cv.COLOR_GRAY2BGRA)
+                if hd:
+                    pixels = cv.resize(pixels, (1080, 1920), interpolation=cv.INTER_LINEAR)
+                    pixels = np.pad(pixels, ((0, 0), (0, 8), (0, 0)), constant_values=255)
+                proc.stdin.write(pixels.tobytes())
                 proc.stdin.flush()
                 values = proc.stdout.readline().decode().split()
                 self.assertIn(len(values), (8, 16))
@@ -99,6 +104,14 @@ class LiveTests(unittest.TestCase):
             proc.stdin.close()
             self.assertEqual(proc.wait(), 0)
         return outcomes
+
+    def test_padded_hd_rows_preserve_page_geometry(self):
+        page = printed()
+        for hd in (False, True):
+            events = self.process([page] * 6, hd=hd)
+            self.assertEqual([i for i, e in enumerate(events) if e[0]], [3])
+            np.testing.assert_allclose(events[3][2], [41/432, 148/768, 391/432, 148/768,
+                                                      391/432, 620/768, 41/432, 620/768], atol=.01)
 
     def test_dark_and_light_desks_use_same_coordinates(self):
         for background in [22, 65, 115, 160, 190]:

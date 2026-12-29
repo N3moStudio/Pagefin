@@ -6,7 +6,11 @@ on:
       - 'Pagefin/Live*.swift'
       - 'Pagefin/Core/LiveShutter.swift'
       - 'Pagefin/Core/BookPrint.swift'
+      - 'Pagefin/Core/HybridCapturePolicy.swift'
+      - 'PagefinTests/HybridCaptureTests.swift'
+      - 'PagefinTests/PagefinTests.swift'
       - 'Pagefin/PaperDetector.*'
+      - 'Package.swift'
       - 'PagefinTests/Replay/**'
       - 'scripts/replay/**'
       - '.github/workflows/scanner.yml'
@@ -33,9 +37,11 @@ jobs:
           python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow==11.3.0
       - name: Exercise shutter and measure capture outcomes
         run: |
+          swift test --jobs 2
           bash scripts/replay/live/build.sh "$RUNNER_TEMP/portrait"
           python scripts/replay/live/test_live.py
           python scripts/replay/live/test_audit.py
+          python scripts/replay/live/test_paired_study.py
           python scripts/replay/live/benchmark.py "$RUNNER_TEMP/portrait" --out build/camera
       - name: Check shaded, low-contrast desks against paired blank scenes
         run: python scripts/replay/live/contrast.py "$RUNNER_TEMP/portrait" --out build/camera/contrast.csv
