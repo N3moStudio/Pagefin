@@ -1210,6 +1210,56 @@ extension PagefinTests {
         card.edgeScore = 62
         XCTAssertTrue(card.trusted)
     }
+    func testReceiptNeedsIndependentEdgesPrintAndFourSteadyFrames() {
+        var receipt = LiveFrame(
+            corners: [
+                CGPoint(x: 0.30, y: 0.12), CGPoint(x: 0.70, y: 0.12),
+                CGPoint(x: 0.70, y: 0.88), CGPoint(x: 0.30, y: 0.88),
+            ], mode: 1, edgeScore: 75, light: 198, sharpness: 130, detail: 45, skew: 22, ink: 18,
+            verifiedBorder: true)
+        XCTAssertFalse(receipt.trusted)
+        receipt.isolatedSheet = true
+        XCTAssertNil(receipt.problem)
+        XCTAssertFalse(receipt.clearCard)
+        XCTAssertEqual(receipt.metrics["isolatedSheet"], 1)
+        var shutter = LiveShutter()
+        for i in 0..<3 { XCTAssertFalse(shutter.update(receipt, at: Double(i) / 8, auto: true)) }
+        var weak = receipt
+        weak.isolatedSheet = false
+        XCTAssertFalse(shutter.update(weak, at: 0.375, auto: true))
+        XCTAssertEqual(shutter.guide, .contrast)
+        for i in 4..<8 { XCTAssertEqual(shutter.update(receipt, at: Double(i) / 8, auto: true), i == 7) }
+        shutter.saved()
+        for i in 8..<18 { XCTAssertFalse(shutter.update(receipt, at: Double(i) / 8, auto: true)) }
+        XCTAssertEqual(shutter.guide, .turn)
+
+        func rejected(_ change: (inout LiveFrame) -> Void) {
+            var frame = receipt
+            change(&frame)
+            XCTAssertFalse(frame.trusted)
+            XCTAssertNotNil(frame.problem)
+        }
+        rejected { $0.mode = 2 }
+        rejected { $0.mode = 3 }
+        rejected { $0.edgeScore = 61 }
+        rejected { $0.detail = 29 }
+        rejected { $0.ink = 11 }
+        rejected { $0.skew = 61 }
+        rejected { $0.extendedEdge = true }
+        rejected { $0.corners = $0.corners.map { CGPoint(x: $0.x, y: $0.y - 0.105) } }
+        rejected { $0.corners = $0.corners.map { CGPoint(x: 0.5 + ($0.x - 0.5) * 0.72, y: $0.y) } }
+        rejected { $0.corners = $0.corners.map { CGPoint(x: $0.y, y: 0.5 + ($0.x - 0.5) * 0.40) } }
+        weak = receipt
+        weak.glare = true
+        XCTAssertEqual(weak.problem, .reflection)
+        weak = receipt
+        weak.light = 69
+        XCTAssertEqual(weak.problem, .dark)
+        weak = receipt
+        weak.sharpness = 94
+        XCTAssertEqual(weak.problem, .focus)
+    }
+
     func testFaintCardNeedsIndependentEdgesPrintAndFourSteadyFrames() {
         var card = LiveFrame(
             corners: [

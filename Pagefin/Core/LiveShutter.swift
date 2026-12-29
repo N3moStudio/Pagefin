@@ -22,6 +22,7 @@ struct LiveFrame: Sendable {
     var verifiedBorder = false
     var quietMargin = false
     var extendedEdge = false
+    var isolatedSheet = false
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -64,6 +65,13 @@ struct LiveFrame: Sendable {
         }
         let width = side(0) + side(2)
         let height = side(1) + side(3)
+        // A long receipt needs all four luminance boundaries, enough
+        // printed detail, and the normal four-frame stability window.
+        if width < 0.55 * height {
+            return isolatedSheet && mode == 1 && width >= 0.24 * height && edgeScore >= 62
+                && margin >= 18 && coverage >= 160 && ink >= 12 && detail >= 30 && skew <= 60
+                && !needsCentering
+        }
         guard min(width, height) >= 0.55 * max(width, height) else { return false }
         // A small off-axis box can be an illustration inside a page.
         if needsCentering { return false }
@@ -124,6 +132,7 @@ struct LiveFrame: Sendable {
             "area": coverage, "margin": margin, "confirmedCard": confirmedCard ? 1 : 0,
             "verifiedBorder": verifiedBorder ? 1 : 0, "quietMargin": quietMargin ? 1 : 0,
             "extendedEdge": extendedEdge ? 1 : 0,
+            "isolatedSheet": isolatedSheet ? 1 : 0,
         ]
     }
     var vertices: [String: Int] {

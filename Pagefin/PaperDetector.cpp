@@ -54,7 +54,7 @@ struct Image {
             }
         }
     }
-    void prepare(int polarity) {
+    void prepare(int polarity, bool silhouette) {
         for (auto &e : edges)
             e.clear();
         for (int i = 0; i < W * H; i++) {
@@ -80,7 +80,14 @@ struct Image {
         // On pale desks and reflective cards, blue minus red can hide
         // a real edge. Re-run the same geometry search on luminance, using
         // opposite polarities for light sheets and dark cards.
-        if (polarity != 0) {
+        if (silhouette) {
+            // Suppress the repeating edges of keys, tiles and desk seams.
+            // Only use this mask to propose lines. Verify on raw pixels.
+            for (int i = 0; i < W * H; i++) {
+                tone[i] = gray[i] >= 175 ? 255 : 0;
+                gray[i] = max(gray[i], 80);
+            }
+        } else if (polarity != 0) {
             // Very pale borders can be just 12–15 gray levels apart. Increase
             // edge contrast only when the entire viewfinder rim stays light.
             // The shutter still checks print using the original pixels.
@@ -210,8 +217,8 @@ double corner(const Image &im, Point p, Point a, Point b) {
         }
     return best;
 }
-Fit detect(Image &im, int polarity = 0) {
-    im.prepare(polarity);
+Fit detect(Image &im, int polarity = 0, bool silhouette = false) {
+    im.prepare(polarity, silhouette);
     vector<Line> L[4];
     for (int i = 0; i < 4; ++i)
         L[i] = peaks(im.edges[i], i);
@@ -236,7 +243,8 @@ Fit detect(Image &im, int polarity = 0) {
                         continue;
                     double w = (p[1].x + p[2].x - p[0].x - p[3].x) / 2;
                     double h = (p[3].y + p[2].y - p[0].y - p[1].y) / 2;
-                    if (w * h < .057 * W * H || min(w, h) < .35 * max(w, h))
+                    const double minimumAspect = silhouette && w < h ? .24 : .35;
+                    if (w * h < .057 * W * H || min(w, h) < minimumAspect * max(w, h))
                         continue;
                     if (min(p[1].x - p[0].x, p[2].x - p[3].x) < w * .62 ||
                         min(p[3].y - p[0].y, p[2].y - p[1].y) < h * .62)
@@ -718,6 +726,69 @@ bool quietMargin(const Camera &camera, const Quad &p) {
     return total >= 108;
 }
 
+// A white sheet on a patterned dark surface can lose a line vote to
+// several aligned rows of keys. Require a large, isolated portrait sheet
+// with continuous inside and outside support, including on the short ends
+// of a receipt. A bright strip alone isn't enough to trigger the shutter.
+bool isolatedSheet(const Camera &camera, Image &image, Fit &fit) {
+    // A normal, well supported sheet needs no second search. Even a
+    // strong narrow outline still needs the raw-pixel receipt check.
+    if (fit.score >= 6.4) {
+        const auto &p = fit.p;
+        const auto width = dist(p[0], p[1]) + dist(p[2], p[3]);
+        const auto height = dist(p[0], p[3]) + dist(p[1], p[2]);
+        if (width >= .55 * height && quietMargin(camera, p))
+            return false;
+    }
+    int bright = 0, rim = 0, dark = 0;
+    for (int y = 0; y < H; y += 4)
+        for (int x = 0; x < W; x += 4) {
+            int luma = image.gray[y * W + x];
+            bright += luma >= 175;
+            if (x < 6 || x > W - 7 || y < 6 || y > H - 7) {
+                ++rim;
+                dark += luma < 150;
+            }
+        }
+    if (dark * 10 < rim * 9 || bright * 16 < .16 * W * H)
+        return false;
+    auto candidate = detect(image, 0, true);
+    const auto &p = candidate.p;
+    if (candidate.score < 6.2 || !valid(p))
+        return false;
+    const auto shape = geometry(p);
+    if (abs(shape.skew) > .06 || shape.ratio < .24 || shape.ratio > .84 ||
+        min(dist(p[0], p[3]), dist(p[1], p[2])) < .47 * H)
+        return false;
+    double twiceArea = 0;
+    for (int i = 0; i < 4; ++i) {
+        Point a = p[i], b = p[(i + 1) % 4];
+        if (a.x < 6 || a.y < 6 || a.x >= W - 6 || a.y >= H - 6)
+            return false;
+        twiceArea += a.x * b.y - a.y * b.x;
+        const auto length = dist(a, b);
+        const auto nx = (a.y - b.y) / length, ny = (b.x - a.x) / length;
+        int votes = 0;
+        for (int j = 0; j < 32; ++j) {
+            const auto t = .04 + .92 * (j + .5) / 32;
+            auto band = [&](double d) {
+                return sample(camera, {a.x + t * (b.x - a.x) + nx * d,
+                                       a.y + t * (b.y - a.y) + ny * d}).y;
+            };
+            const auto inside = min(band(2), band(4));
+            const auto outside = max(band(-2), band(-4));
+            votes += inside >= 175 && outside <= 155 && inside - outside >= 50;
+        }
+        if (votes < 28)
+            return false;
+    }
+    // A small inset surrounded by other bright shapes is ambiguous.
+    if (bright * 16 > 1.06 * (twiceArea / 2))
+        return false;
+    fit = candidate;
+    return true;
+}
+
 // Independently verify a weak rectangular proposal against the full input.
 // A colored card on a patterned desk may have no single polarity across all
 // sides. Require a consistent step along each side in luma or chroma, close
@@ -773,7 +844,10 @@ bool distinctBorder(const Camera &camera, const Quad &p) {
 } // namespace
 
 static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &score,
-                     bool *confirmedCard = nullptr, bool *verifiedBorder = nullptr) {
+                     bool *confirmedCard = nullptr, bool *verifiedBorder = nullptr,
+                     bool *isolated = nullptr) {
+    if (isolated)
+        *isolated = false;
     if (verifiedBorder)
         *verifiedBorder = false;
     if (confirmedCard)
@@ -785,7 +859,9 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
     camera.downsample(*image);
     auto coarse = detect(*image);
 #ifndef PF_LANDSCAPE_REPLAY
-    if (coarse.score < 6.4) {
+    if (isolated && isolatedSheet(camera, *image, coarse)) {
+        *isolated = true;
+    } else if (coarse.score < 6.4) {
         // Extremely faint boundaries need more gain. Require an even,
         // bright desk and an unsuccessful ordinary fit before trying this.
         int desk = 0, total = 0;
@@ -797,6 +873,11 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
                         ++desk;
                     ++total;
                 }
+        // Print along the edge of a bright sheet can cover some of the
+        // sampled rim. Don't let those dark letters switch off the check
+        // for ink outside an interior panel. Extra gain still requires
+        // the entire rim to be clear.
+        const bool brightRim = desk * 100 >= total * 95;
         int cardPolarity = 0;
         Fit alternative{};
         auto consider = [&](const Fit &proposal) {
@@ -844,11 +925,11 @@ static int detectRGB(const uint8_t *rgb, size_t size, double corners[8], int &sc
             }
         }
         if (verifiedBorder && coarse.score < 6.4 && alternative.score >= coarse.score && alternative.score >= 4.6 &&
-            !nestedPicture(coarse, alternative.p) && (desk != total || !exteriorInk(*image, alternative.p))) {
+            !nestedPicture(coarse, alternative.p) && (!brightRim || !exteriorInk(*image, alternative.p))) {
             coarse = alternative;
             *verifiedBorder = true;
         }
-        if (cardPolarity && desk == total) {
+        if (cardPolarity && brightRim) {
             if (exteriorInk(*image, coarse.p))
                 return 0;
             if (confirmedCard && abs(cardPolarity) == 2 && coarse.score < 6.4)
@@ -1046,10 +1127,12 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
     int score = 0;
     bool confirmedCard = false;
     bool verifiedBorder = false;
-    int mode = detectRGB(rgb.data(), rgb.size(), corners, score, &confirmedCard, &verifiedBorder);
+    bool isolated = false;
+    int mode = detectRGB(rgb.data(), rgb.size(), corners, score, &confirmedCard, &verifiedBorder, &isolated);
     out.mode = pf_track(tracker, mode, corners);
     out.edgeScore = out.mode ? score : 0;
     out.confirmedCard = out.mode == 1 && confirmedCard;
+    out.isolatedSheet = out.mode == 1 && isolated;
     out.verifiedBorder = out.mode == 1 &&
         (verifiedBorder || (score >= 64 && distinctBorder(Camera{rgb.data()}, fromNormalized(corners))));
     out.quietMargin = out.mode == 2 && quietMargin(Camera{rgb.data()}, fromNormalized(corners));
