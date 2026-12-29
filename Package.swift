@@ -13,7 +13,7 @@ let package = Package(
             exclude: [
                 "AutomationTests.swift", "BuildNineTests.swift", "CameraTests.swift", "FeatureTests.swift",
                 "Build12ModeTests.swift", "Build12OCRTests.swift", "HybridCaptureTests.swift",
-                "PaletteTests.swift", "ProcessingTests.swift", "Replay",
+                "PaletteTests.swift", "ProcessingTests.swift", "EditorLifetimeTests.swift", "PrivateProfileTests.swift", "Replay",
             ],
             sources: ["PagefinTests.swift", "TextRecoveryTests.swift", "RedactionTests.swift"]),
     ])

@@ -49,6 +49,7 @@ if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs
     -only-testing:PagefinTests/PrivateWebPolicyTests \
     -only-testing:PagefinTests/PrivateWebTests \
     -only-testing:PagefinTests/PrivateWebFaceIDTests \
+    -only-testing:PagefinTests/PrivateProfileTests \
     -only-testing:PagefinTests/FaceIDPreferenceTests \
     -only-testing:PagefinTests/PINPauseTests \
     -only-testing:PagefinUITests/AppearanceTests/testSettingsSpacingChoices \

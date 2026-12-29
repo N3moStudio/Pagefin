@@ -251,3 +251,55 @@ final class PrivateWebUITests: XCTestCase {
         closeBrowser()
     }
 }
+
+extension PrivateWebUITests {
+    @MainActor func testFilterEditPreservesDraftAndNamedProfile() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-PrivateWebFixture"]
+        app.launchEnvironment["PagefinTestKey"] = UUID().uuidString
+        app.launch()
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            element.tap()
+        }
+        tap(app.tabBars.buttons["Settings"])
+        let about = app.buttons["about"]
+        if !about.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
+        tap(about)
+        tap(app.buttons["openPrivate"])
+        for i in 0...1 {
+            for n in [2, 3, 4, 5] { tap(app.buttons["privateKey" + String(n)]) }
+            if i == 0 { tap(app.buttons["privateNext"]) }
+        }
+        let accounts = app.buttons["privateAccounts"]
+        let draft = app.webViews.buttons["Unsaved sample"].firstMatch
+        tap(app.webViews.buttons["Prepare draft"].firstMatch)
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        tap(accounts)
+        tap(app.buttons["Edit account"])
+        let field = app.textFields["privateAccountName"].firstMatch
+        tap(field)
+        field.typeText("Work")
+        tap(app.buttons["savePrivateName"])
+        XCTAssertTrue(accounts.wait(for: \.label, toEqual: "Work", timeout: 20))
+        tap(accounts)
+        tap(app.buttons["Instagram view"])
+        let grayscale = app.switches["privateGrayscale"].firstMatch
+        XCTAssertTrue(grayscale.waitForExistence(timeout: 20))
+        grayscale.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(grayscale.value as? String, "1")
+        tap(app.buttons["saveInstagramView"])
+        XCTAssertTrue(accounts.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["webNotice"].exists)
+        tap(accounts)
+        tap(app.buttons["Edit account"])
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        XCTAssertEqual(field.value as? String, "Work")
+        let screen = XCTAttachment(screenshot: app.screenshot())
+        screen.name = "Private account settings"
+        screen.lifetime = .keepAlways
+        add(screen)
+    }
+}

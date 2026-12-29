@@ -24,6 +24,7 @@ actor PrivateWebVault {
         var key: AccessKey
         var attempts = PINAttempts()
         var profiles = [UUID()]
+        var retiredProfiles: Set<UUID>?
         var pause: PINPause?
         // Missing fields on an older installation leave Face ID disabled.
         var faceID: FaceIDPreference?
@@ -42,8 +43,73 @@ actor PrivateWebVault {
     struct Preferences: Codable, Equatable, Sendable {
         var lastProfile: UUID?
         var views: [UUID: InstagramFocus] = [:]
+        var names: [UUID: String]?
 
         func view(for profile: UUID) -> InstagramFocus { views[profile] ?? InstagramFocus() }
+
+        func name(for profile: UUID, in profiles: [UUID]) -> String {
+            names?[profile] ?? "Account \((profiles.firstIndex(of: profile) ?? 0) + 1)"
+        }
+    }
+
+    enum NameFailure: LocalizedError {
+        case duplicate
+        var errorDescription: String? { "Choose a different name for this account." }
+    }
+
+    func rename(_ profile: UUID, to name: String, in unlocked: [UUID]) throws -> Preferences {
+        guard var record = try read(), record.profiles == unlocked, record.pause == nil, unlocked.contains(profile)
+        else { throw Failure.unavailable }
+        var settings = record.preferences ?? Preferences()
+        var names = settings.names ?? [:]
+        let clean = String(name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(28))
+        if !clean.isEmpty {
+            let duplicate = unlocked.contains { other in
+                other != profile
+                    && clean.localizedCaseInsensitiveCompare(settings.name(for: other, in: unlocked)) == .orderedSame
+            }
+            guard !duplicate else { throw NameFailure.duplicate }
+        }
+        names[profile] = clean.isEmpty ? nil : clean
+        settings.names = names.isEmpty ? nil : names
+        record.preferences = settings
+        try write(record)
+        return settings
+    }
+
+    // Commit a fresh profile ID before requesting website data removal. Even if
+    // iOS suspends the process during cleanup, the old sign-in cannot reopen.
+    func retire(_ profile: UUID, remove: Bool, in unlocked: [UUID]) throws {
+        guard var record = try read(), record.profiles == unlocked, record.pause == nil,
+            let index = unlocked.firstIndex(of: profile), !remove || unlocked.count > 1
+        else { throw Failure.unavailable }
+        var settings = record.preferences ?? Preferences()
+        let view = settings.views.removeValue(forKey: profile)
+        let name = settings.names?.removeValue(forKey: profile)
+        if remove {
+            record.profiles.remove(at: index)
+        } else {
+            let replacement = UUID()
+            record.profiles[index] = replacement
+            settings.views[replacement] = view
+            settings.names?[replacement] = name
+        }
+        if settings.lastProfile == profile {
+            settings.lastProfile = remove ? record.profiles.first : record.profiles[index]
+        }
+        record.preferences = settings
+        record.retiredProfiles = (record.retiredProfiles ?? []).union([profile])
+        try write(record)
+    }
+
+    func pendingRemoval() throws -> Set<UUID> {
+        guard let record = try read() else { return [] }
+        return (record.retiredProfiles ?? []).subtracting(record.profiles)
+    }
+
+    func removed(_ id: UUID) throws {
+        guard var record = try read(), record.retiredProfiles?.remove(id) != nil else { return }
+        try write(record)
     }
 
     func preferences(for unlocked: [UUID]) throws -> Preferences {

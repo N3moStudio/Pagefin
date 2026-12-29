@@ -5,12 +5,13 @@ struct InstagramOptions: View {
     @State private var draft: InstagramFocus
     @State private var preset: InstagramFocus.Preset
     @State private var custom: Set<InstagramFocus.Feature>
-    let account: Int
+    let account: String
     let cancel: () -> Void
     let save: (InstagramFocus) -> Void
 
-    init(current: InstagramFocus, account: Int, cancel: @escaping () -> Void, save: @escaping (InstagramFocus) -> Void)
-    {
+    init(
+        current: InstagramFocus, account: String, cancel: @escaping () -> Void, save: @escaping (InstagramFocus) -> Void
+    ) {
         _draft = State(initialValue: current)
         _preset = State(initialValue: InstagramFocus.Preset.allCases.first { $0.hidden == current.hidden } ?? .custom)
         _custom = State(initialValue: current.hidden)
@@ -34,9 +35,9 @@ struct InstagramOptions: View {
                     }
                     Toggle(isOn: $draft.grayscale) {
                         Label("Grayscale", systemImage: "circle.lefthalf.filled")
-                    }
+                    }.accessibilityIdentifier("privateGrayscale")
                 } header: {
-                    Text("Account \(account)")
+                    Text(account)
                 } footer: {
                     if draft.messagesOnly {
                         Text("Open the inbox directly. Turn this off to restore your previous choices.")
@@ -76,7 +77,7 @@ struct InstagramOptions: View {
                     Text("Hide on Instagram")
                 } footer: {
                     Text(
-                        "These filters change what you see in Pagefin. Some items may still appear as Instagram changes. Saving changes reopens your start page."
+                        "Filters update this page in place. If you hide the page you’re on, Pagefin opens your start page. Some items may still appear as Instagram changes."
                     )
                 }
             }

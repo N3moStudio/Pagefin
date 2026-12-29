@@ -1,6 +1,11 @@
 import Foundation
 
 extension InstagramFocus {
+    /// The per-document cleanup handle lives only in WebKit's isolated client world.
+    static let resetPresentation = "globalThis.__pagefinReset?.();"
+
+    var liveUpdate: String { presentationScript ?? Self.resetPresentation }
+
     /// Runs in WebKit's isolated client world. No bridge, network requests,
     /// credential access, persistence, analytics or inspection of conversations.
     var presentationScript: String? {
@@ -44,8 +49,8 @@ extension InstagramFocus {
         if options.contains(.counts) {
             rules.append(
                 """
-                article :is(a[href$="/liked_by/"], [aria-label$=" likes" i], [aria-label$=" comments" i]),
-                [data-pf-count] { display:none !important }
+                [data-pf-page="home"] article :is(a[href$="/liked_by/"], [aria-label$=" likes" i], [aria-label$=" comments" i]),
+                :is([data-pf-page="home"],[data-pf-page="post"]) [data-pf-count] { display:none !important }
                 """)
         }
         if options.contains(.suggestions) {
@@ -65,13 +70,19 @@ extension InstagramFocus {
                 """)
         }
         let css = rules.joined(separator: "\n")
-        return #"""
+        return Self.resetPresentation + "\n" + #"""
             (() => {
               if (location.protocol !== 'https:' ||
                   !['www.instagram.com', 'instagram.com', 'm.instagram.com'].includes(location.hostname)) return;
               const sheet = new CSSStyleSheet();
               sheet.replaceSync(\#(String(reflecting: css)));
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+              const removeSheet = () => {
+                document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== sheet);
+                delete globalThis.__pagefinReset;
+              };
+              globalThis.__pagefinReset = removeSheet;
+              if (\#(options.isEmpty)) return;
               const inboxOnly = \#(messagesOnly);
               const suggestions = \#(options.contains(.suggestions));
               const counts = \#(options.contains(.counts));
@@ -86,25 +97,30 @@ extension InstagramFocus {
                   (hideReels && /^\/reels?(\/|$)/i.test(path)) ||
                   (hideStories && /^\/stories(\/|$)/i.test(path));
               }
-              document.addEventListener('click', event => {
+              function preventHiddenLink(event) {
                 const link = event.target.closest?.('a[href]');
                 if (link && link.origin === location.origin && blocked(link.pathname)) {
                   event.preventDefault();
                   event.stopImmediatePropagation();
                 }
-              }, true);
+              }
+              document.addEventListener('click', preventHiddenLink, true);
+              const dirty = new Set();
+              let pending = 0;
               let path, inspectArticles = false;
               function route() {
                 if (!document.documentElement || path === location.pathname) return;
                 path = location.pathname;
                 const page = path === '/' ? 'home' : direct.test(path) ? 'direct' :
-                  /^\/explore\/?$/i.test(path) ? 'explore' : 'other';
+                  /^\/explore\/?$/i.test(path) ? 'explore' : /^\/p\//i.test(path) ? 'post' : 'other';
                 document.documentElement.dataset.pfPage = page;
-                inspectArticles = (counts || (suggestions && page === 'home')) &&
-                  page !== 'direct' && !auth.test(path);
+                dirty.clear();
+                inspectArticles = ((counts || suggestions) && page === 'home') || (counts && page === 'post');
                 if (blocked(path)) {
                   inspectArticles = false;
                   location.replace('/direct/inbox/');
+                } else if (inspectArticles) {
+                  document.querySelectorAll('article').forEach(mark);
                 }
               }
               // Classify only public UI labels in rendered post controls. Never
@@ -117,30 +133,52 @@ extension InstagramFocus {
                 }
                 if (counts) {
                   article.querySelectorAll('a[href*="/comments/"], span[role="button"], [role="button"] > span, a[href^="/p/"] > span').forEach(el => {
-                    if (el.childElementCount === 0) el.toggleAttribute('data-pf-count',
+                    el.toggleAttribute('data-pf-count', el.childElementCount === 0 &&
                       /^(view all )?[\d,.\s]+[km]?\s+(likes?|comments?)$/i.test(el.textContent.trim()));
                   });
                 }
               }
-              new MutationObserver(changes => {
+              function flush() {
+                pending = 0;
+                route();
+                if (inspectArticles) dirty.forEach(article => {
+                  if (article.isConnected) mark(article);
+                });
+                dirty.clear();
+              }
+              const observer = new MutationObserver(changes => {
                 route();
                 if (!inspectArticles) return;
-                const changed = new Set();
                 for (const change of changes) {
-                  const article = change.target.closest?.('article');
-                  if (article) changed.add(article);
+                  const target = change.target.nodeType === 1 ? change.target : change.target.parentElement;
+                  const article = target?.closest('article');
+                  if (article) dirty.add(article);
                   else for (const node of change.addedNodes) {
                     if (node.nodeType !== 1) continue;
-                    if (node.matches('article')) changed.add(node);
-                    else node.querySelectorAll('article').forEach(item => changed.add(item));
+                    if (node.matches('article')) dirty.add(node);
+                    else node.querySelectorAll('article').forEach(item => dirty.add(item));
                   }
                 }
-                changed.forEach(mark);
-              }).observe(document, {childList: true, subtree: true});
+                if (dirty.size && !pending) pending = requestAnimationFrame(flush);
+              });
+              observer.observe(document, {childList: true, subtree: true, characterData: counts || suggestions});
               addEventListener('popstate', route);
               addEventListener('pageshow', route);
+              globalThis.__pagefinReset = () => {
+                observer.disconnect();
+                if (pending) cancelAnimationFrame(pending);
+                dirty.clear();
+                removeEventListener('popstate', route);
+                removeEventListener('pageshow', route);
+                document.removeEventListener('click', preventHiddenLink, true);
+                document.documentElement?.removeAttribute('data-pf-page');
+                document.querySelectorAll('[data-pf-count],[data-pf-suggested]').forEach(item => {
+                  item.removeAttribute('data-pf-count');
+                  item.removeAttribute('data-pf-suggested');
+                });
+                removeSheet();
+              };
               route();
-              if (inspectArticles) document.querySelectorAll('article').forEach(mark);
             })();
             """#
     }

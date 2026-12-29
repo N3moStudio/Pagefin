@@ -14,7 +14,8 @@ function scripts() {
       'import Foundation',
       'var views = ["gray": InstagramFocus(grayscale: true), "inbox": InstagramFocus(messagesOnly: true)]',
       'for item in InstagramFocus.Feature.allCases { views[item.rawValue] = InstagramFocus(hidden: [item]) }',
-      'let scripts = views.compactMapValues { $0.presentationScript }',
+      'var scripts = views.compactMapValues { $0.presentationScript }',
+      'scripts["reset"] = InstagramFocus().liveUpdate',
       'FileHandle.standardOutput.write(try JSONEncoder().encode(scripts))'
     ].join('\n'))
     const binary = join(dir, 'render')
@@ -41,7 +42,9 @@ const fixture = [
 async function check(engine, executablePath, variants) {
   const browser = await engine.launch(executablePath ? { executablePath } : {})
   try {
+    await checkLiveUpdates(browser, variants, engine.name())
     for (const [kind, script] of Object.entries(variants)) {
+      if (kind === 'reset') continue
       const page = await browser.newPage({ isMobile: true, serviceWorkers: 'block' })
       const errors = []
       page.on('pageerror', err => errors.push(err.message))
@@ -95,7 +98,7 @@ async function check(engine, executablePath, variants) {
             item.innerHTML = '<header><span>Suggested post</span></header>'
             document.querySelector('main').append(item)
           })
-          await visible('dynamic', false)
+          await page.locator('#dynamic').waitFor({state: 'hidden', timeout: 2500})
           await go('direct/t/sample/')
           await visible('suggested', true)
         }
@@ -112,9 +115,56 @@ async function check(engine, executablePath, variants) {
   }
 }
 
+// Only synthetic markup, with every page request intercepted. Count the work
+// for one post receiving many distinct changes within the same display frame.
+async function checkLiveUpdates(browser, scripts, engine) {
+  const page = await browser.newPage({isMobile: true, serviceWorkers: 'block'})
+  let loads = 0
+  await page.route('**/*', route => {
+    if (route.request().isNavigationRequest()) loads++
+    return route.fulfill({contentType: 'text/html', body: fixture})
+  })
+  await page.goto('https://www.instagram.com/')
+  await page.fill('#search', 'draft still here')
+  await page.evaluate(scripts['Like and comment counts'])
+  const reads = await page.evaluate(async () => {
+    const post = document.querySelector('#post')
+    const query = post.querySelectorAll.bind(post)
+    let reads = 0
+    post.querySelectorAll = selector => { reads++; return query(selector) }
+    for (let i = 0; i < 64; ++i) {
+      post.append(document.createElement('div'))
+      await Promise.resolve()
+    }
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return reads
+  })
+  console.log(engine, 'post checks for 64 mutations:', reads)
+  assert.equal(reads, 1)
+  await page.evaluate(() => { document.querySelector('#comments').firstChild.data = 'Reply' })
+  await page.locator('#comments').waitFor({state:'visible',timeout:2500})
+  for (const key of ['Reels', 'Suggested posts', 'Like and comment counts', 'gray']) {
+    await page.evaluate(scripts[key])
+    assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), 1)
+    assert.equal(await page.locator('#reels').isVisible(), key !== 'Reels')
+  }
+  await page.evaluate(scripts['Like and comment counts'])
+  await page.evaluate(() => {
+    history.pushState({}, '', '/direct/t/sample/')
+    document.body.append(document.createElement('section'))
+  })
+  assert.equal(await page.locator('#likes').isVisible(), true)
+  await page.evaluate(scripts.reset)
+  assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), 0)
+  assert.equal(await page.evaluate(() => document.querySelectorAll('[data-pf-count],[data-pf-page],[data-pf-suggested]').length), 0)
+  assert.equal(await page.locator('#search').inputValue(), 'draft still here')
+  assert.equal(loads, 1)
+  await page.close()
+}
+
 async function main() {
   const variants = scripts()
-  assert.equal(Object.keys(variants).length, 8)
+  assert.equal(Object.keys(variants).length, 9)
   await check(webkit, process.env.WEBKIT_PATH, variants)
   await check(chromium, process.env.CHROMIUM_PATH, variants)
 }

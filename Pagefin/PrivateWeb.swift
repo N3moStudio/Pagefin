@@ -135,7 +135,7 @@ struct PrivateWebSession: View {
     @State private var selected: UUID?
     @State private var error: String?
     @State private var working = false
-    @State private var showClear = false
+    @State private var editingAccount = false
     @State private var connection = WebConnection()
 
     private enum Stage: String {
@@ -148,7 +148,7 @@ struct PrivateWebSession: View {
     }
 
     private var vault: PrivateWebVault { .shared }
-    private var editing: Bool { editingPause || editingView || editingFaceID }
+    private var editing: Bool { editingPause || editingView || editingFaceID || editingAccount }
 
     var body: some View {
         ZStack {
@@ -156,7 +156,14 @@ struct PrivateWebSession: View {
                 browser(selected)
                     .allowsHitTesting(!editing)
                     .accessibilityHidden(editing)
-                if editingFaceID {
+                if editingAccount {
+                    PrivateAccountSettings(
+                        fallback: "Account \((profiles.firstIndex(of: selected) ?? 0) + 1)",
+                        canRemove: profiles.count > 1, name: preferences.names?[selected] ?? "",
+                        cancel: { editingAccount = false }, save: renameAccount, retire: retireAccount
+                    )
+                    .background(look.background.ignoresSafeArea())
+                } else if editingFaceID {
                     PrivateFaceIDSettings(
                         length: pinLength, current: faceIDPreference?.window, available: faceIDAvailable,
                         cancel: { editingFaceID = false }, enable: enableFaceID, disable: disableFaceID
@@ -165,7 +172,7 @@ struct PrivateWebSession: View {
                 } else if editingView {
                     InstagramOptions(
                         current: preferences.view(for: selected),
-                        account: (profiles.firstIndex(of: selected) ?? 0) + 1,
+                        account: preferences.name(for: selected, in: profiles),
                         cancel: { editingView = false }
                     ) { changed in
                         editingView = false
@@ -226,6 +233,7 @@ struct PrivateWebSession: View {
                 self.error = error.localizedDescription
             }
         }
+        .task { await Self.cleanRetiredProfiles() }
         .task(id: faceIDPreference) {
             guard let preference = faceIDPreference, case .timed(_, let end) = preference.window else { return }
             while !Task.isCancelled, gate.visit == visit {
@@ -420,8 +428,38 @@ struct PrivateWebSession: View {
                 let updated = try await vault.select(id, view: settings, in: profiles)
                 guard gate.visit == visit else { return }
                 preferences = updated
+                if selected == id, let settings, connection.apply(settings) { return }
                 switchTo(id)
             } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func renameAccount(_ name: String) async throws {
+        guard gate.visit == visit, let selected, editingAccount else { throw CancellationError() }
+        preferences = try await vault.rename(selected, to: name, in: profiles)
+        editingAccount = false
+    }
+
+    private func retireAccount(_ remove: Bool) async throws {
+        guard gate.visit == visit, let selected, editingAccount else { throw CancellationError() }
+        try await vault.retire(selected, remove: remove, in: profiles)
+        if gate.visit == visit { gate.close() }
+        // Wait for SwiftUI to release the old view. If WebKit is still using
+        // the store, the next Private Web visit retries this cleanup.
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            await Self.cleanRetiredProfiles()
+        }
+    }
+
+    private static func cleanRetiredProfiles() async {
+        let vault = PrivateWebVault.shared
+        guard let ids = try? await vault.pendingRemoval(), !ids.isEmpty else { return }
+        for id in ids {
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: id)
+                try await vault.removed(id)
+            } catch { continue }
         }
     }
 
@@ -438,11 +476,13 @@ struct PrivateWebSession: View {
                 Button("Reload", systemImage: "arrow.clockwise") { connection.reload() }
             }
             Section("Accounts on this iPhone") {
-                ForEach(Array(profiles.enumerated()), id: \.element) { index, id in
+                ForEach(profiles, id: \.self) { id in
                     Button {
                         activate(id)
                     } label: {
-                        Label("Account \(index + 1)", systemImage: current == id ? "checkmark" : "person")
+                        Label(
+                            preferences.name(for: id, in: profiles), systemImage: current == id ? "checkmark" : "person"
+                        )
                     }
                 }
                 Button("Add account", systemImage: "person.badge.plus") {
@@ -482,28 +522,20 @@ struct PrivateWebSession: View {
                     switchTo(nil)
                 }
             }
-            Button("Clear this sign-in", systemImage: "trash", role: .destructive) { showClear = true }
+            if pause == nil {
+                Button("Edit account", systemImage: "person.crop.circle") {
+                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+                    editingAccount = true
+                }
+            }
         } label: {
             Image(systemName: pause == nil ? "ellipsis" : "lock.open.fill")
                 .font(.body.weight(.semibold)).frame(width: 34, height: 34)
         }
         .buttonStyle(.glass).buttonBorderShape(.circle).disabled(working)
-        .accessibilityLabel("Account \((profiles.firstIndex(of: current) ?? 0) + 1)")
+        .accessibilityLabel(preferences.name(for: current, in: profiles))
         .accessibilityHint(pause == nil ? "Private web menu" : "Private web menu, PIN paused")
         .accessibilityIdentifier("privateAccounts")
-        .confirmationDialog(
-            "Clear this account on this iPhone?", isPresented: $showClear, titleVisibility: .visible
-        ) {
-            Button("Clear sign-in", role: .destructive) {
-                let store =
-                    connection.view?.configuration.websiteDataStore ?? WKWebsiteDataStore(forIdentifier: current)
-                gate.close()
-                store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Clears this profile’s website data and returns to Library. Other profiles stay signed in.")
-        }
     }
 
     private func switchTo(_ profile: UUID?) {
@@ -523,7 +555,20 @@ struct PrivateWebSession: View {
                 Label(connection.origin, systemImage: "lock.fill").font(.footnote).padding(6)
             }
             if let notice = error ?? connection.notice {
-                Text(notice).font(.footnote).padding(8).accessibilityIdentifier("webNotice")
+                HStack {
+                    Text(notice).font(.footnote).accessibilityIdentifier("webNotice")
+                    Spacer(minLength: 4)
+                    if error == nil && connection.canRetry {
+                        Button("Retry") { connection.reload() }.buttonStyle(.bordered)
+                            .accessibilityIdentifier("privateRetryLoad")
+                    }
+                    Button {
+                        error = nil
+                        connection.notice = nil
+                    } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Dismiss notice")
+                }.padding(.leading, 12)
             }
             AccountWebView(profile: profile, gate: gate, visit: visit, connection: connection)
                 .id(ObjectIdentifier(connection))
@@ -553,6 +598,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     var loading = true
     var canGoBack = false
     var notice: String?
+    var canRetry = false
     var focus = InstagramFocus()
 
     private var fixture: Bool {
@@ -564,14 +610,42 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         #endif
     }
 
+    /// Update both this document and future navigations. Keeping the same
+    /// web view preserves scroll position, history and drafts on allowed pages.
+    func apply(_ settings: InstagramFocus) -> Bool {
+        guard let view, let url = view.url, settings.permitsPage(url) else { return false }
+        if fixture && settings.startURL != focus.startURL { return false }
+        focus = settings
+        let controller = view.configuration.userContentController
+        controller.removeAllUserScripts()
+        installFilters(in: controller)
+        view.evaluateJavaScript(settings.liveUpdate, in: nil, in: .defaultClient) { [weak self] result in
+            guard case .failure = result, let self, self.focus == settings else { return }
+            self.canRetry = true
+            self.notice = "Filters saved. Reload to apply them to this page."
+        }
+        return true
+    }
+
+    func installFilters(in controller: WKUserContentController) {
+        if let script = focus.presentationScript {
+            controller.addUserScript(
+                WKUserScript(
+                    source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
+    }
+
     func reload() {
         guard let view else { return }
+        notice = nil
+        canRetry = false
         #if DEBUG && targetEnvironment(simulator)
         if fixture {
             view.loadHTMLString(
                 """
                 <html><head><meta name="viewport" content="width=device-width"></head>
                 <body><p>Local private browser fixture</p>
+                <button onclick="this.textContent='Unsaved sample'">Prepare draft</button>
                 <p>\(focus.opensInbox ? "Inbox fixture" : "Home fixture")</p>
                 <nav><a href="/reels/">Sample Reels</a><a href="/direct/inbox/">Messages</a></nav>
                 </body></html>
@@ -601,6 +675,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         }
         guard permitted(action.request.url) else {
             loading = false
+            canRetry = false
             notice =
                 action.request.url.map(PrivateWebPolicy.allows) == true
                 ? "Hidden by your Instagram view settings." : "External links stay closed in private web."
@@ -621,6 +696,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     ) {
         guard !response.isForMainFrame || permitted(response.response.url) else {
             loading = false
+            canRetry = false
             notice = "This destination is outside your private view."
             decisionHandler(.cancel)
             return
@@ -630,6 +706,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         loading = true
+        canRetry = false
         notice = nil
     }
 
@@ -645,7 +722,8 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     private func failed(_ error: Error) {
         loading = false
         if (error as NSError).code != NSURLErrorCancelled && notice == nil {
-            notice = "This page couldn’t load. Check your connection and tap Reload."
+            canRetry = true
+            notice = "Couldn’t load the page. Check your connection."
         }
     }
 
@@ -655,7 +733,8 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loading = false
-        notice = "The page closed. Tap Reload to try again."
+        canRetry = true
+        notice = "The page closed unexpectedly."
     }
 }
 
@@ -668,11 +747,7 @@ private struct AccountWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
-        if let script = connection.focus.presentationScript {
-            config.userContentController.addUserScript(
-                WKUserScript(
-                    source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
-        }
+        connection.installFilters(in: config.userContentController)
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = false
         config.allowsAirPlayForMediaPlayback = false
