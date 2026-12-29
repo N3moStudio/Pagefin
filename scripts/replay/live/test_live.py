@@ -8,6 +8,43 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+from conditions import BLOCKED, GAPS, PANEL_SEEDS, TARGETS, check_results, grade, samples
+
+
+class ScoringTests(unittest.TestCase):
+    def test_overlap_alone_cannot_pass_a_clipped_margin(self):
+        page = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        clipped = [(.05, 0), (1, 0), (1, 1), (.05, 1)]
+        self.assertEqual(grade(page, page), ("good", 1))
+        result, iou = grade(clipped, page)
+        self.assertGreater(iou, .90)
+        self.assertEqual(result, "clipped")
+
+    def test_motion_and_reflection_require_recovery(self):
+        for kind, blocked in [("motion", 5), ("reflection", 6), ("glare", 12)]:
+            valid = [truth is not None for _, truth in samples(kind, 600)]
+            self.assertEqual(valid, [False] * blocked + [True] * (12 - blocked))
+
+    def test_empty_or_silent_runs_cannot_pass(self):
+        rows = [
+            dict(clip=f"{kind}/{i}", samples=12, result="good" if kind in TARGETS else "clear",
+                 captures=int(kind in TARGETS), incorrect=0, extra=0)
+            for kind in TARGETS + BLOCKED for i in range(600, 612)
+        ]
+        for name in ("standalone-card", "panel-edge", "panel-lines"):
+            target = name == "standalone-card"
+            rows.extend(dict(clip=f"{name}/{gap:+d}-{i}", samples=7, result="good" if target else "clear",
+                             captures=int(target), incorrect=0, extra=0)
+                        for gap in GAPS for i in PANEL_SEEDS)
+        check_results(rows, 0)
+        for invalid in [[], rows[:-1], [rows[1]] + rows[1:],
+                        [dict(rows[0], samples=11)] + rows[1:],
+                        [dict(rows[0], result="skipped", captures=0)] + rows[1:],
+                        [dict(rows[0], extra=1)] + rows[1:],
+                        rows[:-1] + [dict(rows[-1], captures=1)]]:
+            with self.assertRaises(ValueError):
+                check_results(invalid, 0)
+
 
 def printed(background=55, paper=215, shift=0):
     image = np.full((768, 432), background, np.uint8)

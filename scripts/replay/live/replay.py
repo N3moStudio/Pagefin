@@ -36,7 +36,7 @@ COLUMNS = [
 ]
 
 
-def run(binary, source, name, sequence, *, book=False):
+def run(binary, source, name, sequence, *, book=False, grade=score):
     report = {
         "source": source,
         "clip": name,
@@ -76,7 +76,7 @@ def run(binary, source, name, sequence, *, book=False):
             ]
             if len(points) != 4:
                 raise RuntimeError("Shutter fired without a complete outline")
-            kind, iou = ("false", None) if label is None else score(points, label)
+            kind, iou = ("false", None) if label is None else grade(points, label)
             if report["captures"] == 0:
                 report.update(first=index, result=kind, iou=iou)
             else:

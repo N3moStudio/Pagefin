@@ -5,6 +5,7 @@ on:
       - 'Pagefin/*Camera*.swift'
       - 'Pagefin/Live*.swift'
       - 'Pagefin/Core/LiveShutter.swift'
+      - 'Pagefin/Core/BookPrint.swift'
       - 'Pagefin/PaperDetector.*'
       - 'PagefinTests/Replay/**'
       - 'scripts/replay/**'
@@ -18,7 +19,7 @@ permissions:
 jobs:
   camera:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,6 +39,13 @@ jobs:
           python scripts/replay/live/benchmark.py "$RUNNER_TEMP/portrait" --out build/camera
       - name: Check shaded, low-contrast desks against paired blank scenes
         run: python scripts/replay/live/contrast.py "$RUNNER_TEMP/portrait" --out build/camera/contrast.csv
+      - name: Reject inner panels and preserve genuine cards
+        run: |
+          python scripts/replay/live/faint_cards.py "$RUNNER_TEMP/portrait" --out build/camera/faint-cards.csv
+          python scripts/replay/live/faint_cards.py "$RUNNER_TEMP/portrait" --stress --out build/camera/faint-stress.csv
+          python scripts/replay/live/noise.py "$RUNNER_TEMP/portrait" --out build/camera/noise.csv
+      - name: Require whole pages and receipts under mixed conditions
+        run: python scripts/replay/live/conditions.py "$RUNNER_TEMP/portrait" --out build/camera/conditions.csv
       - name: Save per-scene results
         if: always()
         uses: actions/upload-artifact@v7
