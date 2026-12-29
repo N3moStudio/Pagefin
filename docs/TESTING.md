@@ -24,7 +24,13 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
+## Build 14 verification
+
+Linux passed 101 Swift tests, 2,500 page operations and the portable camera checks. The [camera workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52425475685) also passed. For measurements of the display filters in WebKit and Chromium and the 450-page search comparison, see [the build guide](BUILD14.md#performance-checks).
+
 ## Build 13 verification
+
+The [full main run](https://github.com/N3moStudio/Pagefin/actions/runs/52420298615) on `ebd2f22` passed 161 unit and processing tests, 22 UI tests and the additional dark appearance run with Xcode 26.6. The unsigned arm64 app, widget and share extension all report version 0.1, build 13 and require iPhoneOS 26.0 or later. The SHA-256 of `Pagefin-0.1-13-unsigned.ipa` is `58407e06d3b97e66675b2085490e781ff1901a380899fbb779d9c8d043fb05cd`.
 
 The [focused iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52410025591) at `39395d8` compiled the unsigned release using Xcode 26.3. It passed 17 tests of the PIN, Keychain and web policies, and three UI tests. The tests cover an expired prompt, clock rollback, changed enrollment, failure delays, PIN changes and a PIN pause. The UI test simulated cancellation and a successful retry, switched to PIN only and opened the original local profile with the same PIN. [Simulator screenshots](PRIVATE-WEB.md#build-13-simulator-screens)
 

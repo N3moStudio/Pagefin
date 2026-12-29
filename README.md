@@ -14,6 +14,14 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
+## Build 14 · Reading, search and recovery
+
+Tap a scan in review to read it full screen. Pinch or double-tap to zoom. Search in Library or Tools opens the first page containing the matching text. You can retry a camera interruption without discarding the pages already staged by Pagefin Experimental.
+
+**Settings → Appearance → Hide app preview** is on by default. Private Web supports local account labels, one-tap retry after a network failure and display changes that preserve the current page when allowed.
+
+[Guide and testing limits](docs/BUILD14.md) · [Private Web](docs/PRIVATE-WEB.md) · [Test results](docs/TESTING.md#build-14-verification)
+
 ## Build 13 · Face ID for Private Web
 
 Unlock [Private Web](docs/PRIVATE-WEB.md#choose-face-id-or-pin) and tap **… → Face ID & PIN**. Choose how long to try Face ID first, or keep using just your PIN. Each visit still asks you to authenticate unless you separately pause the PIN.

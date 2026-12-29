@@ -1,4 +1,4 @@
-# Private Web · build 13
+# Private Web · build 14
 
 ## Open Private Web
 
@@ -21,7 +21,7 @@ Pagefin uses Apple's biometric authentication prompt. It stores an app-specific 
 
 ## Choose what you see
 
-Open the floating **…** menu and choose **Instagram view**. Each account keeps its own settings. **Done** reopens your start page if you made changes, so finish any draft first.
+Open the floating **…** menu and choose **Instagram view**. Each account keeps its own settings. **Done** updates display filters on the current page when it is still allowed. Choosing a mode that excludes the page opens the new start page. Finish any draft before changing accounts or switching away from a page. If a page fails to load, use **Retry** next to the message.
 
 | Choice | What changes |
 | --- | --- |
@@ -37,13 +37,18 @@ These are optional display filters within Pagefin. They do not change the instal
 
 ## Switch accounts
 
-Use **Add account** for a separate persistent WebKit profile. Choose a numbered account to switch. Pagefin remembers the last profile you selected. **Clear this sign-in** clears that profile’s local website data and returns to Library. The other profiles stay separate.
+Use **Add account** for a separate persistent WebKit profile. Choose an account in **…** to switch. Pagefin remembers the last one you selected. Open **Edit account** to give a profile a local name such as Work. Leave the name blank to restore its number. Profile editing is unavailable during a PIN pause.
+
+* **Clear sign-in** disconnects the old local web session and returns to Library. The account slot keeps its name and display settings.
+* **Remove account** also removes those settings and the slot. This is available when more than one profile exists. Neither operation deletes the Instagram account itself.
+
+Pagefin retires the old store identifier before asking WebKit to delete its data. If WebKit is busy or iOS interrupts removal, Pagefin retries on the next Private Web visit. Other profiles keep their own website data.
 
 ## PIN and leaving the app
 
 **Change PIN** sets a new PIN for this private space. **Pause PIN** offers hours and minutes, a specific local date and time, or a manual pause. Confirm the pause with your current PIN. **Anyone using your unlocked phone can open every profile during a pause.** The menu changes to an open lock. Choose **Turn PIN On** to end a pause early. This closes Private Web. PIN changes are disabled during a pause.
 
-Close Private Web from the menu, swipe home or open the app switcher to return to Library. Interruptions that make the app inactive close the view even during a PIN pause. A timed pause also closes the active view when it expires. WebKit may keep you signed in between visits. An unfinished post or challenge may need to be restarted.
+Close Private Web from the menu, swipe home or open the app switcher to return to Library. Interruptions that make the app inactive close an open browser even during a PIN pause. A timed pause also closes the active view when it expires. WebKit may keep you signed in between visits. An unfinished post or challenge may need to be restarted. **Hide app preview** under Appearance controls the whole app’s switcher cover. Turning it off leaves Private Web’s separate relock behavior intact.
 
 The PIN gates access through Pagefin. It does not encrypt website content or hide activity from the site, network, iOS or a screen recording. A device-only Keychain record keeps a salted verifier, PIN length, failed-attempt counter, optional pause, random profile identifiers and view choices. Attempts are delayed after five consecutive failures. These settings and website data stay out of scan backups, OCR, search and diagnostics. Opening the scanner does not load the website.
 
