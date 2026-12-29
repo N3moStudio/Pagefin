@@ -1149,6 +1149,26 @@ extension PagefinTests {
         }
     }
 
+    func testSamePrintWithShiftAndExposureVariationCannotTriggerATurn() {
+        var original = [Int]()
+        var shifted = [Int](repeating: 0, count: 16 * 24)
+        for y in 0..<24 {
+            for x in 0..<16 {
+                let block = (2...12).contains(x) && y % 8 < 6 ? 29 : 3
+                let first = (7 * x + 11 * y + x * y) % 19 - 9
+                let second = (11 * x + 7 * y + x * y) % 19 - 9
+                original.append(max(0, block + 3 * first))
+                shifted[((y + 1) % 24) * 16 + x] = max(0, block + first + 3 * second)
+            }
+        }
+        XCTAssertFalse(BookPrint.changed(from: original, to: shifted, forPageTurn: true))
+        XCTAssertFalse(FrameChoice.matchesPrint(original, shifted))
+        var turn = PageTurn(reference: original)
+        for _ in 0..<3 { XCTAssertFalse(turn.update(nil, disrupted: true)) }
+        for _ in 0..<8 { XCTAssertFalse(turn.update(shifted, disrupted: false)) }
+        XCTAssertFalse(turn.ready)
+    }
+
     func testBookModeRejectsTransientDisruptionsAndSamePrint() {
         let a = (0..<384).map { $0.isMultiple(of: 3) ? 6 : 56 }
         let b = (0..<384).map { $0.isMultiple(of: 7) ? 54 : 3 }
@@ -1210,6 +1230,50 @@ extension PagefinTests {
         card.edgeScore = 62
         XCTAssertTrue(card.trusted)
     }
+    func testPrintAlignmentNeedsMarginEvidenceInTheCurrentWindow() {
+        var frame = LiveFrame(
+            corners: [
+                CGPoint(x: 0.2, y: 0.38), CGPoint(x: 0.8, y: 0.38),
+                CGPoint(x: 0.8, y: 0.62), CGPoint(x: 0.2, y: 0.62),
+            ], mode: 2, edgeScore: 48, light: 160, sharpness: 145, detail: 190, skew: 22, ink: 120,
+            marginSupport: 16)
+        XCTAssertNil(frame.problem)
+        XCTAssertFalse(frame.confirmsMargin)
+        var shutter = LiveShutter()
+        for i in 0..<8 { XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true)) }
+        XCTAssertEqual(shutter.guide, .contrast)
+        var clearer = frame
+        clearer.marginSupport = 20
+        XCTAssertTrue(shutter.update(clearer, at: 1, auto: true))
+        // A confirmed margin can support modest movement. Losing the outline
+        // or waiting too long clears that evidence.
+        shutter = LiveShutter()
+        XCTAssertFalse(shutter.update(clearer, at: 0, auto: true))
+        for i in 1...3 { XCTAssertEqual(shutter.update(frame, at: Double(i) / 8, auto: true), i == 3) }
+        XCTAssertFalse(shutter.update(frame, at: 0.5, auto: true))
+        XCTAssertFalse(shutter.update(clearer, at: 1, auto: true))
+        XCTAssertFalse(shutter.update(LiveFrame(), at: 1.1, auto: true))
+        for i in 10...14 { XCTAssertFalse(shutter.update(frame, at: Double(i) / 8, auto: true)) }
+        frame.marginSupport = 20
+        frame.skew = 50
+        XCTAssertFalse(frame.confirmsMargin)
+        frame.mode = 3
+        frame.edgeScore = 56
+        XCTAssertFalse(frame.confirmsMargin)
+    }
+
+    func testSmallSkewedLandscapeNeedsStrongEdgesEvenWithDensePrint() {
+        var frame = LiveFrame(
+            corners: [
+                CGPoint(x: 0.22, y: 0.375), CGPoint(x: 0.78, y: 0.375),
+                CGPoint(x: 0.78, y: 0.625), CGPoint(x: 0.22, y: 0.625),
+            ], mode: 1, edgeScore: 57, light: 160, sharpness: 170, detail: 210, skew: 60,
+            ink: 90, verifiedBorder: true)
+        XCTAssertFalse(frame.trusted)
+        frame.edgeScore = 65
+        XCTAssertTrue(frame.trusted)
+    }
+
     func testReceiptNeedsIndependentEdgesPrintAndFourSteadyFrames() {
         var receipt = LiveFrame(
             corners: [

@@ -96,7 +96,7 @@ enum BookPrint {
         return output
     }
 
-    static func changed(from reference: [Int], to sample: [Int]) -> Bool {
+    static func changed(from reference: [Int], to sample: [Int], forPageTurn: Bool = false) -> Bool {
         guard reference.count == rows * columns, sample.count == reference.count else { return false }
         var different = 0
         var x = 0
@@ -125,10 +125,15 @@ enum BookPrint {
                 // Shared margins can make different forms look alike, so
                 // require a strong match for broad layout. Matching fine
                 // features are more distinctive even at lower contrast.
-                if correlation(reference, sample, dx: dx, dy: dy) >= 0.90
-                    || correlation(first, second, dx: dx, dy: dy) >= 0.80
-                    || correlation(firstDetail, secondDetail, dx: dx, dy: dy) >= 0.45
-                {
+                if correlation(reference, sample, dx: dx, dy: dy) >= 0.90 { return false }
+                let layout = correlation(first, second, dx: dx, dy: dy)
+                if layout >= 0.80 { return false }
+                let detail = correlation(firstDetail, secondDetail, dx: dx, dy: dy)
+                if detail >= 0.45 { return false }
+                // Reframing can weaken both signals on the same sheet.
+                // For page turns only, require both near matches at the
+                // same offset. Never use this to substitute an older frame.
+                if forPageTurn && layout >= 0.75 && detail >= 0.35 {
                     return false
                 }
             }

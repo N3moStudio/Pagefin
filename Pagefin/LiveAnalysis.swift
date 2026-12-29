@@ -22,6 +22,6 @@ struct LiveAnalysis {
             glare: raw.glare != 0, detail: Int(raw.detail), skew: Int(raw.skew), ink: Int(raw.ink),
             confirmedCard: raw.confirmedCard != 0, verifiedBorder: raw.verifiedBorder != 0,
             quietMargin: raw.quietMargin != 0, extendedEdge: raw.extendedEdge != 0,
-            isolatedSheet: raw.isolatedSheet != 0)
+            isolatedSheet: raw.isolatedSheet != 0, marginSupport: Int(raw.marginSupport))
     }
 }

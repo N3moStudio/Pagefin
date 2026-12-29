@@ -23,6 +23,7 @@ struct LiveFrame: Sendable {
     var quietMargin = false
     var extendedEdge = false
     var isolatedSheet = false
+    var marginSupport = 0
 
     var coverage: Int {
         guard corners.count == 4 else { return 0 }
@@ -86,7 +87,11 @@ struct LiveFrame: Sendable {
         }
         // A squat landscape rectangle near the edge can include the desk
         // around a sheet. Require a strong fit or dense print for that shape.
-        if margin <= 100 && width > height && height > width * 0.72 && edgeScore < 64 && detail < 180 { return false }
+        if width > height, height > width * 0.72, edgeScore < 64,
+            (margin <= 100 && detail < 180) || (coverage < 200 && skew > 50)
+        {
+            return false
+        }
         // The detector checks all four sides of a faint, centered card in
         // the unamplified frame. Keep the same focus and stability window.
         if confirmedCard && mode == 1 && edgeScore >= 60 && width > height && detail >= 24 && ink >= 6 {
@@ -98,6 +103,15 @@ struct LiveFrame: Sendable {
             return true
         }
         return edgeScore >= 64 || (edgeScore >= 54 && detail >= 180) || (edgeScore >= 60 && skew < 30 && detail >= 110)
+    }
+
+    // Dense print alone can survive a clipped corner. Small, weak print
+    // fits need at least one observation in the steady window with a
+    // clean majority of each inner margin and modest perspective skew.
+    var confirmsMargin: Bool {
+        if mode == 1 { return true }
+        guard mode == 2 else { return false }
+        return quietMargin || coverage >= 180 || edgeScore >= 50 || (marginSupport > 16 && skew <= 40)
     }
 
     // A single weak sample clears the stability window. Auto never saves a
@@ -132,7 +146,7 @@ struct LiveFrame: Sendable {
             "area": coverage, "margin": margin, "confirmedCard": confirmedCard ? 1 : 0,
             "verifiedBorder": verifiedBorder ? 1 : 0, "quietMargin": quietMargin ? 1 : 0,
             "extendedEdge": extendedEdge ? 1 : 0,
-            "isolatedSheet": isolatedSheet ? 1 : 0,
+            "isolatedSheet": isolatedSheet ? 1 : 0, "marginSupport": marginSupport,
         ]
     }
     var vertices: [String: Int] {
@@ -166,7 +180,7 @@ struct LiveShutter {
             }
         }
     }
-    private var history = [(TimeInterval, [CGPoint])]()
+    private var history = [(time: TimeInterval, corners: [CGPoint], confirmsMargin: Bool)]()
     private var cardLights = [Int]()
     private var blocked = false
     private var misses = 0
@@ -234,11 +248,11 @@ struct LiveShutter {
             guide = issue
             return false
         }
-        if let last = history.last, now <= last.0 || now - last.0 > 0.4 { resetWindow() }
+        if let last = history.last, now <= last.time || now - last.time > 0.4 { resetWindow() }
         // Measure shared motion separately from a jumping corner. Slow,
         // coherent drift is safe because we save this exact video frame.
         if let last = history.last {
-            let shifts = zip(last.1, frame.corners).map { a, b in
+            let shifts = zip(last.corners, frame.corners).map { a, b in
                 CGPoint(x: (b.x - a.x) * 432, y: (b.y - a.y) * 768)
             }
             let dx = shifts.reduce(0.0) { $0 + $1.x } / 4
@@ -247,16 +261,16 @@ struct LiveShutter {
                 resetWindow()
             }
         }
-        history.append((now, frame.corners))
+        history.append((now, frame.corners, frame.confirmsMargin))
         if history.count > 4 { history.removeFirst() }
         var travel: CGFloat = 0
-        for (_, points) in history {
+        for (_, points, _) in history {
             for (p, q) in zip(points, frame.corners) {
                 travel = max(travel, pixelDistance(p, q))
             }
         }
         jitter = Int(travel.rounded())
-        steadyMS = Int(((now - history[0].0) * 1000).rounded())
+        steadyMS = Int(((now - history[0].time) * 1000).rounded())
         // Require three consecutive, independently verified borders, stable
         // exposure and the same minimum time as the ordinary four-frame path.
         // A brief flash, an interrupted book turn or a lost corner disarms it.
@@ -270,6 +284,9 @@ struct LiveShutter {
             history.count == 3 && cardLights.count == 3 && travel <= 20
             && (cardLights.max() ?? 255) - (cardLights.min() ?? 0) <= 12
         guide = steadyMS >= 200 && (early || (history.count == 4 && travel <= 28)) ? .ready : .steady
+        if guide == .ready && !history.contains(where: { $0.confirmsMargin }) {
+            guide = .contrast
+        }
         return auto && guide == .ready
     }
 }
@@ -356,7 +373,7 @@ struct PageTurn {
             settling = []
             return false
         }
-        guard BookPrint.changed(from: reference, to: pattern) else {
+        guard BookPrint.changed(from: reference, to: pattern, forPageTurn: true) else {
             cancelCandidate()
             return false
         }

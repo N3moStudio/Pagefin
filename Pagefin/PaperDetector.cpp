@@ -702,8 +702,8 @@ bool nestedPicture(const Fit &sheet, const Quad &candidate) {
 // Printed artwork can also have straight baselines. A sheet recovered from
 // type must have a continuous light, quiet margin on every side. Compare the
 // near and far bands inside the crop so a sharp line through text fails.
-bool quietMargin(const Camera &camera, const Quad &p) {
-    int total = 0;
+bool quietMargin(const Camera &camera, const Quad &p, int *support = nullptr) {
+    int total = 0, weakest = 32;
     for (int i = 0; i < 4; ++i) {
         Point a = p[i], b = p[(i + 1) % 4];
         double length = dist(a, b);
@@ -719,11 +719,14 @@ bool quietMargin(const Camera &camera, const Quad &p) {
                 abs(near.c - far.c) <= 16)
                 ++clear;
         }
-        if (clear < 22)
+        if (!support && clear < 22)
             return false;
+        weakest = min(weakest, clear);
         total += clear;
     }
-    return total >= 108;
+    if (support)
+        *support = weakest;
+    return weakest >= 22 && total >= 108;
 }
 
 // A white sheet on a patterned dark surface can lose a line vote to
@@ -1163,7 +1166,7 @@ PFObservation pf_observe(PFTracker *tracker, const uint8_t *pixels, size_t lengt
     out.isolatedSheet = out.mode == 1 && isolated;
     out.verifiedBorder = out.mode == 1 &&
         (verifiedBorder || (score >= 64 && distinctBorder(Camera{rgb.data()}, fromNormalized(corners))));
-    out.quietMargin = out.mode == 2 && quietMargin(Camera{rgb.data()}, fromNormalized(corners));
+    out.quietMargin = out.mode == 2 && quietMargin(Camera{rgb.data()}, fromNormalized(corners), &out.marginSupport);
     if (out.mode) {
         auto q = fromNormalized(corners);
         out.extendedEdge = out.mode == 1 && continuesPastCorner(Camera{rgb.data()}, q);

@@ -36,6 +36,7 @@ typedef struct {
     int quietMargin; // Continuous inner margin around a print-aligned sheet.
     int extendedEdge; // A strong border continues outside a weak card end.
     int isolatedSheet; // Light upright page independently separated from its surroundings.
+    int marginSupport; // Quiet samples (0 to 32) on the least supported print-aligned side.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).
