@@ -61,10 +61,14 @@ def check(job):
     return first["bg_name"], first["model_name"], second["model_name"], outcome
 
 
-def cases(binary, folder, alternate=False):
+def cases(binary, folder, alternate=False, fresh=None):
     # Use a second pair of frames and neighboring designs as a check on
     # confusing a shared template with a repeated page.
     start, end, offset = (8, 65, -1) if alternate else (15, 45, 13)
+    if fresh:
+        # Unused moments in the same recordings, with different page
+        # pairings. Treat these as repeat views, not independent documents.
+        start, end, offset = {"middle": (23, 56, 7), "late": (36, 70, -3)}[fresh]
     groups = defaultdict(dict)
     with gzip.open(folder / "metadata.csv.gz", "rt") as source:
         for row in csv.DictReader(source):
@@ -88,17 +92,21 @@ def main():
     parser.add_argument("--pages", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=3)
-    parser.add_argument("--alternate", action="store_true", help="Use frames 8 and 65 and adjacent layouts")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--alternate", action="store_true", help="Use frames 8 and 65 and adjacent layouts")
+    group.add_argument("--fresh", choices=["middle", "late"], help="Additional staged transitions")
     args = parser.parse_args()
     totals = Counter()
     with ProcessPoolExecutor(args.workers) as pool, args.out.open("w", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(["background", "initial", "following", "result"])
-        for result in pool.map(check, cases(args.binary.resolve(), args.pages, args.alternate)):
+        for result in pool.map(check, cases(args.binary.resolve(), args.pages, args.alternate, args.fresh)):
             writer.writerow(result)
             out.flush()
             totals[result[-1]] += 1
     print(dict(totals))
+    if sum(totals.values()) != 300:
+        raise SystemExit("Expected 300 staged transitions")
     if totals["bad crop"] or totals["extra shot"] or totals["duplicate"]:
         raise SystemExit("Inspect unexpected captures in the book replay.")
     # Baseline coverage on the same 300 trials. A camera that never

@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-from conditions import BLOCKED, GAPS, PANEL_SEEDS, TARGETS, check_results, grade, samples
+from conditions import BLOCKED, GAPS, PANEL_SEEDS, TARGETS, check_results, grade, receipt, samples
 
 
 class ScoringTests(unittest.TestCase):
@@ -112,6 +112,23 @@ class LiveTests(unittest.TestCase):
             self.assertEqual([i for i, e in enumerate(events) if e[0]], [3])
             np.testing.assert_allclose(events[3][2], [41/432, 148/768, 391/432, 148/768,
                                                       391/432, 620/768, 41/432, 620/768], atol=.01)
+
+    def test_long_receipts_on_dim_and_pale_desks_need_visible_print(self):
+        for desk, white, ink in [(38, 126, 12), (203, 235, 42), (65, 232, 32)]:
+            def observe(image):
+                return self.process([cv.GaussianBlur(image, (3, 3), .75)] * 6)
+
+            frame = np.full((768, 432), desk, np.uint8)
+            frame[79:689, 126:306] = white
+            self.assertFalse(any(shot for shot, _, _ in observe(frame)))
+            frame[79:689, 126:306] = np.interp(receipt(), [28, 232], [ink, white])
+            events = observe(frame)
+            self.assertEqual([i for i, e in enumerate(events) if e[0]], [3])
+            np.testing.assert_allclose(events[3][2], [126/432, 79/768, 306/432, 79/768,
+                                                      306/432, 689/768, 126/432, 689/768], atol=.01)
+            if desk > 180:
+                cv.putText(frame, "EXTERNAL 0458", (68, 54), cv.FONT_HERSHEY_SIMPLEX, .6, 38, 2, cv.LINE_AA)
+                self.assertFalse(any(shot for shot, _, _ in observe(frame)))
 
     def test_dark_and_light_desks_use_same_coordinates(self):
         for background in [22, 65, 115, 160, 190]:
