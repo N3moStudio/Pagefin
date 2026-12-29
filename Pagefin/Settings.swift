@@ -181,6 +181,7 @@ struct SettingsView<ScanButton: View>: View {
 }
 
 struct Appearance: View {
+    @AppStorage(ScanPreviewPrivacy.preference) private var hideScanPreview = true
     @AppStorage("settingsSpacing") private var spacing = SettingsSpacing.compact
     @AppStorage("step") private var step = 0
     @AppStorage("mode") private var mode = 0
@@ -248,6 +249,16 @@ struct Appearance: View {
                         Text(option.rawValue).tag(option)
                     }
                 }.pickerStyle(.segmented)
+                Toggle(isOn: $hideScanPreview) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Hide app preview").font(.body.weight(.medium))
+                        Text("Show only the Pagefin icon and name in the App Switcher.")
+                            .font(.caption).foregroundStyle(look.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityIdentifier("hideScanPreview")
+                .padding().background(look.paper, in: .rect(cornerRadius: 16))
             }.padding()
         }
         .safeAreaInset(edge: .bottom) {

@@ -36,7 +36,35 @@ final class PagefinDelegate: NSObject, UIApplicationDelegate {
         return config
     }
 }
-final class PagefinScene: NSObject, UIWindowSceneDelegate {
+@MainActor final class PagefinScene: NSObject, UIWindowSceneDelegate {
+    private let privacy = ScanPreviewPrivacy()
+
+    // Use only this scene's normal app window, never enumerate or modify
+    // keyboard, alert or other system windows.
+    private func contentWindow(in scene: UIScene) -> UIWindow? {
+        guard let window = (scene as? UIWindowScene)?.keyWindow,
+            window.windowLevel == .normal, window.rootViewController != nil
+        else { return nil }
+        return window
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        privacy.becameActive(in: contentWindow(in: scene))
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        privacy.resignActive(in: contentWindow(in: scene))
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        // A transition may have placed another view above the cover.
+        privacy.resignActive(in: contentWindow(in: scene))
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        privacy.disconnect()
+    }
+
     func scene(
         _ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions
     ) {
