@@ -1,5 +1,18 @@
 # Pagefin for iPhone · Build 14
 
+The [iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52433495704) used synthetic pages and a local profile. Tap any screenshot for the full image. The sample document deliberately has a missing third page. The reader screenshot shows a double-tap zoom.
+
+<p>
+  <a href="../design/native/build14/batch.png"><img src="../design/native/build14/batch.png" width="220" alt="Review a two-page scan and check for a missing third page"></a>
+  <a href="../design/native/build14/reader.png"><img src="../design/native/build14/reader.png" width="220" alt="Read a magnified section of page two"></a>
+  <a href="../design/native/build14/search.png"><img src="../design/native/build14/search.png" width="220" alt="A corrected text match on page one in Extract text"></a>
+</p>
+<p>
+  <a href="../design/native/build14/account.png"><img src="../design/native/build14/account.png" width="220" alt="Edit the local profile name"></a>
+  <a href="../design/native/build14/faceid.png"><img src="../design/native/build14/faceid.png" width="220" alt="Set a duration for Face ID"></a>
+  <a href="../design/native/build14/settings.png"><img src="../design/native/build14/settings.png" width="220" alt="Compact settings with Apple Scanner selected"></a>
+</p>
+
 ## Read a scan
 
 Tap the page in review. Double-tap a line to enlarge it, pinch to change the scale or pan to follow a long receipt. Double-tap again to fit the page. Use the arrows for the adjacent page. **Done** returns to review on that page. VoiceOver users can adjust zoom on **Scanned page**.

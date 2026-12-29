@@ -26,6 +26,10 @@ For a brief device check, capture two ordinary printed pages, pause over the fir
 
 ## Build 14 verification
 
+The [full main run](https://github.com/N3moStudio/Pagefin/actions/runs/52433495704) on `4cf8a15` passed 176 unit and processing tests, 25 UI tests and the additional dark appearance check using Xcode 26.6. The [camera benchmark](https://github.com/N3moStudio/Pagefin/actions/runs/52433495737) passed. The unsigned app, widget and share extension report version 0.1, build 14 on arm64 iPhoneOS 26.0 or later. Archive integrity, version, architecture and the absence of debug authentication and camera fixture markers were checked after download. The SHA-256 of `Pagefin-0.1-14-unsigned.ipa` is `f14844b5bd5fc8c1aa2c5d002a7a353fc4612b72195ebba6c3ab2d298f28d67a`.
+
+The [earlier branch run](https://github.com/N3moStudio/Pagefin/actions/runs/52425474493) passed 171 unit and processing tests, 25 UI tests and dark appearance before the full-screen reader and preview cover landed. Both runs exercised interrupted capture, folder relocking, overlapping edits, search for corrected text, profile isolation and a local draft that survived a filter change. The final run also verified zoom, page navigation, thumbnail recovery and adding and removing a privacy cover on a detached view hierarchy. [Screenshots and device testing limits](BUILD14.md)
+
 Linux passed 101 Swift tests, 2,500 page operations and the portable camera checks. The [camera workflow](https://github.com/N3moStudio/Pagefin/actions/runs/52425475685) also passed. For measurements of the display filters in WebKit and Chromium and the 450-page search comparison, see [the build guide](BUILD14.md#performance-checks).
 
 ## Build 13 verification
