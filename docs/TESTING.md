@@ -24,6 +24,12 @@ Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 ref
 
 For a brief device check, capture two ordinary printed pages, pause over the first to check for duplicates and try Undo once. Try glare, low light and a blank surface. Check the crop, page order and text after Done. Compare with Apple Scanner on the same sheets. Camera measurements contain numeric estimates only. Inspect actual images on the phone for cropped words and missed corners.
 
+## Build 13 verification
+
+The [focused iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52410025591) at `39395d8` compiled the unsigned release using Xcode 26.3. It passed 17 tests of the PIN, Keychain and web policies, and three UI tests. The tests cover an expired prompt, clock rollback, changed enrollment, failure delays, PIN changes and a PIN pause. The UI test simulated cancellation and a successful retry, switched to PIN only and opened the original local profile with the same PIN. [Simulator screenshots](PRIVATE-WEB.md#build-13-simulator-screens)
+
+Only the debug simulator with explicit test flags and an isolated Keychain service can simulate authentication. A device still needs to confirm the system Face ID prompt and interruption behavior. No live account or personal scan was used. Linux passed 96 Swift tests and the portable checks, including 2,500 page operations and all pale desk, noise and faint card checks.
+
 ## Build 12 verification
 
 The [corrected iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52380370082) on `44a1786` passed all 155 unit and processing tests, 21 UI tests and the separate dark appearance check with Xcode 26.6. It includes automatic capture, manual shutter, Undo, a second capture, OCR after Done, receipt entry, preview and the return to the edited total. [Simulator screenshots](BUILD12.md)

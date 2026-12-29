@@ -14,6 +14,10 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
+## Build 13 · Face ID for Private Web
+
+Unlock [Private Web](docs/PRIVATE-WEB.md#choose-face-id-or-pin) and tap **… → Face ID & PIN**. Choose how long to try Face ID first, or keep using just your PIN. Each visit still asks you to authenticate unless you separately pause the PIN.
+
 ## Build 12 · Scan modes and recognition
 
 Hold **Scan** to choose a mode. In **Tools**, tap **More** for Receipt, Book, Whiteboard, Handwriting and Batch. Finish scanning before reviewing any text. For a long receipt, overlap each section by about a third. Check the total before copying a row to a spreadsheet.

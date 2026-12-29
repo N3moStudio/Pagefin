@@ -1,10 +1,23 @@
-# Private Web · build 11
+# Private Web · build 13
 
 ## Open Private Web
 
 In **Settings → About Pagefin**, tap the lock next to the studio name or hold the Crease icon for a second. Choose a numeric PIN of any length, tap **Next**, then enter it again. A longer PIN is harder to guess. Choose one different from your iPhone passcode. An existing eight-digit PIN still works. There is no forgotten-PIN recovery.
 
 WebKit opens Instagram’s mobile website after you unlock. Sign in on the site itself. The floating menu shows the current site and account. A supported Facebook sign-in page also shows its host at the top. Outside links stay closed. The website determines which features and sign-in challenges are available. Pagefin does not bundle a native Instagram client.
+
+## Choose Face ID or PIN
+
+Private Web starts with **PIN only**, including after an upgrade. Face ID applies to all Private Web profiles on this iPhone. It leaves scanning, file passwords and saved signature access unchanged.
+
+1. Unlock Private Web and tap **… → Face ID & PIN**. If you paused the PIN, turn it back on first.
+2. Choose **Duration** for hours and minutes, **Date & time** for an end date, or **Manual** to keep Face ID first until you switch it off. Duration starts at one hour.
+3. Tap **Enable Face ID**, confirm your current Pagefin PIN and complete the system Face ID check. Finish any web draft first, since this reloads your start page.
+4. On the next visit, use Face ID or tap **Use PIN** to type your Pagefin PIN. From the keypad you can retry Face ID. To stop using it early, choose **… → Face ID & PIN → Use PIN only**.
+
+The timer sets which prompt comes first. You still authenticate on every visit. When time runs out, the next unlock uses the PIN, even if the timer ended during a Face ID check. An open session stays open until you leave it. Replacing the PIN, starting a PIN pause or detecting a changed Face ID enrollment turns the preference off. Keep your PIN even if you usually use Face ID. You need it to change your PIN or extend the schedule.
+
+Pagefin uses Apple's biometric authentication prompt. It stores an app-specific enrollment state and your timing preference in this device's Keychain. It does not collect a face image. If Face ID is unavailable, use your PIN. Repeated incorrect PINs can temporarily block both methods.
 
 ## Choose what you see
 
@@ -41,6 +54,16 @@ The source and these instructions are public. Disclose Private Web in any listin
 The GitHub Actions **private-web** suite exercises the keypad, settings, account separation, focus loss and return to Library with local HTML and synthetic cookies. The full suite runs on main. With Swift, Node and Playwright installed, run `node scripts/test-instagram-view.cjs` for offline browser checks. The script compiles the app’s view filters, intercepts every page request and exercises each choice in WebKit and Chromium.
 
 A simulator cannot confirm live account login, two-factor challenges, playback, service changes or the exact app-switcher thumbnail on a physical phone. Keep personal accounts, recordings and sign-in details out of tests.
+
+## Build 13 simulator screens
+
+The [iPhone 17 test](https://github.com/N3moStudio/Pagefin/actions/runs/52410025591) used an isolated Keychain record and local pages. It simulated enrollment, cancellation and a successful retry. It then turned off Face ID and checked that the PIN still opened the same profile. The release app uses iOS authentication. Confirm the system prompt, a match, cancellation and a return from the app switcher on an iPhone before relying on Face ID.
+
+<p>
+  <img src="../design/native/build13/duration.png" width="220" alt="Choose a duration, date and time or manual end for Face ID">
+  <img src="../design/native/build13/retry.jpg" width="220" alt="Pagefin PIN keypad with a Face ID retry button after cancellation">
+  <img src="../design/native/build13/pin.jpg" width="220" alt="PIN-only keypad after switching off Face ID">
+</p>
 
 ## Build 11 simulator screens
 
