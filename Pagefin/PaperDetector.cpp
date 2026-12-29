@@ -54,7 +54,7 @@ struct Image {
             }
         }
     }
-    void prepare(int polarity, bool silhouette) {
+    void prepare(int polarity, int cutoff) {
         for (auto &e : edges)
             e.clear();
         for (int i = 0; i < W * H; i++) {
@@ -80,11 +80,11 @@ struct Image {
         // On pale desks and reflective cards, blue minus red can hide
         // a real edge. Re-run the same geometry search on luminance, using
         // opposite polarities for light sheets and dark cards.
-        if (silhouette) {
+        if (cutoff) {
             // Suppress the repeating edges of keys, tiles and desk seams.
             // Only use this mask to propose lines. Verify on raw pixels.
             for (int i = 0; i < W * H; i++) {
-                tone[i] = gray[i] >= 175 ? 255 : 0;
+                tone[i] = gray[i] >= cutoff ? 255 : 0;
                 gray[i] = max(gray[i], 80);
             }
         } else if (polarity != 0) {
@@ -217,8 +217,8 @@ double corner(const Image &im, Point p, Point a, Point b) {
         }
     return best;
 }
-Fit detect(Image &im, int polarity = 0, bool silhouette = false) {
-    im.prepare(polarity, silhouette);
+Fit detect(Image &im, int polarity = 0, int cutoff = 0) {
+    im.prepare(polarity, cutoff);
     vector<Line> L[4];
     for (int i = 0; i < 4; ++i)
         L[i] = peaks(im.edges[i], i);
@@ -243,7 +243,7 @@ Fit detect(Image &im, int polarity = 0, bool silhouette = false) {
                         continue;
                     double w = (p[1].x + p[2].x - p[0].x - p[3].x) / 2;
                     double h = (p[3].y + p[2].y - p[0].y - p[1].y) / 2;
-                    const double minimumAspect = silhouette && w < h ? .24 : .35;
+                    const double minimumAspect = cutoff && w < h ? .24 : .35;
                     if (w * h < .057 * W * H || min(w, h) < minimumAspect * max(w, h))
                         continue;
                     if (min(p[1].x - p[0].x, p[2].x - p[3].x) < w * .62 ||
@@ -740,7 +740,7 @@ bool isolatedSheet(const Camera &camera, Image &image, Fit &fit) {
         if (width >= .55 * height && quietMargin(camera, p))
             return false;
     }
-    int bright = 0, rim = 0, dark = 0;
+    int bright = 0, rim = 0, dark = 0, sum = 0, squares = 0;
     for (int y = 0; y < H; y += 4)
         for (int x = 0; x < W; x += 4) {
             int luma = image.gray[y * W + x];
@@ -748,17 +748,42 @@ bool isolatedSheet(const Camera &camera, Image &image, Fit &fit) {
             if (x < 6 || x > W - 7 || y < 6 || y > H - 7) {
                 ++rim;
                 dark += luma < 150;
+                sum += luma;
+                squares += luma * luma;
             }
         }
-    if (dark * 10 < rim * 9 || bright * 16 < .16 * W * H)
-        return false;
-    auto candidate = detect(image, 0, true);
+    const bool receiptOnly = dark * 10 < rim * 9 || bright * 16 < .16 * W * H;
+    const double desk = double(sum) / rim;
+    int cutoff = 175;
+    if (receiptOnly) {
+        // On a uniform surface the apparent white of a receipt depends on
+        // exposure. Estimate both levels before proposing a narrow strip.
+        // A dark rim may have been floored at 80 in the voting image.
+        if (double(squares) / rim - desk * desk > 100 || desk > 232)
+            return false;
+        int light = 0;
+        bright = 0;
+        for (int y = 0; y < H; y += 4)
+            for (int x = 0; x < W; x += 4) {
+                int luma = image.gray[y * W + x];
+                if (luma >= max(110., desk + 20)) {
+                    light += luma;
+                    ++bright;
+                }
+            }
+        if (bright * 16 < .16 * W * H || bright * 16 > .55 * W * H)
+            return false;
+        cutoff = int((desk + double(light) / bright) / 2);
+    }
+    auto candidate = detect(image, 0, cutoff);
     const auto &p = candidate.p;
     if (candidate.score < 6.2 || !valid(p))
         return false;
     const auto shape = geometry(p);
     if (abs(shape.skew) > .06 || shape.ratio < .24 || shape.ratio > .84 ||
         min(dist(p[0], p[3]), dist(p[1], p[2])) < .47 * H)
+        return false;
+    if (receiptOnly && (shape.ratio >= .55 || (desk >= 145 && exteriorInk(image, p))))
         return false;
     double twiceArea = 0;
     for (int i = 0; i < 4; ++i) {
@@ -777,7 +802,10 @@ bool isolatedSheet(const Camera &camera, Image &image, Fit &fit) {
             };
             const auto inside = min(band(2), band(4));
             const auto outside = max(band(-2), band(-4));
-            votes += inside >= 175 && outside <= 155 && inside - outside >= 50;
+            if (receiptOnly)
+                votes += inside >= cutoff + 6 && outside <= cutoff - 6 && inside - outside >= 20;
+            else
+                votes += inside >= 175 && outside <= 155 && inside - outside >= 50;
         }
         if (votes < 28)
             return false;

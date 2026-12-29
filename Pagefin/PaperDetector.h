@@ -35,7 +35,7 @@ typedef struct {
     int verifiedBorder; // Signed chroma or brightness steps at two depths on all four sides.
     int quietMargin; // Continuous inner margin around a print-aligned sheet.
     int extendedEdge; // A strong border continues outside a weak card end.
-    int isolatedSheet; // Light upright page independently separated from a dark surface.
+    int isolatedSheet; // Light upright page independently separated from its surroundings.
 } PFObservation;
 
 // Portrait BGRA camera buffer. Corners are in preview order (TL TR BR BL).
