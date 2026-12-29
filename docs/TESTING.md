@@ -32,6 +32,10 @@ Only the debug simulator with explicit test flags and an isolated Keychain servi
 
 ## Build 12 verification
 
+The [final main run](https://github.com/N3moStudio/Pagefin/actions/runs/52407533849) on `c3e0d55` passed all 155 unit and processing tests, 21 UI tests and dark appearance with Xcode 26.6. The [camera benchmark](https://github.com/N3moStudio/Pagefin/actions/runs/52407533866) also passed. The unsigned app, widget and share extension report version 0.1, build 12 and target arm64 iPhoneOS 26.0 or later. The SHA-256 of `Pagefin-0.1-12-unsigned.ipa` is `15260cfd665319ff5d54a40f718fe4387dc79eeb0efbd4bec9a34f860e03ccc1`.
+
+The [older Intel job](https://github.com/N3moStudio/Pagefin/actions/runs/52378503167) at `c7caffa` passed 155 unit and processing tests but reported failures for Undo, filing suggestions, a UI query and app launch. It stalled on a subsequent launch and hit its 165-minute limit. It did not package an IPA. The corrected runs on ARM passed these cases.
+
 The [corrected iPhone 17 run](https://github.com/N3moStudio/Pagefin/actions/runs/52380370082) on `44a1786` passed all 155 unit and processing tests, 21 UI tests and the separate dark appearance check with Xcode 26.6. It includes automatic capture, manual shutter, Undo, a second capture, OCR after Done, receipt entry, preview and the return to the edited total. [Simulator screenshots](BUILD12.md)
 
 The [first simulator pass](https://github.com/N3moStudio/Pagefin/actions/runs/52357297754) covered 152 unit and processing tests, 21 interface tests and dark mode. The package from that run predates the final card and receipt fixes. An [Intel preflight](https://github.com/N3moStudio/Pagefin/actions/runs/52354541319) hit a Swift compiler timeout in the camera view. Splitting the camera layout and notification handlers into smaller expressions let Xcode compile the app on that runner.
