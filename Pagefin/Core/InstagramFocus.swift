@@ -37,9 +37,10 @@ struct InstagramFocus: Codable, Equatable, Sendable {
     }
 
     var opensInbox: Bool { startInInbox || effective.contains(.home) }
-    var startURL: URL {
-        URL(string: opensInbox ? "https://www.instagram.com/direct/inbox/" : "https://www.instagram.com/")!
-    }
+    static let inboxURL = URL(string: "https://www.instagram.com/direct/inbox/")!
+    static let homeURL = URL(string: "https://www.instagram.com/")!
+    var startURL: URL { opensInbox ? Self.inboxURL : Self.homeURL }
+    var homeDestination: URL { effective.contains(.home) ? Self.inboxURL : Self.homeURL }
 
     // Filter top-level destinations separately from the site allowlist.
     // Do not treat this as parental controls or a network/content blocker.

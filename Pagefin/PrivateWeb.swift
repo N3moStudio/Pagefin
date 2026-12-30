@@ -135,7 +135,10 @@ struct PrivateWebSession: View {
     @State private var selected: UUID?
     @State private var error: String?
     @State private var working = false
+    private enum Panel { case accounts, settings }
+    @State private var panel: Panel?
     @State private var editingAccount = false
+    @State private var cleanedStores = false
     @State private var connection = WebConnection()
 
     private enum Stage: String {
@@ -148,7 +151,7 @@ struct PrivateWebSession: View {
     }
 
     private var vault: PrivateWebVault { .shared }
-    private var editing: Bool { editingPause || editingView || editingFaceID || editingAccount }
+    private var editing: Bool { panel != nil || editingPause || editingView || editingFaceID || editingAccount }
 
     var body: some View {
         ZStack {
@@ -156,7 +159,10 @@ struct PrivateWebSession: View {
                 browser(selected)
                     .allowsHitTesting(!editing)
                     .accessibilityHidden(editing)
-                if editingAccount {
+                if let panel {
+                    optionsPanel(panel, current: selected)
+                        .background(look.background.ignoresSafeArea())
+                } else if editingAccount {
                     PrivateAccountSettings(
                         fallback: "Account \((profiles.firstIndex(of: selected) ?? 0) + 1)",
                         canRemove: profiles.count > 1, name: preferences.names?[selected] ?? "",
@@ -210,14 +216,13 @@ struct PrivateWebSession: View {
         .background(look.background.ignoresSafeArea())
         .task {
             do {
-                let entry = try await vault.entry()
+                let opening = try await vault.opening()
                 guard gate.visit == visit else { return }
-                switch entry {
+                switch opening.entry {
                 case .setup: stage = .create
                 case .locked(let length):
                     pinLength = length
-                    faceIDPreference = try await vault.faceIDPreference()
-                    guard gate.visit == visit else { return }
+                    faceIDPreference = opening.faceID
                     stage = .unlock
                     if faceIDPreference != nil { await unlockWithFaceID(.automatic) }
                 case .paused(let enabled, let ids):
@@ -233,7 +238,12 @@ struct PrivateWebSession: View {
                 self.error = error.localizedDescription
             }
         }
-        .task { await Self.cleanRetiredProfiles() }
+        // Defer retired-store cleanup until the first page starts to display.
+        .task(id: connection.loading) {
+            guard selected != nil, !connection.loading, gate.visit == visit, !cleanedStores else { return }
+            cleanedStores = true
+            await Self.cleanRetiredProfiles()
+        }
         .task(id: faceIDPreference) {
             guard let preference = faceIDPreference, case .timed(_, let end) = preference.window else { return }
             while !Task.isCancelled, gate.visit == visit {
@@ -463,79 +473,121 @@ struct PrivateWebSession: View {
         }
     }
 
-    private func accountMenu(_ current: UUID) -> some View {
-        Menu {
-            Section(connection.origin) {
-                Button("Close private web", systemImage: "xmark") { gate.close() }
-                Button("Instagram view", systemImage: "slider.horizontal.3") {
-                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
-                    editingView = true
-                }
-                Button("Back", systemImage: "chevron.left") { connection.view?.goBack() }
-                    .disabled(!connection.canGoBack)
-                Button("Reload", systemImage: "arrow.clockwise") { connection.reload() }
-            }
-            Section("Accounts on this iPhone") {
-                ForEach(profiles, id: \.self) { id in
-                    Button {
-                        activate(id)
-                    } label: {
-                        Label(
-                            preferences.name(for: id, in: profiles), systemImage: current == id ? "checkmark" : "person"
-                        )
-                    }
-                }
-                Button("Add account", systemImage: "person.badge.plus") {
-                    working = true
-                    Task {
-                        defer { working = false }
-                        do {
-                            let updated = try await vault.addProfile(to: profiles)
-                            guard gate.visit == visit else { return }
-                            profiles = updated
-                            if let added = updated.last {
-                                let stored = try await vault.select(added, in: updated)
-                                guard gate.visit == visit else { return }
-                                preferences = stored
-                                switchTo(added)
+    private func openPanel(_ next: Panel) {
+        connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+        panel = next
+    }
+
+    private func optionsPanel(_ choice: Panel, current: UUID) -> some View {
+        NavigationStack {
+            List {
+                if choice == .accounts {
+                    Section {
+                        ForEach(profiles, id: \.self) { id in
+                            HStack {
+                                Button {
+                                    panel = nil
+                                    activate(id)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: current == id ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(current == id ? look.accent : look.muted)
+                                        Text(preferences.name(for: id, in: profiles)).foregroundStyle(look.ink)
+                                        Spacer()
+                                    }.contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(current == id ? .isSelected : [])
+                                if current == id && pause == nil {
+                                    Button {
+                                        panel = nil
+                                        editingAccount = true
+                                    } label: {
+                                        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                                    }.buttonStyle(.borderless).accessibilityLabel("Edit account")
+                                }
                             }
-                        } catch { self.error = error.localizedDescription }
+                        }
+                        Button("Add account", systemImage: "plus.circle.fill", action: addAccount)
+                    } footer: {
+                        Text("Each account keeps its own sign-in. Select an account to switch to it.")
+                    }
+                } else {
+                    Section(connection.origin) {
+                        Button("Instagram view", systemImage: "slider.horizontal.3") {
+                            panel = nil
+                            editingView = true
+                        }
+                        Button("Open inbox", systemImage: "paperplane") {
+                            panel = nil
+                            connection.go(to: InstagramFocus.inboxURL)
+                        }
+                    }
+                    if let pause {
+                        Section(pause.label) {
+                            Button("Turn PIN On", systemImage: "lock.fill") { resumePIN() }
+                        }
+                    } else {
+                        Section("Access") {
+                            Button("Face ID & PIN", systemImage: "faceid") {
+                                panel = nil
+                                faceIDAvailable = gate.faceIDAvailable
+                                editingFaceID = true
+                            }
+                            Button("Pause PIN", systemImage: "clock") {
+                                panel = nil
+                                editingPause = true
+                            }
+                            Button("Change PIN", systemImage: "key") {
+                                panel = nil
+                                stage = .verify
+                                switchTo(nil)
+                            }
+                        }
+                    }
+                    Section {
+                        Button("Close private web", systemImage: "lock", action: gate.close)
                     }
                 }
+                if let error { Text(error).foregroundStyle(.red) }
             }
-            if let pause {
-                Section(pause.label) {
-                    Button("Turn PIN On", systemImage: "lock.fill") { resumePIN() }
-                }
-            } else {
-                Button("Face ID & PIN", systemImage: "faceid") {
-                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
-                    faceIDAvailable = gate.faceIDAvailable
-                    editingFaceID = true
-                }
-                Button("Pause PIN", systemImage: "clock") {
-                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
-                    editingPause = true
-                }
-                Button("Change PIN", systemImage: "key") {
-                    stage = .verify
-                    switchTo(nil)
+            .scrollContentBackground(.hidden).background(look.background)
+            .navigationTitle(choice == .accounts ? "Instagram accounts" : "Private web settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { panel = nil }.accessibilityIdentifier("privatePanelDone")
                 }
             }
-            if pause == nil {
-                Button("Edit account", systemImage: "person.crop.circle") {
-                    connection.view?.pauseAllMediaPlayback(completionHandler: nil)
-                    editingAccount = true
-                }
-            }
-        } label: {
-            Image(systemName: pause == nil ? "ellipsis" : "lock.open.fill")
-                .font(.body.weight(.semibold)).frame(width: 34, height: 34)
+            .disabled(working)
         }
-        .buttonStyle(.glass).buttonBorderShape(.circle).disabled(working)
-        .accessibilityLabel(preferences.name(for: current, in: profiles))
-        .accessibilityHint(pause == nil ? "Private web menu" : "Private web menu, PIN paused")
-        .accessibilityIdentifier("privateAccounts")
+    }
+
+    private func addAccount() {
+        guard gate.visit == visit, !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let result = try await vault.addAndSelectProfile(to: profiles)
+                guard gate.visit == visit else { return }
+                profiles = result.ids
+                preferences = result.preferences
+                panel = nil
+                switchTo(result.added)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func accountMenu(_ current: UUID) -> some View {
+        PrivateWebToolbar(
+            account: preferences.name(for: current, in: profiles), paused: pause != nil,
+            canGoBack: connection.canGoBack, canGoForward: connection.canGoForward,
+            inboxOnly: connection.focus.effective.contains(.home),
+            back: { connection.view?.goBack() }, forward: { connection.view?.goForward() },
+            reload: { connection.reload() }, accounts: { openPanel(.accounts) }, settings: { openPanel(.settings) },
+            home: { connection.go(to: connection.focus.homeDestination) }, close: gate.close
+        ).disabled(working)
     }
 
     private func switchTo(_ profile: UUID?) {
@@ -575,9 +627,7 @@ struct PrivateWebSession: View {
                 .overlay(alignment: .center) {
                     if connection.loading { ProgressView().allowsHitTesting(false) }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    accountMenu(profile).padding(.trailing, 10).padding(.bottom, 74)
-                }
+                .overlay { accountMenu(profile) }
         }
     }
 }
@@ -597,6 +647,42 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     var origin = "instagram.com"
     var loading = true
     var canGoBack = false
+    var canGoForward = false
+    @ObservationIgnored private var history: [NSKeyValueObservation] = []
+
+    func attach(_ browser: WKWebView) {
+        view = browser
+        // Single-page history changes do not necessarily trigger didFinish.
+        history = [\WKWebView.canGoBack, \WKWebView.canGoForward].map { key in
+            browser.observe(key, options: [.initial, .new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let browser = self.view else { return }
+                    self.canGoBack = browser.canGoBack
+                    self.canGoForward = browser.canGoForward
+                }
+            }
+        }
+    }
+
+    func go(to destination: URL) {
+        guard let view, focus.permitsPage(destination) else { return }
+        if fixture {
+            loadFixture(in: view, destination: destination)
+            return
+        }
+        guard view.url != destination else {
+            view.scrollView.setContentOffset(
+                CGPoint(x: 0, y: -view.scrollView.adjustedContentInset.top), animated: true)
+            return
+        }
+        // Let WebKit restore a neighboring page, including its scroll position.
+        let list = view.backForwardList
+        for case let item? in [list.backItem, list.forwardItem] where item.url == destination {
+            if view.go(to: item) != nil { return }
+        }
+        view.load(URLRequest(url: destination))
+    }
+
     var notice: String?
     var canRetry = false
     var focus = InstagramFocus()
@@ -619,7 +705,7 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
         let controller = view.configuration.userContentController
         controller.removeAllUserScripts()
         installFilters(in: controller)
-        view.evaluateJavaScript(settings.liveUpdate, in: nil, in: .defaultClient) { [weak self] result in
+        view.evaluateJavaScript(settings.webUpdate, in: nil, in: .defaultClient) { [weak self] result in
             guard case .failure = result, let self, self.focus == settings else { return }
             self.canRetry = true
             self.notice = "Filters saved. Reload to apply them to this page."
@@ -628,40 +714,56 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     }
 
     func installFilters(in controller: WKUserContentController) {
-        if let script = focus.presentationScript {
-            controller.addUserScript(
-                WKUserScript(
-                    source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        controller.addUserScript(
+            WKUserScript(
+                source: focus.webUpdate, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+    }
+
+    func loadStart() {
+        guard let view else { return }
+        if fixture {
+            loadFixture(in: view, destination: focus.startURL)
+            return
         }
+        // Let the isolated profile reuse fresh HTTP cache entries. Never
+        // force stale authenticated pages or prefetch another account.
+        view.load(URLRequest(url: focus.startURL, cachePolicy: .useProtocolCachePolicy))
     }
 
     func reload() {
         guard let view else { return }
         notice = nil
         canRetry = false
-        #if DEBUG && targetEnvironment(simulator)
         if fixture {
-            view.loadHTMLString(
-                """
-                <html><head><meta name="viewport" content="width=device-width"></head>
-                <body><p>Local private browser fixture</p>
-                <button onclick="this.textContent='Unsaved sample'">Prepare draft</button>
-                <p>\(focus.opensInbox ? "Inbox fixture" : "Home fixture")</p>
-                <nav><a href="/reels/">Sample Reels</a><a href="/direct/inbox/">Messages</a></nav>
-                </body></html>
-                """, baseURL: focus.startURL)
+            loadFixture(in: view, destination: focus.startURL)
             return
         }
-        #endif
         if let url = view.url, focus.permitsPage(url) {
             view.reload()
         } else {
-            view.load(URLRequest(url: focus.startURL))
+            loadStart()
         }
     }
 
+    private func loadFixture(in view: WKWebView, destination: URL) {
+        #if DEBUG && targetEnvironment(simulator)
+        view.loadHTMLString(
+            """
+            <html><head><meta name="viewport" content="width=device-width"></head>
+            <body><p>Local private browser fixture</p>
+            <button onclick="this.textContent='Unsaved sample'">Prepare draft</button>
+            <p>\(destination == InstagramFocus.inboxURL ? "Inbox fixture" : "Home fixture")</p>
+            <nav><a href="/reels/">Sample Reels</a><a href="/direct/inbox/">Messages</a></nav>
+            </body></html>
+            """, baseURL: destination)
+        #endif
+    }
+
     private func permitted(_ url: URL?) -> Bool {
-        if fixture { return url?.absoluteString == "about:blank" || url == nil || url == focus.startURL }
+        if fixture {
+            return url?.absoluteString == "about:blank" || url == nil || url == focus.startURL
+                || url == focus.homeDestination || url == InstagramFocus.inboxURL
+        }
         return url.map(focus.permitsPage) == true
     }
 
@@ -711,12 +813,15 @@ private final class WebConnection: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // Don't cover usable content with a spinner while subresources load.
+        loading = false
         origin = webView.url?.host ?? "Local test"
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loading = false
         canGoBack = webView.canGoBack
+        canGoForward = webView.canGoForward
     }
 
     private func failed(_ error: Error) {
@@ -749,6 +854,7 @@ private struct AccountWebView: UIViewRepresentable {
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
         connection.installFilters(in: config.userContentController)
         config.allowsInlineMediaPlayback = true
+        config.suppressesIncrementalRendering = false
         config.allowsPictureInPictureMediaPlayback = false
         config.allowsAirPlayForMediaPlayback = false
         let view = WKWebView(frame: .zero, configuration: config)
@@ -760,8 +866,8 @@ private struct AccountWebView: UIViewRepresentable {
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = connection
         gate.browser = view
-        connection.view = view
-        connection.reload()
+        connection.attach(view)
+        connection.loadStart()
         return view
     }
 

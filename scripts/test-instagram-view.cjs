@@ -16,6 +16,8 @@ function scripts() {
       'for item in InstagramFocus.Feature.allCases { views[item.rawValue] = InstagramFocus(hidden: [item]) }',
       'var scripts = views.compactMapValues { $0.presentationScript }',
       'scripts["reset"] = InstagramFocus().liveUpdate',
+      'scripts["media"] = InstagramFocus().webUpdate',
+      'scripts["restricted"] = InstagramFocus(messagesOnly: true).webUpdate',
       'FileHandle.standardOutput.write(try JSONEncoder().encode(scripts))'
     ].join('\n'))
     const binary = join(dir, 'render')
@@ -39,12 +41,130 @@ const fixture = [
   '<input id="search" type="search"><div role="grid" id="grid">Explore</div></main>'
 ].join('')
 
+// Reproduce a feed handler opening the wrong clip. All traffic stays in the
+// fixture. Exercise the actual document-start code with trusted browser taps.
+async function checkDirectMedia(browser, scripts, engine) {
+  const page = await browser.newPage({ isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  const origin = 'https://www.instagram.com'
+  const chat = origin + '/direct/t/test/'
+  const targets = ['/reel/first_1/?igsh=sample#start', '/p/second-2/?img_index=2', '/reels/third/']
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html', body: `
+    <!DOCTYPE html><meta name="viewport" content="width=device-width">
+    <style>a {display:block;padding:16px} video {width:90px;height:60px}</style>
+    <main>
+      ${targets.map((href, i) => '<a id="clip' + i + '" href="' + href + '"><span>shared ' + i + '</span></a>').join('')}
+      <video id="one"></video><video id="two"></video>
+      <a id="external" href="https://example.org/reel/other/">site</a>
+      <a id="story" href="/stories/test/1/">story</a>
+      <a id="generic" href="/reels/">browse</a>
+      <script>
+        document.addEventListener('click', event => {
+          if (!event.target.closest('a')) return
+          event.preventDefault()
+          history.pushState({}, '', '/reel/unrelated/')
+        })
+      </script>
+    </main>`}))
+  // Reproduce the problem without the fix first.
+  await page.goto(chat)
+  await page.tap('#clip0 span')
+  await page.waitForURL(origin + '/reel/unrelated/', {timeout: 3000})
+  await page.addInitScript({content: scripts.media})
+  for (const [i, href] of targets.entries()) {
+    await page.goto(chat)
+    await page.tap('#clip' + i + ' span')
+    await page.waitForURL(origin + href, {timeout: 4000})
+    assert.equal(page.url(), origin + href)
+    await page.goBack()
+    assert.equal(page.url(), chat)
+  }
+  // Keep the inline player on the tapped element, with no first-video lookup.
+  await page.tap('#two')
+  assert.deepEqual(await page.evaluate(() => [one.playsInline, two.playsInline]), [false, true])
+  await page.evaluate(scripts.media)
+  const pauses = await page.evaluate(() => {
+    const previous = document.querySelector('#one')
+    let count = 0
+    Object.defineProperty(previous, 'paused', {value: false})
+    previous.pause = () => { count++ }
+    previous.dispatchEvent(new Event('play'))
+    document.querySelector('#two').dispatchEvent(new Event('play'))
+    return count
+  })
+  assert.equal(pauses, 1)
+  for (const id of ['story', 'external', 'generic']) {
+    await page.goto(chat)
+    await page.tap('#' + id)
+    assert.equal(page.url(), origin + '/reel/unrelated/')
+  }
+  await page.goto(origin + '/')
+  await page.tap('#clip0 span')
+  assert.equal(page.url(), origin + '/reel/unrelated/')
+  await page.goto(chat)
+  await page.evaluate(scripts.restricted)
+  await page.tap('#clip1 span')
+  assert.equal(page.url(), chat)
+  await page.evaluate(scripts.media)
+  await page.tap('#clip1 span')
+  await page.waitForURL(origin + targets[1], {timeout: 4000})
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(engine, 'passed shared DM targets, back, inline selection, filters and unaffected links')
+}
+
+// Exercise live DM and Story updates without timing the network. Count only
+// MutationObserver callbacks created by the filters in the controlled fixture.
+async function checkIdleFilters(browser, scripts, engine) {
+  const page = await browser.newPage({isMobile: true, serviceWorkers: 'block'})
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html', body: fixture}))
+  await page.goto('https://www.instagram.com/direct/t/sample/')
+  await page.evaluate(() => {
+    window.pfCallbacks = 0
+    const NativeObserver = window.MutationObserver
+    window.MutationObserver = class extends NativeObserver {
+      constructor(callback) {
+        super((...args) => { window.pfCallbacks++; callback(...args) })
+      }
+    }
+  })
+  await page.evaluate(scripts['Like and comment counts'])
+  for (const path of ['/direct/t/sample/', '/stories/demo/32/']) {
+    const metric = await page.evaluate(async path => {
+      history.pushState({}, '', path)
+      const article = document.querySelector('#post')
+      article.append(document.createElement('div'))
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      window.pfCallbacks = 0
+      for (let i = 0; i < 64; i++) {
+        article.append(document.createElement('span'))
+        await Promise.resolve()
+      }
+      return { count: window.pfCallbacks, navigation: !!window.navigation?.addEventListener }
+    }, path)
+    console.log(engine, path, 'callbacks per 64 changes:', metric.count)
+    if (metric.navigation) assert.equal(metric.count, 0)
+  }
+  // Re-enable the observer when the feed is visible again.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/')
+    document.body.append(document.createElement('div'))
+  })
+  assert.equal(await page.locator('#comments').isVisible(), false)
+  await page.evaluate(() => { document.querySelector('#comments').firstChild.data = 'Reply' })
+  await page.locator('#comments').waitFor({state: 'visible', timeout: 2500})
+  await page.close()
+}
+
 async function check(engine, executablePath, variants) {
   const browser = await engine.launch(executablePath ? { executablePath } : {})
   try {
+    await checkDirectMedia(browser, variants, engine.name())
+    await checkIdleFilters(browser, variants, engine.name())
     await checkLiveUpdates(browser, variants, engine.name())
     for (const [kind, script] of Object.entries(variants)) {
-      if (kind === 'reset') continue
+      if (['reset', 'media', 'restricted'].includes(kind)) continue
       const page = await browser.newPage({ isMobile: true, serviceWorkers: 'block' })
       const errors = []
       page.on('pageerror', err => errors.push(err.message))
@@ -164,7 +284,7 @@ async function checkLiveUpdates(browser, scripts, engine) {
 
 async function main() {
   const variants = scripts()
-  assert.equal(Object.keys(variants).length, 9)
+  assert.equal(Object.keys(variants).length, 11)
   await check(webkit, process.env.WEBKIT_PATH, variants)
   await check(chromium, process.env.CHROMIUM_PATH, variants)
 }

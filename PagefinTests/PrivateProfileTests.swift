@@ -10,6 +10,20 @@ final class PrivateProfileTests: XCTestCase {
         return vault
     }
 
+    func testNewAccountIsSelectedInOneWriteAndCannotReuseAnOldList() async throws {
+        let vault = makeVault()
+        let first = try await vault.setUp("1132")
+        let created = try await vault.addAndSelectProfile(to: first)
+        XCTAssertEqual(created.ids, first + [created.added])
+        XCTAssertEqual(created.preferences.lastProfile, created.added)
+        do {
+            _ = try await vault.addAndSelectProfile(to: first)
+            XCTFail("A stale add duplicated the new profile")
+        } catch PrivateWebVault.Failure.unavailable {}
+        let stored = try await vault.preferences(for: created.ids)
+        XCTAssertEqual(stored, created.preferences)
+    }
+
     func testClearingAnAccountImmediatelyDetachesOldWebsiteStore() async throws {
         let vault = makeVault()
         let first = try await vault.setUp("1024")

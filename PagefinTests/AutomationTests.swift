@@ -305,7 +305,9 @@ final class PrivateWebFaceIDTests: XCTestCase {
         } catch PrivateWebVault.Failure.expired {}
         let saved = try await vault.enableFaceID(.manual, pin: "0013", verification: proof, for: profiles)
         let prompt = try await reopened.faceIDPreference()
-        let entry = try await reopened.entry()
+        let opening = try await reopened.opening()
+        let entry = opening.entry
+        XCTAssertEqual(opening.faceID, saved)
         XCTAssertEqual(prompt, saved)
         XCTAssertEqual(entry, .locked(length: 4))
         let unlocked = try await reopened.unlockWithFaceID(saved, verification: proof)

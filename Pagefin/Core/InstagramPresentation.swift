@@ -105,6 +105,9 @@ extension InstagramFocus {
                 }
               }
               document.addEventListener('click', preventHiddenLink, true);
+              // On WebKit versions with the Navigation API, no mutation
+              // observation is needed in chats, stories or sign-in screens.
+              const navigationEvents = typeof window.navigation?.addEventListener === 'function';
               const dirty = new Set();
               let pending = 0;
               let path, inspectArticles = false;
@@ -116,6 +119,10 @@ extension InstagramFocus {
                 document.documentElement.dataset.pfPage = page;
                 dirty.clear();
                 inspectArticles = ((counts || suggestions) && page === 'home') || (counts && page === 'post');
+                observer.disconnect();
+                if (inspectArticles || !navigationEvents) {
+                  observer.observe(document, {childList: true, subtree: true, characterData: inspectArticles});
+                }
                 if (blocked(path)) {
                   inspectArticles = false;
                   location.replace('/direct/inbox/');
@@ -161,13 +168,16 @@ extension InstagramFocus {
                 }
                 if (dirty.size && !pending) pending = requestAnimationFrame(flush);
               });
-              observer.observe(document, {childList: true, subtree: true, characterData: counts || suggestions});
+              if (navigationEvents) navigation.addEventListener('currententrychange', route);
+              // At document start the root element might not exist yet.
+              if (!document.documentElement) observer.observe(document, {childList: true});
               addEventListener('popstate', route);
               addEventListener('pageshow', route);
               globalThis.__pagefinReset = () => {
                 observer.disconnect();
                 if (pending) cancelAnimationFrame(pending);
                 dirty.clear();
+                if (navigationEvents) navigation.removeEventListener('currententrychange', route);
                 removeEventListener('popstate', route);
                 removeEventListener('pageshow', route);
                 document.removeEventListener('click', preventHiddenLink, true);
@@ -182,4 +192,57 @@ extension InstagramFocus {
             })();
             """#
     }
+}
+
+extension InstagramFocus {
+    /// Only observe the element involved in a playback or user action. Never
+    /// enumerate the chat, read media sources, or send links back to Swift.
+    var directMediaScript: String {
+        #"""
+        (() => {
+          globalThis.__pagefinStopMedia?.();
+          if (location.protocol !== 'https:' ||
+              !['www.instagram.com', 'instagram.com', 'm.instagram.com'].includes(location.hostname)) return;
+          const direct = () => /^\/direct\/t\/[^/]+/i.test(location.pathname);
+          const events = new AbortController();
+          const options = {capture: true, signal: events.signal};
+          let playing;
+          function inline(event) {
+            const clip = event.target;
+            if (!(clip instanceof HTMLVideoElement) || !direct()) return;
+            if (!clip.playsInline) clip.playsInline = true;
+            if (event.type !== 'play') return;
+            const prior = playing?.deref();
+            if (prior && prior !== clip && !prior.paused) prior.pause();
+            playing = new WeakRef(clip);
+          }
+          document.addEventListener('pointerdown', inline, options);
+          document.addEventListener('play', inline, options);
+          addEventListener('pagehide', () => { playing = undefined; }, options);
+          // A shared post can be a nested preview inside an SPA feed link.
+          // Use that link's exact permalink, including carousel position.
+          function openShared(event) {
+            if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !direct() ||
+                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const node = event.target;
+            if (node.closest?.('button, input, textarea, [contenteditable="true"], [download]')) return;
+            const link = node.closest?.('a[href]');
+            if (!link || link.origin !== location.origin || link.username || link.password) return;
+            const match = /^\/(reels?|p)\/[A-Za-z0-9_-]+\/?$/i.exec(link.pathname);
+            if (!match || (\#(effective.contains(.reels)) && match[1].toLowerCase() !== 'p')) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            location.assign(link.href);
+          }
+          if (!\#(messagesOnly)) addEventListener('click', openShared, options);
+          globalThis.__pagefinStopMedia = () => {
+            events.abort();
+            playing = undefined;
+            delete globalThis.__pagefinStopMedia;
+          };
+        })();
+        """#
+    }
+
+    var webUpdate: String { liveUpdate + "\n" + directMediaScript }
 }

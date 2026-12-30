@@ -90,3 +90,43 @@ struct FaceIDPreference: Codable, Equatable, Sendable {
         return window.active(at: now)
     }
 }
+
+/// Coordinates are fractions of the available travel, independent of the
+/// device, rotation and keyboard. Keep all six buttons inside the web view.
+struct PrivateToolbarLayout {
+    let viewport: CGSize
+    private let inset: CGFloat = 30
+    var barWidth: CGFloat { min(308, max(0, viewport.width - 12)) }
+
+    private func bounded(_ n: CGFloat, _ maximum: CGFloat) -> CGFloat {
+        min(max(0, n), max(0, maximum))
+    }
+
+    func center(_ fraction: CGPoint, offset: CGSize = .zero) -> CGPoint {
+        func axis(_ length: CGFloat, _ value: CGFloat, _ delta: CGFloat) -> CGFloat {
+            let travel = max(0, length - 2 * inset)
+            return min(inset, length / 2) + bounded(value * travel + delta, travel)
+        }
+        return CGPoint(
+            x: axis(viewport.width, fraction.x, offset.width),
+            y: axis(viewport.height, fraction.y, offset.height))
+    }
+
+    func moved(_ fraction: CGPoint, by offset: CGSize) -> CGPoint {
+        let point = center(fraction, offset: offset)
+        func unit(_ p: CGFloat, _ length: CGFloat, _ fallback: CGFloat) -> CGFloat {
+            length > 2 * inset ? bounded((p - inset) / (length - 2 * inset), 1) : fallback
+        }
+        return CGPoint(x: unit(point.x, viewport.width, fraction.x), y: unit(point.y, viewport.height, fraction.y))
+    }
+
+    func bar(at point: CGPoint) -> CGPoint {
+        let edge = min(viewport.width / 2, barWidth / 2 + 6)
+        let x = edge + bounded(point.x - edge, viewport.width - 2 * edge)
+        let below = point.y + 87 <= viewport.height || point.y <= viewport.height / 2
+        let target = point.y + (below ? 56 : -56)
+        let padding = min(31, max(25, viewport.height / 2 - 48), viewport.height / 2)
+        let y = padding + bounded(target - padding, viewport.height - padding * 2)
+        return CGPoint(x: x, y: y)
+    }
+}

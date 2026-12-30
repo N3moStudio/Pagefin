@@ -24,7 +24,7 @@ Tap a scan in review to read it full screen. Pinch or double-tap to zoom. Search
 
 ## Build 13 · Face ID for Private Web
 
-Unlock [Private Web](docs/PRIVATE-WEB.md#choose-face-id-or-pin) and tap **… → Face ID & PIN**. Choose how long to try Face ID first, or keep using just your PIN. Each visit still asks you to authenticate unless you separately pause the PIN.
+Unlock [Private Web](docs/PRIVATE-WEB.md#choose-face-id-or-pin) and tap **… → Sliders → Face ID & PIN**. Choose how long to try Face ID first, or keep using just your PIN. Each visit still asks you to authenticate unless you separately pause the PIN.
 
 ## Build 12 · Scan modes and recognition
 

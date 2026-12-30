@@ -184,13 +184,21 @@ actor PrivateWebVault {
     }
 
     func entry(at now: Date = Date()) throws -> Entry {
-        guard var record = try checkedRecord(at: now) else { return .setup }
-        guard let pause = record.pause else { return .locked(length: record.length) }
-        if pause.active(at: now) { return .paused(pause, record.profiles) }
-        // Consume an expired pause so setting the clock back cannot revive it.
-        record.pause = nil
-        try write(record)
-        return .locked(length: record.length)
+        try opening(at: now).entry
+    }
+
+    // Read the prompt and its Face ID preference in a single Keychain snapshot.
+    // The result of a biometric challenge still requires a fresh record check.
+    func opening(at now: Date = Date()) throws -> (entry: Entry, faceID: FaceIDPreference?) {
+        guard var record = try checkedRecord(at: now) else { return (.setup, nil) }
+        if let pause = record.pause {
+            if pause.active(at: now) { return (.paused(pause, record.profiles), nil) }
+            // Consume an expired pause so setting the clock back cannot revive it.
+            record.pause = nil
+            try write(record)
+        }
+        let preference = record.attempts.remaining(at: now) == 0 ? record.faceID : nil
+        return (.locked(length: record.length), preference)
     }
 
     // Consume expired or rolled-back windows before returning an entry
@@ -303,6 +311,19 @@ actor PrivateWebVault {
             try write(record)
         }
         return record
+    }
+
+    // Add and select in one Keychain write. A failed switch cannot leave a
+    // second, unselected profile behind.
+    func addAndSelectProfile(to unlocked: [UUID]) throws -> (ids: [UUID], added: UUID, preferences: Preferences) {
+        guard var record = try read(), record.profiles == unlocked else { throw Failure.unavailable }
+        let added = UUID()
+        var settings = record.preferences ?? Preferences()
+        settings.lastProfile = added
+        record.preferences = settings
+        record.profiles.append(added)
+        try write(record)
+        return (record.profiles, added, settings)
     }
 
     func addProfile(to unlocked: [UUID]) throws -> [UUID] {

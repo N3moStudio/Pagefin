@@ -73,10 +73,33 @@ final class PrivateWebUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Local test"].exists)
         XCTAssertFalse(app.staticTexts["privateAccount"].exists)
         capture("Local test profile")
-        tap(app.buttons["privateAccounts"])
+        let start = account.frame
+        let targetX = start.midX > app.frame.midX ? 0.25 : 0.75
+        let destination = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: targetX, dy: 0.46))
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.2, thenDragTo: destination)
+        XCTAssertGreaterThan(hypot(account.frame.midX - start.midX, account.frame.midY - start.midY), 40)
+        XCTAssertFalse(app.buttons["privateProfiles"].exists)
+        tap(account)
+        XCTAssertTrue(app.buttons["privateSettings"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Report a bug"].exists)
+        capture("Movable web toolbar")
+        tap(account)
+        XCTAssertTrue(app.buttons["privateProfiles"].waitForNonExistence(timeout: 5))
+        tap(account)
+        tap(app.buttons["privateSettings"])
+        tap(app.buttons["Open inbox"])
+        XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 20))
+        tap(account)
+        tap(app.buttons["privateHome"])
+        XCTAssertTrue(app.webViews.staticTexts["Home fixture"].firstMatch.waitForExistence(timeout: 20))
+        tap(account)
+        tap(app.buttons["privateProfiles"])
+        capture("Instagram accounts")
         tap(app.buttons["Add account"])
         XCTAssertTrue(account.wait(for: \.label, toEqual: "Account 2", timeout: 20))
         tap(account)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Instagram view"])
         let calm = app.segmentedControls.buttons["Calm"].firstMatch
         tap(calm)
@@ -95,11 +118,13 @@ final class PrivateWebUITests: XCTestCase {
         tap(app.buttons["saveInstagramView"])
         XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
         tap(account)
+        tap(app.buttons["privateProfiles"])
         tap(app.buttons["Account 1"])
         XCTAssertTrue(account.wait(for: \.label, toEqual: "Account 1", timeout: 20))
 
         XCTAssertTrue(app.webViews.staticTexts["Home fixture"].firstMatch.waitForExistence(timeout: 30))
         tap(account)
+        tap(app.buttons["privateProfiles"])
         tap(app.buttons["Account 2"])
         XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
         XCUIDevice.shared.press(.home)
@@ -115,6 +140,7 @@ final class PrivateWebUITests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 30))
         tap(account)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Close private web"])
         checkLibrary()
         openPrivate()
@@ -125,6 +151,7 @@ final class PrivateWebUITests: XCTestCase {
         openPrivate()
         enter(pin)
         tap(account)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Pause PIN"])
         let manual = app.segmentedControls.buttons["Manual"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 15))
@@ -143,6 +170,7 @@ final class PrivateWebUITests: XCTestCase {
         checkLibrary()
         openPrivate(paused: true)
         tap(account)
+        tap(app.buttons["privateSettings"])
         XCTAssertFalse(app.buttons["Change PIN"].exists)
         tap(app.buttons["Turn PIN On"])
         checkLibrary()
@@ -192,6 +220,7 @@ final class PrivateWebUITests: XCTestCase {
         }
         func closeBrowser() {
             tap(accounts)
+            tap(app.buttons["privateSettings"])
             tap(app.buttons["Close private web"])
             XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 30))
             XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
@@ -208,6 +237,7 @@ final class PrivateWebUITests: XCTestCase {
         checkBrowser()
 
         tap(accounts)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Face ID & PIN"])
         // The Hours picker is rendered only for Duration.
         let hours = app.descendants(matching: .any)["faceIDHours"].firstMatch
@@ -237,6 +267,7 @@ final class PrivateWebUITests: XCTestCase {
         checkBrowser()
 
         tap(accounts)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Face ID & PIN"])
         tap(app.buttons["disablePrivateFaceID"])
         checkBrowser()
@@ -277,6 +308,7 @@ extension PrivateWebUITests {
         tap(app.webViews.buttons["Prepare draft"].firstMatch)
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
         tap(accounts)
+        tap(app.buttons["privateProfiles"])
         tap(app.buttons["Edit account"])
         let field = app.textFields["privateAccountName"].firstMatch
         tap(field)
@@ -284,6 +316,7 @@ extension PrivateWebUITests {
         tap(app.buttons["savePrivateName"])
         XCTAssertTrue(accounts.wait(for: \.label, toEqual: "Work", timeout: 20))
         tap(accounts)
+        tap(app.buttons["privateSettings"])
         tap(app.buttons["Instagram view"])
         let grayscale = app.switches["privateGrayscale"].firstMatch
         XCTAssertTrue(grayscale.waitForExistence(timeout: 20))
@@ -294,6 +327,7 @@ extension PrivateWebUITests {
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["webNotice"].exists)
         tap(accounts)
+        tap(app.buttons["privateProfiles"])
         tap(app.buttons["Edit account"])
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         XCTAssertEqual(field.value as? String, "Work")

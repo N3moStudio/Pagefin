@@ -1567,6 +1567,50 @@ final class SnapshotHistoryTests: XCTestCase {
 }
 
 final class PrivateWebPolicyTests: XCTestCase {
+    func testPrivateMenuPositionSurvivesRotationKeyboardAndOverscroll() {
+        for size in [CGSize(width: 390, height: 750), CGSize(width: 320, height: 148),
+                     CGSize(width: 720, height: 240)] {
+            let layout = PrivateToolbarLayout(viewport: size)
+            let origin = CGPoint(x: 1, y: 0.89)
+            for x in [-999, -110, 0, 500] {
+                for y in [-999, -85, -44, -34, -26, 0, 500] {
+                    let delta = CGSize(width: x, height: y)
+                    let fraction = layout.moved(origin, by: delta)
+                    let center = layout.center(fraction)
+                    XCTAssertEqual(center.x, layout.center(origin, offset: delta).x, accuracy: 0.001)
+                    XCTAssertEqual(center.y, layout.center(origin, offset: delta).y, accuracy: 0.001)
+                    XCTAssertTrue((30...size.width - 30).contains(center.x))
+                    XCTAssertTrue((30...size.height - 30).contains(center.y))
+                    let bar = layout.bar(at: center)
+                    XCTAssertGreaterThanOrEqual(bar.x - layout.barWidth / 2, 6)
+                    XCTAssertLessThanOrEqual(bar.x + layout.barWidth / 2, size.width - 6)
+                    XCTAssertTrue((25...size.height - 25).contains(bar.y))
+                    XCTAssertGreaterThanOrEqual(abs(bar.y - center.y), 48)
+                }
+            }
+        }
+    }
+
+    func testToolbarHomeRespectsInboxOnlyAndHiddenHome() {
+        var focus = InstagramFocus(startInInbox: true)
+        XCTAssertEqual(focus.homeDestination, InstagramFocus.homeURL)
+        focus.hidden = [.home]
+        XCTAssertEqual(focus.homeDestination, InstagramFocus.inboxURL)
+        focus.hidden = []
+        focus.messagesOnly = true
+        XCTAssertEqual(focus.homeDestination, InstagramFocus.inboxURL)
+        XCTAssertTrue(focus.permitsPage(focus.homeDestination))
+    }
+
+    func testMediaHandlerDoesNotReadContentOrFetchAnything() {
+        for script in [InstagramFocus().directMediaScript, InstagramFocus(messagesOnly: true).directMediaScript] {
+            for item in ["fetch(", "postMessage(", "innerHTML", "textContent", "currentSrc", "querySelector", "cookie",
+                         "localStorage", "XMLHttpRequest", "sessionStorage"] {
+                XCTAssertFalse(script.contains(item))
+            }
+        }
+    }
+
     func testFocusStartsWithoutChangesAndRestoresChoicesAfterDMsOnly() throws {
         var focus = InstagramFocus()
         XCTAssertNil(focus.presentationScript)
