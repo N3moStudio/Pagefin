@@ -8,6 +8,7 @@ final class PrivateWebGate: NSObject {
     private(set) var requestingFaceID = false
     @ObservationIgnored private let faceID = PrivateFaceID()
     @ObservationIgnored weak var browser: WKWebView?
+    @ObservationIgnored weak var viewer: WKWebView?
     @ObservationIgnored weak var surface: UIView?
 
     init(notifications: NotificationCenter = .default) {
@@ -76,6 +77,8 @@ final class PrivateWebGate: NSObject {
         // rely on the completion of a sheet dismissal or on SwiftUI layout.
         surface?.isHidden = true
         surface = nil
+        viewer?.retireFromPagefin()
+        viewer = nil
         browser?.retireFromPagefin()
         browser = nil
         visit = nil
@@ -105,7 +108,7 @@ struct PrivateWebSurface<Content: View>: UIViewControllerRepresentable {
 }
 
 extension WKWebView {
-    fileprivate func retireFromPagefin() {
+    func retireFromPagefin() {
         guard !isHidden else { return }
         isHidden = true
         endEditing(true)
@@ -137,6 +140,8 @@ struct PrivateWebSession: View {
     @State private var working = false
     private enum Panel { case accounts, settings }
     @State private var panel: Panel?
+    @State private var previousProfile: UUID?
+    @AppStorage("privateWebHold") private var shortcut = PrivateWebShortcut.inbox
     @State private var editingAccount = false
     @State private var cleanedStores = false
     @State private var connection = WebConnection()
@@ -156,9 +161,18 @@ struct PrivateWebSession: View {
     var body: some View {
         ZStack {
             if let selected {
+                // Keep the same chat view mounted under the viewer. Its DOM,
+                // draft and history never need to pass through Pagefin.
                 browser(selected)
-                    .allowsHitTesting(!editing)
-                    .accessibilityHidden(editing)
+                    .allowsHitTesting(!editing && connection.viewer == nil)
+                    .accessibilityHidden(editing || connection.viewer != nil)
+                if let viewer = connection.viewer {
+                    SharedPostViewer(
+                        profile: selected, gate: gate, visit: visit,
+                        connection: viewer, done: connection.dismissViewer
+                    )
+                    .id(ObjectIdentifier(viewer))
+                }
                 if let panel {
                     optionsPanel(panel, current: selected)
                         .background(look.background.ignoresSafeArea())
@@ -473,6 +487,24 @@ struct PrivateWebSession: View {
         }
     }
 
+    private func runShortcut() {
+        guard gate.visit == visit, !working, !editing, connection.viewer == nil else { return }
+        switch shortcut {
+        case .inbox: connection.go(to: InstagramFocus.inboxURL)
+        case .accounts: openPanel(.accounts)
+        case .previous:
+            if let previousProfile, profiles.contains(previousProfile), previousProfile != selected {
+                activate(previousProfile)
+            } else {
+                openPanel(.accounts)
+            }
+        case .filters:
+            connection.view?.pauseAllMediaPlayback(completionHandler: nil)
+            editingView = true
+        case .close: gate.close()
+        }
+    }
+
     private func openPanel(_ next: Panel) {
         connection.view?.pauseAllMediaPlayback(completionHandler: nil)
         panel = next
@@ -522,6 +554,18 @@ struct PrivateWebSession: View {
                             panel = nil
                             connection.go(to: InstagramFocus.inboxURL)
                         }
+                    }
+                    Section {
+                        Picker("Hold the menu", selection: $shortcut) {
+                            ForEach(PrivateWebShortcut.allCases, id: \.self) { action in
+                                Label(action.rawValue, systemImage: action.icon).tag(action)
+                            }
+                        }.accessibilityIdentifier("privateHoldAction")
+                    } footer: {
+                        Text(
+                            shortcut == .previous
+                                ? "Hold and release to switch between the last two accounts this visit. Switching closes the current page."
+                                : "Hold the floating button until its icon changes, then release. Drag to cancel.")
                     }
                     if let pause {
                         Section(pause.label) {
@@ -582,6 +626,7 @@ struct PrivateWebSession: View {
     private func accountMenu(_ current: UUID) -> some View {
         PrivateWebToolbar(
             account: preferences.name(for: current, in: profiles), paused: pause != nil,
+            shortcut: shortcut, performShortcut: runShortcut,
             canGoBack: connection.canGoBack, canGoForward: connection.canGoForward,
             inboxOnly: connection.focus.effective.contains(.home),
             back: { connection.view?.goBack() }, forward: { connection.view?.goForward() },
@@ -592,6 +637,8 @@ struct PrivateWebSession: View {
 
     private func switchTo(_ profile: UUID?) {
         guard gate.visit == visit else { return }
+        if let selected, let profile, selected != profile { previousProfile = selected }
+        connection.dismissViewer()
         connection.view?.retireFromPagefin()
         gate.browser = nil
         connection = WebConnection()
@@ -638,242 +685,5 @@ extension PINPause {
         case .manual: "PIN paused until turned on"
         case .timed(_, let end): "PIN paused until \(end.formatted(date: .abbreviated, time: .shortened))"
         }
-    }
-}
-
-@MainActor @Observable
-private final class WebConnection: NSObject, WKNavigationDelegate {
-    @ObservationIgnored weak var view: WKWebView?
-    var origin = "instagram.com"
-    var loading = true
-    var canGoBack = false
-    var canGoForward = false
-    @ObservationIgnored private var history: [NSKeyValueObservation] = []
-
-    func attach(_ browser: WKWebView) {
-        view = browser
-        // Single-page history changes do not necessarily trigger didFinish.
-        history = [\WKWebView.canGoBack, \WKWebView.canGoForward].map { key in
-            browser.observe(key, options: [.initial, .new]) { [weak self] _, _ in
-                Task { @MainActor [weak self] in
-                    guard let self, let browser = self.view else { return }
-                    self.canGoBack = browser.canGoBack
-                    self.canGoForward = browser.canGoForward
-                }
-            }
-        }
-    }
-
-    func go(to destination: URL) {
-        guard let view, focus.permitsPage(destination) else { return }
-        if fixture {
-            loadFixture(in: view, destination: destination)
-            return
-        }
-        guard view.url != destination else {
-            view.scrollView.setContentOffset(
-                CGPoint(x: 0, y: -view.scrollView.adjustedContentInset.top), animated: true)
-            return
-        }
-        // Let WebKit restore a neighboring page, including its scroll position.
-        let list = view.backForwardList
-        for case let item? in [list.backItem, list.forwardItem] where item.url == destination {
-            if view.go(to: item) != nil { return }
-        }
-        view.load(URLRequest(url: destination))
-    }
-
-    var notice: String?
-    var canRetry = false
-    var focus = InstagramFocus()
-
-    private var fixture: Bool {
-        #if DEBUG && targetEnvironment(simulator)
-        let args = ProcessInfo.processInfo.arguments
-        return args.contains("-UITesting") && args.contains("-PrivateWebFixture")
-        #else
-        return false
-        #endif
-    }
-
-    /// Update both this document and future navigations. Keeping the same
-    /// web view preserves scroll position, history and drafts on allowed pages.
-    func apply(_ settings: InstagramFocus) -> Bool {
-        guard let view, let url = view.url, settings.permitsPage(url) else { return false }
-        if fixture && settings.startURL != focus.startURL { return false }
-        focus = settings
-        let controller = view.configuration.userContentController
-        controller.removeAllUserScripts()
-        installFilters(in: controller)
-        view.evaluateJavaScript(settings.webUpdate, in: nil, in: .defaultClient) { [weak self] result in
-            guard case .failure = result, let self, self.focus == settings else { return }
-            self.canRetry = true
-            self.notice = "Filters saved. Reload to apply them to this page."
-        }
-        return true
-    }
-
-    func installFilters(in controller: WKUserContentController) {
-        controller.addUserScript(
-            WKUserScript(
-                source: focus.webUpdate, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
-    }
-
-    func loadStart() {
-        guard let view else { return }
-        if fixture {
-            loadFixture(in: view, destination: focus.startURL)
-            return
-        }
-        // Let the isolated profile reuse fresh HTTP cache entries. Never
-        // force stale authenticated pages or prefetch another account.
-        view.load(URLRequest(url: focus.startURL, cachePolicy: .useProtocolCachePolicy))
-    }
-
-    func reload() {
-        guard let view else { return }
-        notice = nil
-        canRetry = false
-        if fixture {
-            loadFixture(in: view, destination: focus.startURL)
-            return
-        }
-        if let url = view.url, focus.permitsPage(url) {
-            view.reload()
-        } else {
-            loadStart()
-        }
-    }
-
-    private func loadFixture(in view: WKWebView, destination: URL) {
-        #if DEBUG && targetEnvironment(simulator)
-        view.loadHTMLString(
-            """
-            <html><head><meta name="viewport" content="width=device-width"></head>
-            <body><p>Local private browser fixture</p>
-            <button onclick="this.textContent='Unsaved sample'">Prepare draft</button>
-            <p>\(destination == InstagramFocus.inboxURL ? "Inbox fixture" : "Home fixture")</p>
-            <nav><a href="/reels/">Sample Reels</a><a href="/direct/inbox/">Messages</a></nav>
-            </body></html>
-            """, baseURL: destination)
-        #endif
-    }
-
-    private func permitted(_ url: URL?) -> Bool {
-        if fixture {
-            return url?.absoluteString == "about:blank" || url == nil || url == focus.startURL
-                || url == focus.homeDestination || url == InstagramFocus.inboxURL
-        }
-        return url.map(focus.permitsPage) == true
-    }
-
-    func webView(
-        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-    ) {
-        if action.targetFrame?.isMainFrame == false {
-            decisionHandler(.allow)
-            return
-        }
-        guard permitted(action.request.url) else {
-            loading = false
-            canRetry = false
-            notice =
-                action.request.url.map(PrivateWebPolicy.allows) == true
-                ? "Hidden by your Instagram view settings." : "External links stay closed in private web."
-            decisionHandler(.cancel)
-            return
-        }
-        if action.targetFrame == nil {
-            decisionHandler(.cancel)
-            webView.load(action.request)
-        } else {
-            decisionHandler(.allow)
-        }
-    }
-
-    func webView(
-        _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
-    ) {
-        guard !response.isForMainFrame || permitted(response.response.url) else {
-            loading = false
-            canRetry = false
-            notice = "This destination is outside your private view."
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(.allow)
-    }
-
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        loading = true
-        canRetry = false
-        notice = nil
-    }
-
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        // Don't cover usable content with a spinner while subresources load.
-        loading = false
-        origin = webView.url?.host ?? "Local test"
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        loading = false
-        canGoBack = webView.canGoBack
-        canGoForward = webView.canGoForward
-    }
-
-    private func failed(_ error: Error) {
-        loading = false
-        if (error as NSError).code != NSURLErrorCancelled && notice == nil {
-            canRetry = true
-            notice = "Couldn’t load the page. Check your connection."
-        }
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        failed(error)
-    }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        loading = false
-        canRetry = true
-        notice = "The page closed unexpectedly."
-    }
-}
-
-private struct AccountWebView: UIViewRepresentable {
-    let profile: UUID
-    let gate: PrivateWebGate
-    let visit: UUID
-    let connection: WebConnection
-
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
-        connection.installFilters(in: config.userContentController)
-        config.allowsInlineMediaPlayback = true
-        config.suppressesIncrementalRendering = false
-        config.allowsPictureInPictureMediaPlayback = false
-        config.allowsAirPlayForMediaPlayback = false
-        let view = WKWebView(frame: .zero, configuration: config)
-        guard gate.visit == visit else {
-            view.isHidden = true
-            return view
-        }
-        view.allowsLinkPreview = false
-        view.allowsBackForwardNavigationGestures = true
-        view.navigationDelegate = connection
-        gate.browser = view
-        connection.attach(view)
-        connection.loadStart()
-        return view
-    }
-
-    func updateUIView(_ view: WKWebView, context: Context) {}
-
-    static func dismantleUIView(_ view: WKWebView, coordinator: ()) {
-        view.retireFromPagefin()
     }
 }

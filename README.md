@@ -14,6 +14,10 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
+## In development · Back to chat
+
+In [Private Web](docs/PRIVATE-WEB.md#video-in-messages), open a shared post or Reel over a conversation, change the playback speed and return to the same page. Drag **…** to move it, tap for controls or hold for your favorite shortcut. Try the [offline demo](design/private-web-demo.html) by opening the HTML file from the downloaded source with its adjacent `shared-posts` folder.
+
 ## Build 14 · Reading, search and recovery
 
 Tap a scan in review to read it full screen. Pinch or double-tap to zoom. Search in Library or Tools opens the first page containing the matching text. You can retry a camera interruption without discarding the pages already staged by Pagefin Experimental.

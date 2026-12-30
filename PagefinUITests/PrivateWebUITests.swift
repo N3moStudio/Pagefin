@@ -4,7 +4,7 @@ final class PrivateWebUITests: XCTestCase {
     @MainActor func testLockedWebProfilesAndBackgroundReturn() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-ResetUITests", "-PrivateWebFixture"]
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-PrivateWebFixture", "-privateWebHold", "Open inbox"]
         app.launchEnvironment["PagefinTestKey"] = UUID().uuidString
         app.launch()
 
@@ -86,9 +86,8 @@ final class PrivateWebUITests: XCTestCase {
         capture("Movable web toolbar")
         tap(account)
         XCTAssertTrue(app.buttons["privateProfiles"].waitForNonExistence(timeout: 5))
-        tap(account)
-        tap(app.buttons["privateSettings"])
-        tap(app.buttons["Open inbox"])
+        account.press(forDuration: 0.8)
+        XCTAssertFalse(app.buttons["privateSettings"].exists)
         XCTAssertTrue(app.webViews.staticTexts["Inbox fixture"].firstMatch.waitForExistence(timeout: 20))
         tap(account)
         tap(app.buttons["privateHome"])
@@ -335,5 +334,52 @@ extension PrivateWebUITests {
         screen.name = "Private account settings"
         screen.lifetime = .keepAlways
         add(screen)
+    }
+}
+
+extension PrivateWebUITests {
+    @MainActor func testSharedPostReturnsToDraftAndBackgroundRetiresBothPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-ResetUITests", "-PrivateWebFixture", "-PrivateChatFixture"]
+        app.launchEnvironment["PagefinTestKey"] = UUID().uuidString
+        app.launch()
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            element.tap()
+        }
+        tap(app.tabBars.buttons["Settings"])
+        let about = app.buttons["about"]
+        if !about.wait(for: \.isHittable, toEqual: true, timeout: 5) { app.swipeUp() }
+        tap(about)
+        tap(app.buttons["openPrivate"])
+        for i in 0...1 {
+            for n in [1, 3, 5, 8] { tap(app.buttons["privateKey" + String(n)]) }
+            if i == 0 { tap(app.buttons["privateNext"]) }
+        }
+        let draft = app.webViews.buttons["Unsent draft"].firstMatch
+        tap(app.webViews.buttons["Prepare draft"].firstMatch)
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        tap(app.webViews.links["First clip"].firstMatch)
+        let first = app.webViews.staticTexts["Post one"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertFalse(draft.exists && draft.isHittable)
+        XCTAssertTrue(app.buttons["privatePostSpeed"].exists)
+        let snapshot = XCTAttachment(screenshot: app.screenshot())
+        snapshot.name = "Shared post over local chat"
+        snapshot.lifetime = .keepAlways
+        add(snapshot)
+        tap(app.buttons["privatePostOriginal"])
+        tap(app.buttons["returnToChat"])
+        XCTAssertTrue(draft.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        XCTAssertFalse(first.exists)
+        tap(app.webViews.links["Second clip"].firstMatch)
+        XCTAssertTrue(app.webViews.staticTexts["Post two"].firstMatch.waitForExistence(timeout: 20))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+        XCTAssertFalse(app.buttons["returnToChat"].exists)
     }
 }

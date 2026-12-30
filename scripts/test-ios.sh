@@ -56,6 +56,7 @@ if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs
     -only-testing:PagefinUITests/PrivateWebUITests 2>&1 | tee build/xcodebuild.log
   grep -Fq 'testSettingsSpacingChoices]' build/xcodebuild.log
   grep -Fq 'testLockedWebProfilesAndBackgroundReturn]' build/xcodebuild.log
+  grep -Fq 'testSharedPostReturnsToDraftAndBackgroundRetiresBothPages]' build/xcodebuild.log
   grep -Fq 'testTimedFaceIDCancellationRetryAndPINOnly]' build/xcodebuild.log
   grep -Fq 'testPromptCompletionChecksExpiryAndRollbackAcrossReopen]' build/xcodebuild.log
   grep -Fq 'testPINIsPersistentAndSecondSetupCannotReplaceIt]' build/xcodebuild.log

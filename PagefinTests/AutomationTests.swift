@@ -161,9 +161,13 @@ final class PrivateWebTests: XCTestCase {
         let surface = UIView()
         gate.surface = surface
         gate.browser = webView
+        let viewer = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        gate.viewer = viewer
         notifications.post(name: UIScene.willDeactivateNotification, object: nil)
         XCTAssertTrue(surface.isHidden)
         XCTAssertTrue(webView.isHidden)
+        XCTAssertTrue(viewer.isHidden)
+        XCTAssertNil(gate.viewer)
         XCTAssertNil(gate.surface)
         XCTAssertNil(gate.visit)
         XCTAssertNil(gate.browser)

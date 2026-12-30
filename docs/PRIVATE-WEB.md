@@ -20,9 +20,21 @@ Drag the **…** button to an open spot on the page. The position follows the si
 
 For quicker access to messages, choose **… → Sliders → Instagram view → Open to → Inbox**. This keeps Home available. DMs Only also opens the inbox and restricts other destinations.
 
+**Hold the floating button** until the icon changes, then release to open the inbox. Dragging cancels the shortcut, even if you move back to the starting point. Change the shortcut under **… → Sliders → Hold the menu**. Your choice applies across profiles. VoiceOver lists the shortcut as an action on the button.
+
+You can also choose **Choose account**, **Previous account**, **Instagram view** or **Close private web**. Previous account switches between the last two profiles used during this visit. It opens the picker until you have visited a second account. Switching accounts closes the current page and can discard a draft.
+
 ## Video in messages
 
-For ordinary links to a post or Reel in a DM thread, Pagefin uses the selected same-site link, including any carousel index. Use Back to return to the thread. For inline video elements, Pagefin asks WebKit to play in place and pauses the previous inline video when a new one starts. No message list or media URLs are collected. Instagram handles previews without links, expiring uploads and playback availability. DMs Only and filters that hide Reels can still prevent posts from opening.
+**Keep chat open** is on by default. From a DM thread, tap a same-site link to a single post or Reel. Pagefin opens the selected link, including the carousel position, in a viewer using that profile. Chat audio pauses while the viewer is open.
+
+* Tap **1×** to choose 0.75×, 1×, 1.25×, 1.5× or 2× for supported videos in this viewer. Each new viewer starts at 1×.
+* Tap **Reopen original post** (the circular arrow) if you have moved to another clip. If a post stalls for six seconds before it opens, you can retry or go back to the chat.
+* Tap **Back to chat** to close the viewer. Pagefin keeps the conversation open underneath without copying the draft or saving a chat history. Instagram can still refresh the page and iOS can reclaim memory. Leaving Private Web closes both pages.
+
+Turn off **… → Sliders → Instagram view → Keep chat open** for ordinary page navigation. DMs Only blocks shared posts and Reels. Hiding Reels still applies to shared links.
+
+For inline video, Pagefin asks WebKit to play in place and pauses the previous clip when another starts. Instagram controls directly uploaded videos, previews without links, expiring media and playback availability. Pagefin does not collect a message list or video file URLs.
 
 On WebKit versions with navigation events, the display filters stop watching document changes while you read messages or watch Stories. On older versions they still check for route changes. Pagefin uses the current account’s WebKit history and cache. Opening an account never preloads another account’s messages.
 
@@ -51,6 +63,7 @@ Choose **… → Sliders → Instagram view**. Each account keeps its own settin
 | Custom | Set each of those six switches yourself. |
 | DMs Only | Start in the inbox and restrict navigation to messages and sign-in. Switch it off to restore your choices. |
 | Open to | Start in Home or Inbox while keeping both available. Hiding Home always starts in Inbox. |
+| Keep chat open | Open supported post and Reel links above the conversation. |
 | Grayscale | Show the website in shades of gray. |
 
 These are optional display filters within Pagefin. They do not change the installed Instagram app or your Instagram account settings. Some site updates, languages and layouts may display items the filters miss. Suggested posts and counts rely partly on English interface labels. The filters do not stop the website from downloading hidden items. If a page or sign-in stops working, switch off DMs Only, select Light and try again.
@@ -76,9 +89,11 @@ The PIN gates access through Pagefin. It does not encrypt website content or hid
 
 The source and these instructions are public. Disclose Private Web in any listing and include entry points and setup steps in App Review notes. Check service terms and permissions before distribution.
 
-The GitHub Actions **private-web** suite exercises the keypad, settings, account separation, focus loss and return to Library with local HTML and synthetic cookies. The full suite runs on main. With Swift, Node and Playwright installed, run `node scripts/test-instagram-view.cjs` for offline browser checks. The script compiles the app’s view filters, intercepts every page request and exercises each choice in WebKit and Chromium.
+Open the [offline demo](../design/private-web-demo.html) from a downloaded copy of the source with the adjacent `shared-posts` folder. It uses sample messages and two original clips. Type a draft, play either clip, change the speed and return. It runs independently of the iPhone app and needs no sign-in.
 
-On a physical iPhone, open two different shared clips in the same thread and check the first frame against each preview. Use Back between them. Repeat with two directly uploaded videos, then test switching profiles and backgrounding the app during playback. Verify that audio stops and Library appears. Check both Light and your usual filters.
+The GitHub Actions **private-web** suite covers the keypad, settings, account separation, holding the button, returning to a draft and going to Library on focus loss with local HTML and synthetic cookies. The full suite runs on main. With Swift, Node, Playwright and H.264 playback installed, run `node scripts/test-instagram-view.cjs` for offline browser checks. The script compiles the app’s scripts, intercepts page requests and plays two MP4s in WebKit and Chromium. It checks which video pauses and which one changes speed.
+
+On a physical iPhone, enter a sample draft and open two different shared clips in the same thread. Match the first frame to each preview and use **Back to chat** between clips. Check your draft and scroll position after each return. Repeat with two directly uploaded videos, then test switching profiles and backgrounding the app during playback. Verify that audio stops and Library appears on backgrounding. Check both Light and your usual filters.
 
 A simulator cannot confirm live account login, two-factor challenges, playback, service changes or the exact app-switcher thumbnail on a physical phone. Keep personal accounts, recordings and sign-in details out of tests.
 

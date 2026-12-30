@@ -3,6 +3,8 @@ import SwiftUI
 struct PrivateWebToolbar: View {
     let account: String
     let paused: Bool
+    let shortcut: PrivateWebShortcut
+    let performShortcut: () -> Void
     let canGoBack: Bool
     let canGoForward: Bool
     let inboxOnly: Bool
@@ -19,6 +21,20 @@ struct PrivateWebToolbar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var translation = CGSize.zero
     @State private var expanded = false
+    @State private var press: PrivateMenuPress?
+    @State private var primed = false
+    @GestureState private var touching = false
+
+    private var symbol: String {
+        if expanded { return "xmark" }
+        if primed { return shortcut.icon }
+        return paused ? "lock.open.fill" : "ellipsis"
+    }
+
+    private var holdStart: Date? {
+        guard !expanded, let press, !press.moved else { return nil }
+        return press.start
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -47,42 +63,71 @@ struct PrivateWebToolbar: View {
                 .position(layout.bar(at: point))
                 .transition(.opacity)
             }
-            Image(systemName: expanded ? "xmark" : paused ? "lock.open.fill" : "ellipsis")
+            Image(systemName: symbol)
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 46, height: 46)
-                .background(Color(white: 0.15).opacity(0.97), in: Circle())
+                .background(primed ? Color.indigo : Color(white: 0.15).opacity(0.97), in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.16)))
                 .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                 .contentShape(Circle())
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                        .updating($translation) { drag, offset, _ in offset = drag.translation }
-                        .onEnded { drag in
-                            if hypot(drag.translation.width, drag.translation.height) < 6 {
-                                toggle()
-                            } else {
-                                let moved = layout.moved(fraction, by: drag.translation)
-                                x = moved.x
-                                y = moved.y
-                            }
-                        }
-                )
+                .gesture(buttonGesture(layout, fraction: fraction))
+                .task(id: holdStart) {
+                    primed = false
+                    guard let holdStart else { return }
+                    do { try await Task.sleep(for: .seconds(PrivateMenuPress.delay)) } catch { return }
+                    if !Task.isCancelled && self.holdStart == holdStart { primed = true }
+                }
+                .onChange(of: touching) { _, down in
+                    if !down {
+                        press = nil
+                        primed = false
+                    }
+                }
+                .sensoryFeedback(.selection, trigger: primed) { _, value in value }
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("privateAccounts")
                 .accessibilityLabel(account)
                 .accessibilityValue(expanded ? "Expanded" : paused ? "PIN paused" : "Collapsed")
-                .accessibilityHint("Tap to toggle the private web menu. Drag to move it.")
+                .accessibilityHint(
+                    "Tap to toggle the menu. Drag to move it. Hold and release for \(shortcut.rawValue)."
+                )
                 .accessibilityAction { toggle() }
+                .accessibilityAction(named: Text(shortcut.rawValue)) { performShortcut() }
                 .accessibilityAction(named: "Move to opposite edge") { x = x > 0.5 ? 0 : 1 }
                 .accessibilityAction(named: "Reset position") {
                     x = 1
                     y = 0.89
                 }
-                .accessibilityAction(named: "Close private web") { close() }
+                .accessibilityAction(named: "Return to Library") { close() }
                 .position(point)
         }
+    }
+
+    private func buttonGesture(_ layout: PrivateToolbarLayout, fraction: CGPoint) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($translation) { drag, offset, _ in offset = drag.translation }
+            .updating($touching) { _, down, _ in down = true }
+            .onChanged { drag in
+                if press == nil { press = PrivateMenuPress(start: drag.time) }
+                press?.track(drag.translation)
+            }
+            .onEnded { drag in
+                var finished = press ?? PrivateMenuPress(start: drag.time)
+                finished.track(drag.translation)
+                press = nil
+                primed = false
+                switch finished.result(at: drag.time) {
+                case .drag:
+                    let moved = layout.moved(fraction, by: drag.translation)
+                    x = moved.x
+                    y = moved.y
+                case .tap: toggle()
+                case .hold:
+                    if expanded { toggle() } else { performShortcut() }
+                }
+            }
     }
 
     private func toggle() {

@@ -1567,6 +1567,83 @@ final class SnapshotHistoryTests: XCTestCase {
 }
 
 final class PrivateWebPolicyTests: XCTestCase {
+    func testViewerPreservesTheExactSelectedDMPost() throws {
+        let focus = InstagramFocus()
+        for host in ["www.instagram.com", "m.instagram.com", "instagram.com"] {
+            let root = "https://" + host
+            let chat = URL(string: root + "/direct/t/101/?focus=latest")
+            for path in ["/reel/One_A/", "/reels/Two-b", "/p/AB12/?img_index=3#post"] {
+                let post = try XCTUnwrap(URL(string: root + path))
+                let result = focus.sharedPost(from: chat, to: post, method: "GET")
+                XCTAssertEqual(result?.absoluteString, root + path)
+            }
+        }
+    }
+
+    func testViewerDoesNotOpenForOtherRoutesOrRequests() throws {
+        let focus = InstagramFocus()
+        let root = "https://www.instagram.com"
+        let chat = URL(string: root + "/direct/t/101/")
+        let post = URL(string: root + "/p/123/")
+        for path in ["/", "/direct/inbox/", "/direct/t/", "/direct/t/101/extra", "/direct/t/a%2Fb/",
+                     "/accounts/login/", "/stories/user/2", "/reel/abc/"] {
+            XCTAssertNil(focus.sharedPost(from: URL(string: root + path), to: post, method: "GET"))
+        }
+        for path in ["/p/", "/reels/", "/p/abc/comments/", "/p/a%2Fb/", "/direct/t/test/", "/explore/",
+                     "/reel/a//", "/stories/name/42/"] {
+            XCTAssertNil(focus.sharedPost(from: chat, to: URL(string: root + path), method: "GET"))
+        }
+        for url in ["http://www.instagram.com/reel/a", "https://m.instagram.com/p/a/",
+                    "https://www.instagram.com.example.org/p/a", "https://www.facebook.com/p/1/",
+                    "https://www.instagram.com:8443/p/1/", "https://user@www.instagram.com/p/a"] {
+            XCTAssertNil(focus.sharedPost(from: chat, to: URL(string: url), method: "GET"))
+        }
+        XCTAssertNil(focus.sharedPost(from: chat, to: post, method: "POST"))
+        XCTAssertNil(focus.sharedPost(from: chat, to: post, method: nil))
+        XCTAssertNil(focus.sharedPost(from: nil, to: post, method: "GET"))
+        XCTAssertNil(focus.sharedPost(from: chat, to: nil, method: "GET"))
+    }
+
+    func testViewerHonorsProfilesAndMigratesExistingSettings() throws {
+        let chat = URL(string: "https://www.instagram.com/direct/t/201/")
+        let reel = URL(string: "https://www.instagram.com/reel/first/")
+        let post = URL(string: "https://www.instagram.com/p/second/")
+        let old = Data(#"{"hidden":[],"grayscale":true,"messagesOnly":false,"startInInbox":true}"#.utf8)
+        var focus = try JSONDecoder().decode(InstagramFocus.self, from: old)
+        XCTAssertTrue(focus.usesViewer)
+        XCTAssertTrue(focus.grayscale && focus.opensInbox)
+        focus.usesViewer = false
+        let copy = try PropertyListDecoder().decode(InstagramFocus.self, from: PropertyListEncoder().encode(focus))
+        XCTAssertNil(copy.sharedPost(from: chat, to: post, method: "GET"))
+        focus.usesViewer = true
+        focus.hidden = [.reels]
+        XCTAssertNil(focus.sharedPost(from: chat, to: reel, method: "GET"))
+        XCTAssertEqual(focus.sharedPost(from: chat, to: post, method: "GET"), post)
+        focus.messagesOnly = true
+        XCTAssertNil(focus.sharedPost(from: chat, to: post, method: "GET"))
+        XCTAssertNil(focus.sharedPost(from: chat, to: reel, method: "GET"))
+    }
+
+    func testLongPressAndDragAreExclusiveEvenAfterReturningToStart() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var press = PrivateMenuPress(start: start)
+        XCTAssertEqual(press.result(at: start.addingTimeInterval(0.2)), .tap)
+        press.track(CGSize(width: 2, height: 3))
+        XCTAssertEqual(press.result(at: start.addingTimeInterval(0.55)), .hold)
+        press.track(CGSize(width: -6, height: 0))
+        press.track(.zero)
+        XCTAssertEqual(press.result(at: start.addingTimeInterval(0.9)), .drag)
+    }
+
+    func testSharedSpeedIsLocalAndOnlyChangesTheCurrentVideo() {
+        for speed in SharedPostSpeed.allCases {
+            XCTAssertTrue(speed.script.contains("playbackRate"))
+            for forbidden in ["querySelector", "postMessage", "currentSrc", "localStorage", "fetch(", "setInterval"] {
+                XCTAssertFalse(speed.script.contains(forbidden))
+            }
+        }
+    }
+
     func testPrivateMenuPositionSurvivesRotationKeyboardAndOverscroll() {
         for size in [CGSize(width: 390, height: 750), CGSize(width: 320, height: 148),
                      CGSize(width: 720, height: 240)] {

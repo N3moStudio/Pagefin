@@ -80,6 +80,19 @@ struct InstagramOptions: View {
                         "Filters update this page in place. If you hide the page you’re on, Pagefin opens your start page. Some items may still appear as Instagram changes."
                     )
                 }
+                Section {
+                    Toggle("Keep chat open", isOn: $draft.usesViewer)
+                        .accessibilityIdentifier("keepPrivateChat")
+                        .disabled(draft.messagesOnly)
+                } header: {
+                    Text("Shared posts")
+                } footer: {
+                    Text(
+                        draft.messagesOnly
+                            ? "DMs Only keeps links to posts and Reels closed."
+                            : "Open shared posts above your conversation so you can return without reloading it. Your filters still apply."
+                    )
+                }
             }
             .scrollContentBackground(.hidden).background(look.background)
             .navigationTitle("Instagram view").navigationBarTitleDisplayMode(.inline)

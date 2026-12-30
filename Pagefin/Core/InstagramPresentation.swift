@@ -246,3 +246,39 @@ extension InstagramFocus {
 
     var webUpdate: String { liveUpdate + "\n" + directMediaScript }
 }
+
+/// Playback rate applies to a single open viewer. Only a playing video is
+/// referenced, and only weakly. No DOM scan, timer or media URL is needed.
+enum SharedPostSpeed: String, CaseIterable {
+    case slower = "0.75", normal = "1", brisk = "1.25", fast = "1.5", double = "2"
+    var label: String { rawValue + "×" }
+    var update: String { "globalThis.__pagefinSpeed?.(\(rawValue));" }
+
+    var script: String {
+        #"""
+        (() => {
+          if (location.protocol !== 'https:' ||
+              !['www.instagram.com','instagram.com','m.instagram.com'].includes(location.hostname)) return;
+          const isPost = () => /^\/(p|reels?)\/[a-z0-9_-]+\/?$/i.test(location.pathname);
+          let speed = \#(rawValue);
+          let current;
+          const apply = clip => {
+            if (clip?.isConnected && isPost() && clip.playbackRate !== speed) clip.playbackRate = speed;
+          };
+          globalThis.__pagefinSpeed = value => {
+            speed = value;
+            apply(current?.deref());
+          };
+          document.addEventListener('play', event => {
+            const clip = event.target;
+            if (!(clip instanceof HTMLVideoElement) || !isPost()) return;
+            const previous = current?.deref();
+            if (previous && previous !== clip && !previous.paused) previous.pause();
+            current = new WeakRef(clip);
+            apply(clip);
+          }, true);
+          addEventListener('pagehide', () => { current = undefined; });
+        })();
+        """#
+    }
+}

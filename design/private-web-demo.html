@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'">
+<title>Pagefin · Back to chat</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background-color:#f6f6fa}
+body{margin:0;min-height:100svh;color:#151722;background:radial-gradient(ellipse 60% 80% at 80% 52%,#dfdcff,#f6f6fa 98%);font:16px/1.45 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit;background:none;padding:0;border:none}
+button,select{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.35;cursor:default}
+button:not(:disabled):active{filter:brightness(1.4)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #9b8cff;outline-offset:2px}
+svg{display:block;width:22px;height:22px;flex:none}
+header,main{max-width:1090px;margin:auto;width:90%}
+.row,header,.brand,main,.status,.title,.item,.cards,.composer,.pill,.round,.mini,.nav,.tip,.back,.options button,.options label{display:flex;align-items:center}
+header,.status,.title,.options button,.options label{justify-content:space-between}
+header{height:85px;border-bottom:1px solid #1b224619}
+.brand{gap:11px;font-size:21px;font-weight:700;letter-spacing:-.8px}
+.brand svg{width:35px;height:35px;border-radius:9px}
+.brand span{font-size:14px;margin-left:5px;font-weight:500;color:#676d83;border-left:1px solid #d4d5df;padding-left:16px;letter-spacing:.1px}
+#reset{font-size:14px;color:#565d70;gap:8px;padding:10px}
+#reset svg{width:16px}
+main{justify-content:space-between;gap:40px;padding:32px 5% 44px 2%;min-height:calc(100svh - 85px)}
+article{flex:1;max-width:490px;min-width:0}
+.status{justify-content:flex-start;gap:8px;font-weight:700;color:#5344c4;letter-spacing:1.7px;font-size:11px;text-transform:uppercase}
+.status:before{content:'';width:7px;height:7px;background:#6e60f1;border-radius:50%}
+h1{font-size:clamp(46px,5.45vw,78px);line-height:1.01;letter-spacing:-.065em;margin:20px 0 22px;font-weight:700}
+h1 span{color:#6755e5}
+.lead{font-size:18px;max-width:380px;color:#50576e;line-height:1.55;margin:0 0 30px}
+.tip{gap:16px;color:#2b3046;margin:16px 0;font-size:15px}
+.tip b{font-weight:650;display:block}
+.tip small{font-size:14px;color:#696f84}
+.mini{align-self:center;background:white;box-shadow:0 2px 12px #161d470b;justify-content:center;width:42px;height:42px;border-radius:14px;color:#5b4be3}
+.note{color:#6e7489;font-size:13px;margin-top:34px}
+#phone{width:382px;position:relative;overflow:hidden;border-radius:47px;border:8px solid #17181d;background:#101114;color:#f9f9fc;height:clamp(616px,78svh,744px);box-shadow:0 40px 58px -30px #28265870,0 4px 14px #28265824,0 0 0 1px #a1a0b4;isolation:isolate;flex-shrink:0}
+#screen,#post{position:absolute;inset:0;display:flex;flex-direction:column}
+#screen{padding-bottom:12px}
+.nav{padding:16px 14px 13px;gap:9px;height:75px;border-bottom:1px solid #ffffff14}
+.nav strong{font-size:16px;font-weight:600}
+.nav small{display:block;font-size:12px;color:#ababbd}
+.nav button{min-height:44px;display:grid;place-items:center;min-width:32px}
+.avatar{display:grid;place-items:center;background:linear-gradient(155deg,#ffc8aa,#9364e5 92%);width:39px;height:39px;border-radius:50%;font-weight:600}
+.nav .last{margin-left:auto;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#aca8bc;padding-right:5px}
+#chat{flex:1;display:flex;flex-direction:column;overflow:auto;scrollbar-width:none}
+.messages{padding:20px 18px 36px;flex:1}
+.when{text-align:center;font-size:11px;color:#9695a4;margin-bottom:14px;letter-spacing:.5px;text-transform:uppercase}
+.bubble{padding:11px 16px;background:#26272d;color:#f5f4fb;border-radius:20px;width:fit-content;max-width:92%;font-size:15px}
+.mine{margin:15px 0 11px auto;background:linear-gradient(120deg,#7760ed,#5843e4)}
+.cards{gap:8px;margin-top:7px}
+.tile{position:relative;border-radius:18px;overflow:hidden;width:calc(50% - 4px);aspect-ratio:3/4;display:block}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile i{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(transparent 60%,#07081d85)}
+.tile i svg{box-sizing:content-box;background:#15162b63;backdrop-filter:blur(8px);width:20px;height:20px;padding:11px;border-radius:50%;border:1px solid #ffffff70}
+.tile small{font-size:12px;font-weight:600;position:absolute;bottom:9px;left:12px}
+.composer{margin:0 12px 8px;border-radius:28px;gap:10px;background:#27282f;padding:11px 14px;font-size:14px}
+.composer input{font-size:16px;min-width:0;flex:1}
+.composer svg{color:#bdbbce;width:19px}
+.composer span{font-size:11px;color:#b2b0c1}
+.pill,.round{position:absolute;background:#292a2f;box-shadow:0 7px 25px #0004;border:1px solid #ffffff21;z-index:2;user-select:none;-webkit-user-select:none}
+.round{width:46px;height:46px;justify-content:center;border-radius:50%;touch-action:none;-webkit-touch-callout:none}
+.round svg{pointer-events:none}
+.round.ready{background:#6554e3}
+.pill{height:50px;width:min(308px,calc(100% - 12px));border-radius:30px;padding:0 6px}
+.pill button{display:grid;place-items:center;height:44px;flex:1}
+.pill i{height:26px;width:1px;background:#ffffff35}
+.pill svg{width:21px}
+#post,#panel,#library{position:absolute;inset:0;background:#101114;z-index:4}
+#post{background:black}
+#post .nav{background:#18191e;padding:8px 15px;height:64px}
+#post button.back{display:flex;gap:4px;color:#bbb1ff;font-weight:600;font-size:14px}
+#rate{margin-left:auto;font-size:15px;border-radius:25px;background:#322c50;padding:7px 12px;color:#d5d1ff;appearance:none;text-align:center}
+video{display:block;min-height:0;width:100%;flex:1;object-fit:contain}
+#post .caption{padding:18px 20px 28px;color:#eaeafa;font-size:15px}
+#post .caption small{display:block;margin-top:2px;color:#bbb9c6}
+#panel{padding:12px 17px;overflow:auto}
+.title{padding:8px 4px 24px;font-weight:600;font-size:17px}
+.title button{color:#b0a4ff;min-height:44px;font-size:15px}
+.options{background:#24252c;border-radius:21px;margin-bottom:17px;padding:0 14px}
+.options button,.options label{min-height:55px;width:100%;border-bottom:1px solid #ffffff14;font-size:15px;gap:12px}
+.options button:last-child,.options label:last-child{border:0}
+.options select{color:#bcb0ff;max-width:54%;font-size:14px;background:#24252c}
+.options input{accent-color:#7a64fc;width:20px;height:20px}
+#panel p{font-size:13px;color:#b2b0c2;padding:0 5px}
+#library{display:grid;text-align:center;align-content:center;justify-items:center;gap:13px}
+#library button{background:#6959eb;padding:11px 20px;border-radius:30px}
+#library small{color:#aaaabd}
+#notice{position:absolute;z-index:5;top:70px;left:50%;transform:translateX(-50%);min-width:max-content;max-width:95%;text-align:center;padding:10px 15px;border:1px solid #ffffff26;border-radius:24px;font-size:13px;background:#3a3455;color:white;pointer-events:none}
+@media(max-width:960px){main{padding-inline:0;gap:25px}article{max-width:425px}h1{font-size:5.5vw}}
+@media(max-height:840px){header{height:66px}main{min-height:calc(100svh - 66px);padding-block:22px}#phone{height:clamp(610px,84svh,691px)}.messages{padding-top:14px}.tile{height:170px;aspect-ratio:auto}.note{margin-top:20px}}
+@media(max-width:805px){
+header{height:60px}.brand{font-size:19px}.brand svg{width:30px;height:30px}.brand span{font-size:13px}
+main{display:flex;flex-direction:column;padding:18px 0 36px;width:96%;gap:15px;min-height:0;justify-content:flex-start}
+article{display:contents}.status{display:none}h1{font-size:clamp(22px,6.3vw,34px);margin:0;letter-spacing:-.045em;text-align:center}h1 br{display:none}.lead{margin:0 0 1px;font-size:14px;text-align:center;max-width:345px;padding-inline:8px}
+#phone{width:min(382px,100%);height:clamp(576px,calc(100svh - 210px),715px);border:5px solid #17181d;border-radius:36px}
+.tips{order:4;max-width:345px}.note{margin-top:20px}.tip{gap:12px}.messages{padding:12px 14px}.tile{max-height:175px}.mine{margin-top:10px}.when{margin-bottom:10px}
+}
+@media(max-width:360px){.brand span{display:none}.tile{max-height:144px}.bubble{font-size:14px}.nav .last{font-size:10px}.pill{padding:0}}
+</style>
+<svg width="0" height="0" style="position:absolute;display:none" aria-hidden="true"><defs>
+<symbol id="back" viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8"/></symbol>
+<symbol id="fwd" viewBox="0 0 24 24"><path d="m8.5 4 8.5 8-8.5 8"/></symbol>
+<symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="9.5" r="3.5"/><path d="M5 19c2-6 12-6 14 0"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><circle cx="8" cy="6" r="3"/><circle cx="16" cy="18" r="3"/><path d="M11 6h10M3 6h2M3 18h10M19 18h2"/></symbol>
+<symbol id="house" viewBox="0 0 24 24"><path fill="currentColor" d="M3 10 12 2l9 8v11h-6v-8H9v8H3z"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.8" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4 20 12 6 20z"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M3 21l5-1L21 7 17 3 4 16z"/></symbol>
+<symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-5-5M20 16H4l5 5"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3-8zM11 13 21 3"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="move" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+</defs></svg>
+<header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Pagefin • Crease</title>
+  <path fill="#0d1016" d="M0 0H1024V1024H0Z"/>
+  <path fill="#fdfdfa" d="M231 303 611 143 806 241 427 406 427 795 231 880Z"/>
+  <path fill="#98abc2" d="M231 303 427 406V795L231 880Z"/>
+  <path fill="#fdfdfa" d="M231 303 427 406V682L231 880Z"/>
+  <path fill="#70849d" d="M611 143 806 241V522L611 421Z"/>
+  <path fill="#e1ebf7" d="M231 303 611 143 806 241 427 406Z"/>
+  <path fill="#ffffff" d="M427 502 806 340 806 522 427 684Z"/>
+  <path fill="#c5d3e6" d="M427 684 611 604 427 502Z"/>
+</svg> Pagefin <span>Private Web</span></div><button class="row" id="reset"><i data-icon="reload"></i>Reset</button></header>
+<main>
+<article>
+<div class="status">Interactive preview</div>
+<h1>Watch a clip. <br><span>Keep your place.</span></h1>
+<p class="lead">Play either clip, then tap <b>Back to chat</b>. Your draft stays right where you left it.</p>
+<div class="tips">
+<div class="tip"><div class="mini" data-icon="play"></div><div><b>Set the pace</b><small>Tap 1× in the viewer to change speed.</small></div></div>
+<div class="tip"><div class="mini" data-icon="move"></div><div><b>Move the menu</b><small>Drag the floating button, or tap it for controls.</small></div></div>
+<div class="tip"><div class="mini" data-icon="sliders"></div><div><b>Make a shortcut</b><small>Choose a hold action under the sliders icon.</small></div></div>
+<div class="note">Offline demo with sample chats. Nothing is sent or saved.</div>
+</div></article>
+<section id="phone" aria-label="Sample chat">
+<div id="screen">
+<div class="nav"><button data-icon="back" aria-label="Go to inbox" id="toInbox"></button><div class="avatar" id="initial">M</div><div><strong id="person">Mira</strong><small id="topic">Weekend edit</small></div><span class="last">Demo</span></div>
+<div id="chat">
+<div class="messages">
+<div class="when">Today, 7:42 PM</div>
+<div class="bubble">Which shot should open the film?</div>
+<div class="cards">
+<button class="tile" data-clip="0" aria-label="Play Sunset sail"><img alt="" src="shared-posts/poster0.jpg"><i data-icon="play"></i><small>Sunset sail</small></button>
+<button class="tile" data-clip="1" aria-label="Play Night train"><img alt="" src="shared-posts/poster1.jpg"><i data-icon="play"></i><small>Night train</small></button>
+</div>
+<div class="bubble mine">Love the colors in both.</div>
+<div class="bubble">Pick one for me?</div>
+</div>
+</div>
+<div class="composer"><i data-icon="pen"></i><input id="draft" aria-label="Demo draft" value="I'd start with the sailboat" placeholder="Type a sample draft" autocomplete="off" maxlength="72"><span>Draft</span></div>
+</div>
+<nav id="pill" class="pill" aria-label="Private web tools">
+<button data-icon="back" aria-label="Back" id="historyBack"></button><button data-icon="fwd" aria-label="Forward" id="historyForward"></button>
+<button data-icon="reload" aria-label="Reload" id="reloadPage"></button>
+<i></i><button data-icon="user" aria-label="Accounts" id="profiles"></button><i></i>
+<button data-icon="sliders" aria-label="Settings" id="settings"></button>
+<button data-icon="house" aria-label="Home" id="feed"></button>
+</nav>
+<button class="round" id="handle" aria-label="Floating menu" aria-expanded="true" data-icon="close"></button>
+<div id="post" hidden>
+<div class="nav"><button id="return" class="back"><i data-icon="back"></i>Back to chat</button>
+<select id="rate" aria-label="Playback speed"><option value=".75">0.75×</option><option selected value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+<button id="original" data-icon="reload" aria-label="Restart clip"></button></div>
+<video id="player" playsinline muted controls loop preload="metadata"></video>
+<div class="caption"><b id="clipName"></b><small>Shared by <span id="sender"></span> · Sample clip</small></div>
+</div>
+<section id="panel" hidden><div class="title"><span id="heading"></span><button id="done">Done</button></div><div class="options" id="choices"></div><p id="help"></p></section>
+<section id="library" hidden><i data-icon="lock"></i><strong>Private Web closed</strong><small>End of the demo session</small><button id="restart">Start over</button></section>
+<div id="notice" role="status" hidden></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const phone=$('phone'),handle=$('handle'),pill=$('pill'),player=$('player'),rate=$('rate')
+function icon(name) {
+ return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#'+name+'"/></svg>'
+}
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
+const shortcuts=['Open inbox','Choose account','Previous account','Instagram view','Close private web']
+const symbols=['inbox','user','swap','sliders','lock']
+const names=['Mira','Ari'],accounts=['Personal','Studio']
+const clips=['shared-posts/clip0.mp4','shared-posts/clip1.mp4']
+const titles=['Sunset sail','Night train']
+let who=0,visited=false,shortcut=0,x=1,y=.76,press=null,delay,toastTimer,menu=false
+let pages=['inbox','chat'],idx=1
+const draft=$('draft'), initialDraft=draft.value
+const hub=document.createElement('div')
+hub.style.cssText='position:absolute;inset:0;background:#101114;padding:24px 18px;overflow:auto'
+$('screen').append(hub)
+function toast(text){
+ clearTimeout(toastTimer);$('notice').textContent=text;$('notice').hidden=false
+ toastTimer=setTimeout(()=>$('notice').hidden=true,1800)
+}
+function render(){
+ const p=pages[idx]
+ $('historyBack').disabled=idx===0;$('historyForward').disabled=idx===pages.length-1
+ $('person').textContent=names[who];$('initial').textContent=names[who][0]
+ $('topic').textContent=who?'Studio edit':'Weekend edit'
+ hub.hidden=p==='chat'
+ if(hub.hidden){hub.replaceChildren();return}
+ hub.innerHTML='<div class="title">'+(p==='inbox'?'Inbox':'Home')+'<button id="openChat">Chat</button></div><div class="options"><button id="chatRow">'+names[who]+' · '+$('topic').textContent+icon('fwd')+'</button></div>'
+ $('openChat').onclick=$('chatRow').onclick=()=>go('chat')
+ if(p==='home'){
+  const cards=document.querySelector('.cards').cloneNode(true)
+  hub.append(cards)
+  cards.querySelectorAll('[data-clip]').forEach(b=>b.onclick=()=>{go('chat');watch(+b.dataset.clip)})
+ }
+}
+function go(page) {
+ showMenu(false);dismiss()
+ if(pages[idx]!==page){ pages=pages.slice(0,idx+1);pages.push(page);idx++ }
+ render()
+}
+function watch(id){
+ showMenu(false)
+ $('clipName').textContent=titles[id];$('sender').textContent=names[who]
+ $('post').hidden=false;$('screen').inert=true;handle.inert=true
+ rate.value='1';player.src=clips[id];player.playbackRate=1
+ player.play().catch(()=>{if(!$('post').hidden)toast('Tap play to start')})
+ $('return').focus({preventScroll:true})
+}
+function backToChat(){
+ player.pause();player.removeAttribute('src');player.load()
+ $('post').hidden=true;$('screen').inert=menu;handle.inert=menu
+}
+document.querySelectorAll('[data-clip]').forEach(b=>b.onclick=()=>watch(+b.dataset.clip))
+$('return').onclick=backToChat
+rate.onchange=()=>player.playbackRate=+rate.value
+$('original').onclick=()=>{player.currentTime=0;player.play()}
+$('toInbox').onclick=()=>go('inbox')
+$('historyBack').onclick=()=>{if(idx>0){idx--;render();showMenu(false)}}
+$('historyForward').onclick=()=>{if(idx+1<pages.length){idx++;render();showMenu(false)}}
+$('feed').onclick=()=>go('home')
+$('reloadPage').onclick=()=>{render();showMenu(false);toast('Sample refreshed')}
+function dismiss(){
+ menu=false;$('panel').hidden=true
+ $('screen').inert=false;handle.inert=false
+}
+function row(text,onClick,mark='fwd'){
+ const b=document.createElement('button');b.textContent=text
+ if(mark)b.insertAdjacentHTML('beforeend',icon(mark))
+ b.onclick=onClick;$('choices').append(b)
+}
+function chooseAccount(id){
+ dismiss()
+ if(id!==who){visited=true;who=id;draft.value='';pages=['inbox','chat'];idx=1;render();toast(accounts[id]+' selected')}
+}
+function panel(type){
+ showMenu(false)
+ $('panel').hidden=false;$('screen').inert=true;handle.inert=true;menu=true
+ $('choices').replaceChildren()
+ if(type==='accounts'){
+  $('heading').textContent='Instagram accounts'
+  accounts.forEach((name,i)=>row(name+(who===i?'  ✓':''),()=>chooseAccount(i),'user'))
+  $('help').textContent='Two sample profiles. Switching clears the demo draft.'
+ }else if(type==='view'){
+  $('heading').textContent='Instagram view'
+  row('Open inbox',()=>go('inbox'),'inbox');row('Open home',()=>go('home'),'house')
+  $('help').textContent='This preview uses sample pages. The iPhone app also has focus filters and a Keep chat open switch.'
+ }else{
+  $('heading').textContent='Private web settings'
+  row('Instagram view',()=>panel('view'),'sliders')
+  row('Open inbox',()=>go('inbox'),'inbox')
+  const label=document.createElement('label'),select=document.createElement('select')
+  label.textContent='Hold the menu';select.id='action'
+  shortcuts.forEach((name,i)=>select.add(new Option(name,i,false,shortcut===i)))
+  select.onchange=()=>{shortcut=+select.value;toast('Hold action updated')}
+  label.append(select);$('choices').append(label)
+  row('Close private web',closeDemo,'lock')
+  $('help').textContent='Tap Done, then hold the dots until the icon changes. Release to run your shortcut. Drag to cancel.'
+ }
+ $('done').focus({preventScroll:true})
+}
+function closeDemo(){dismiss();backToChat();draft.value='';$('library').hidden=false;$('screen').inert=true;handle.inert=true;$('restart').focus({preventScroll:true})}
+$('profiles').onclick=()=>panel('accounts');$('settings').onclick=()=>panel('settings');$('done').onclick=dismiss
+function hold(){
+ showMenu(false)
+ if(shortcut===0)go('inbox')
+ if(shortcut===1)panel('accounts')
+ if(shortcut===2){if(!visited)panel('accounts');else chooseAccount(1-who)}
+ if(shortcut===3)panel('view')
+ if(shortcut===4)closeDemo()
+}
+function place(){
+ const w=phone.clientWidth,h=phone.clientHeight,mx=30+x*(w-60),my=30+y*(h-60)
+ handle.style.left=(mx-23)+'px';handle.style.top=(my-23)+'px'
+ pill.style.left=Math.max(6,Math.min(w-6-pill.offsetWidth,mx-pill.offsetWidth/2))+'px'
+ pill.style.top=(my+(my+89<h?56:-56)-25)+'px'
+}
+function showMenu(show){
+ handle.classList.remove('ready');handle.innerHTML=icon(show?'close':'more')
+ pill.hidden=!show;handle.setAttribute('aria-expanded',String(show));place()
+}
+function reset(){
+ dismiss();backToChat();$('library').hidden=true;who=0;shortcut=0;visited=false
+ pages=['inbox','chat'];idx=1;x=1;y=.76;draft.value=initialDraft;$('notice').hidden=true
+ render();showMenu(true)
+}
+$('reset').onclick=$('restart').onclick=reset
+handle.oncontextmenu=e=>e.preventDefault()
+handle.onpointerdown=e=>{
+ if(press||e.button!==0)return
+ handle.setPointerCapture(e.pointerId)
+ press={id:e.pointerId,bx:e.clientX,by:e.clientY,x,y,moved:false}
+ if(pill.hidden)delay=setTimeout(()=>{handle.innerHTML=icon(symbols[shortcut]);handle.classList.add('ready')},450)
+}
+handle.onpointermove=e=>{
+ if(!press||e.pointerId!==press.id)return
+ const dx=e.clientX-press.bx,dy=e.clientY-press.by
+ if(Math.hypot(dx,dy)<6&&!press.moved)return
+ clearTimeout(delay);press.moved=true
+ x=Math.min(1,Math.max(0,press.x+dx/(phone.clientWidth-60)))
+ y=Math.min(1,Math.max(0,press.y+dy/(phone.clientHeight-60)))
+ showMenu(!pill.hidden)
+}
+handle.onpointerup=e=>{
+ if(!press||press.id!==e.pointerId)return
+ clearTimeout(delay);const moved=press.moved;press=null
+ if(!moved){if(handle.classList.contains('ready'))hold();else showMenu(pill.hidden)}
+}
+handle.onpointercancel=()=>{clearTimeout(delay);press=null;showMenu(!pill.hidden)}
+handle.onclick=e=>{if(e.detail===0)showMenu(pill.hidden)}
+window.addEventListener('resize',place)
+window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){
+  if(!$('post').hidden)backToChat()
+  else if(menu)dismiss()
+  else showMenu(false)
+ }
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)player.pause()})
+reset()
+</script></html>

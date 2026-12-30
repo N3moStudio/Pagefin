@@ -1,7 +1,7 @@
 // Swift, Node and Playwright. All navigations use intercepted HTML, no sign-in or external requests.
 const { webkit, chromium } = require('playwright')
 const { execFileSync } = require('node:child_process')
-const { mkdtempSync, writeFileSync, rmSync } = require('node:fs')
+const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const assert = require('node:assert/strict')
@@ -17,6 +17,9 @@ function scripts() {
       'var scripts = views.compactMapValues { $0.presentationScript }',
       'scripts["reset"] = InstagramFocus().liveUpdate',
       'scripts["media"] = InstagramFocus().webUpdate',
+      'scripts["speed"] = SharedPostSpeed.brisk.script',
+      'scripts["speedUpdate"] = SharedPostSpeed.double.update',
+      'scripts["speedNormal"] = SharedPostSpeed.normal.update',
       'scripts["restricted"] = InstagramFocus(messagesOnly: true).webUpdate',
       'FileHandle.standardOutput.write(try JSONEncoder().encode(scripts))'
     ].join('\n'))
@@ -157,14 +160,114 @@ async function checkIdleFilters(browser, scripts, engine) {
   await page.close()
 }
 
+// Only a playing HTML video on a single post should receive the selected
+// speed. A Story, a chat and a different site's login must be untouched.
+async function checkSharedSpeed(browser, scripts, engine) {
+  const page = await browser.newPage({isMobile: true, serviceWorkers: 'block'})
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html',
+    body: '<video id="one" playsinline></video><video id="two" playsinline></video>'}))
+  await page.addInitScript({content: scripts.speed})
+  const play = id => page.evaluate(id => document.getElementById(id).dispatchEvent(new Event('play')), id)
+  const rates = () => page.evaluate(() => [one.playbackRate, two.playbackRate])
+  const origin = 'https://www.instagram.com'
+  await page.goto(origin + '/reel/1/')
+  await play('two')
+  assert.deepEqual(await rates(), [1, 1.25])
+  await page.evaluate(scripts.speedUpdate)
+  assert.deepEqual(await rates(), [1, 2])
+  await play('one')
+  await page.evaluate(scripts.speedNormal)
+  assert.deepEqual(await rates(), [1, 2])
+  for (const url of [origin + '/stories/name/3/', origin + '/direct/t/test/', 'https://www.facebook.com/p/test/']) {
+    await page.goto(url)
+    await play('two')
+    await page.evaluate(scripts.speedUpdate)
+    assert.deepEqual(await rates(), [1, 1])
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(engine, 'passed viewer speed changes, active video selection and route isolation')
+}
+
+// Real decoded H.264 frames in an isolated browser. Neither clips nor
+// navigation ever leave the process. Check release of the previous player.
+async function checkPlayback(browser, scripts, engine) {
+  const page = await browser.newPage({isMobile: true, hasTouch: true, serviceWorkers: 'block'})
+  const markup = [0, 1].map(i => {
+    const file = join(__dirname, '..', 'design', 'shared-posts', 'clip' + i + '.mp4')
+    return '<video id="v' + i + '" width="150" playsinline muted src="data:video/mp4;base64,' +
+      readFileSync(file).toString('base64') + '"></video>'
+  }).join('')
+  await page.route('**/*', route => route.fulfill({contentType:'text/html', body: markup}))
+  await page.addInitScript({content: scripts.media})
+  await page.addInitScript({content: scripts.speed})
+  for (const path of ['/direct/t/sample/', '/reel/sample/']) {
+    await page.goto('https://www.instagram.com' + path, {waitUntil:'domcontentloaded'})
+    await page.evaluate(() => v0.play())
+    await page.waitForFunction(() => v0.currentTime > 0.1, null, {timeout: 6000})
+    await page.evaluate(() => v1.play())
+    await page.waitForFunction(() => v1.currentTime > 0.1, null, {timeout: 6000})
+    await page.evaluate(scripts.speedUpdate)
+    const rates = await page.evaluate(() => [v0.paused, v1.paused, v0.playbackRate, v1.playbackRate])
+    assert.deepEqual(rates, path.startsWith('/direct') ? [true, false, 1, 1] : [true, false, 1.25, 2])
+    console.log(engine, path, 'played both MP4s and stopped the first, active speed', rates[3])
+  }
+  await page.close()
+}
+
+// Exercise the separate interactive preview on narrow touch layouts.
+async function checkDemo(browser, engine) {
+  const root = join(__dirname, '..', 'design')
+  const page = await browser.newPage({
+    viewport: engine === 'webkit' ? {width: 390, height: 844} : {width: 320, height: 675},
+    isMobile: true, hasTouch: true, serviceWorkers: 'block'
+  })
+  page.setDefaultTimeout(6000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/*', route => {
+    // WebKit exposes internal media blobs to Playwright as requests.
+    if (/^(blob|data):/.test(route.request().url())) return route.continue()
+    errors.push('Unexpected request from demo ' + route.request().url().slice(0, 36))
+    return route.abort()
+  })
+  const html = readFileSync(join(root, 'private-web-demo.html'), 'utf8').replace(
+    /shared-posts\/(clip[01]\.mp4|poster[01]\.jpg)/g, file => {
+      const type = file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg'
+      return 'data:' + type + ';base64,' + readFileSync(join(root, file)).toString('base64')
+    })
+  await page.setContent(html)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.fill('#draft', 'Sample draft')
+  for (const [i, name] of ['Sunset sail', 'Night train'].entries()) {
+    await page.tap('[data-clip="' + i + '"]')
+    await page.waitForFunction(() => player.currentTime > 0.1)
+    assert.equal(await page.innerText('#clipName'), name)
+    assert.equal(await page.evaluate(() => player.playbackRate), 1)
+    await page.selectOption('#rate', '2')
+    assert.equal(await page.evaluate(() => player.playbackRate), 2)
+    await page.tap('#return')
+    assert.equal(await page.inputValue('#draft'), 'Sample draft')
+    assert.ok(await page.evaluate(() => player.paused && !player.hasAttribute('src')))
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(engine, 'passed narrow demo layout, both clips, speed reset and return to draft')
+}
+
 async function check(engine, executablePath, variants) {
   const browser = await engine.launch(executablePath ? { executablePath } : {})
   try {
+    await checkDemo(browser, engine.name())
+    await checkPlayback(browser, variants, engine.name())
+    await checkSharedSpeed(browser, variants, engine.name())
     await checkDirectMedia(browser, variants, engine.name())
     await checkIdleFilters(browser, variants, engine.name())
     await checkLiveUpdates(browser, variants, engine.name())
     for (const [kind, script] of Object.entries(variants)) {
-      if (['reset', 'media', 'restricted'].includes(kind)) continue
+      if (kind.startsWith('speed') || ['reset', 'media', 'restricted'].includes(kind)) continue
       const page = await browser.newPage({ isMobile: true, serviceWorkers: 'block' })
       const errors = []
       page.on('pageerror', err => errors.push(err.message))
@@ -284,7 +387,7 @@ async function checkLiveUpdates(browser, scripts, engine) {
 
 async function main() {
   const variants = scripts()
-  assert.equal(Object.keys(variants).length, 11)
+  assert.equal(Object.keys(variants).length, 14)
   await check(webkit, process.env.WEBKIT_PATH, variants)
   await check(chromium, process.env.CHROMIUM_PATH, variants)
 }
