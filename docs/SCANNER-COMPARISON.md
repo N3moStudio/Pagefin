@@ -35,6 +35,10 @@ python3 scripts/replay/live/pilot_pdf.py 11 first.pdf second.pdf
 
 The tool reports files by position. It checks the page count and exact keys on their expected pages. It flags missing text, swapped identifiers and extra pages and returns a nonzero status for review. Controls 04 and 12 require observation only. The checker cannot see the visible page, determine capture time, judge readability or prove the text is correct elsewhere. A key can appear in more than one place. Verify each visible instance and the app’s Text view against the original before scoring. The checker writes no scan contents or files.
 
+### Investigate a failure on the phone
+
+Keep diagnostic logging consistent for both arms of the scored study. After recording an issue, reproduce it in a separate session on the same fictional sheet. In Pagefin, open **Settings → Diagnostics**, then enable **Detailed logging** and **Camera measurements**. In the [numeric event guide](TESTING.md#camera-measurements), `live.sample` shows whether a fit appeared, `live.visionConflict` can explain an automatic veto, and `live.page` and `live.crop` describe what the app saved. These extra camera events are specific to Pagefin Experimental. Keep the original failure in the scorecard even if the separate diagnostic attempt works.
+
 ## Make a claim testable
 
 **Proposed primary endpoint** — the difference in first-attempt usable single-page success rates, Pagefin minus Apple. Each fresh document contributes one pair. A useful starting margin is **two percentage points**, meaning that a deficit of two usable scans per hundred matters. Pick a defensible margin and sample size before the comparison begins. This is a product choice, with no implied certification.

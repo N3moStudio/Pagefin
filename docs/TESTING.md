@@ -4,6 +4,8 @@ Use the shared **Pagefin** scheme in Xcode. The native tests exercise the app an
 
 ## Camera measurements
 
+For the local revision, see the [scanner results and limits](SCANNER-RESULTS.md). For a real iPhone comparison, use the [paired field test](SCANNER-COMPARISON.md), [print pack](scanner-pilot/Pagefin-field-test.pdf) and [offline scorecard](scanner-pilot/Pagefin-scorecard.html). Apple and Pagefin can both fail on the same original.
+
 The scanner preference and the recording controls are independent. Apple Scanner is the default. Settings → Diagnostics → Detailed logging records session events, OCR confidence and processing durations. Camera measurements appears only while logging is on. It adds events for Pagefin Experimental. Disabling logging resets this extra switch. No test report is uploaded automatically. The rotating log holds up to 512 KB on the iPhone.
 
 | Event | How to read it |
@@ -19,6 +21,8 @@ The scanner preference and the recording controls are independent. Apple Scanner
 | ocr.batch.start, ocr.completed, ocr.batch.end | Recognition starts after Done. Compare page count with the captured batch, then check time, passes and Vision’s mean confidence per page. Confidence estimates can disagree with transcription accuracy. |
 
 Build 12 adds `extendedEdge` when a long edge continues past a proposed card corner and `verifiedBorder` for signed brightness or color differences at two distances on all four edges. `quietMargin` records a low-texture band just inside a print-aligned sheet. `live.page` records `still=1` only when the independent photograph was used. OCR logs the number of retry regions and changed lines. The measurements do not include text, the print grid or images.
+
+The local revision adds four numeric fields in Pagefin Experimental. `isolatedSheet` marks an upright sheet with consistent brightness changes across the four boundaries. On a print-aligned sheet, `marginSupport` counts the quiet samples on the weakest side out of 32 and `seamSupport` counts samples supporting a boundary on the weakest side. `interruptedMargin` flags a dark crossing on a poorly supported side. These values are diagnostic clues. Judge the saved page against the original.
 
 Guidance codes are 0 searching, 1 move closer, 2 show corners, 3 too dark, 4 reflection, 5 angle, 6 focus, 7 stabilize, 8 ready, 9 turn the page, 10 low edge confidence and 11 center the page. If the scanner waits for a page turn, move the sheet away to reveal a clear background or press the shutter. A manual shot with an uncertain outline retains the entire frame.
 
@@ -313,7 +317,7 @@ Before the change, 19 of 24 panels caused a false capture and only 19 of 24 card
 
 The original 694-scene gate went from 331 to 336 correct captures. The five previously skipped cards at a brightness gap of 6/255 reached 98.77% to 99.52% overlap. With the 72 new scenes, the portable run recorded **360 correct captures, 390 idle controls and 16 skips**. No incorrect or duplicate shots occurred. The same run passed 2,500 stack edits, 183 fully visible corner cases and four shutter tests.
 
-After `bash scripts/test-portable.sh`, run the separate stress check with the same executable.
+The current `bash scripts/test-portable.sh` includes this stress check. To rerun it alone, use the same executable.
 
 ~~~sh
 python3 scripts/replay/live/faint_cards.py build/portable/portrait --stress --out build/portable/faint-stress.csv

@@ -72,6 +72,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding:18px 0 38px}
 <header><div><div class="brand"><svg width="28" height="30" viewBox="0 0 28 30" fill="none" aria-hidden="true"><rect y="1" width="27" height="28" rx="7" fill="#086351"/><path d="M7 10h14M7 16h9M7 22h5" stroke="white" stroke-width="2.6"/></svg>Pagefin <small>Scanner testing</small></div>
 <div class="tools"><button id="print">Print</button><button class="primary" id="save">Save CSV</button></div></div></header>
 <main><div class="intro"><h1>Two scanners, same page</h1><p>Use the printed field test on one iPhone. Run each pair in the order shown, then score both first attempts against the original. A shared mistake counts against both scanners.</p></div>
+<noscript><p>Open this file in a browser with JavaScript enabled to record scores. The field-test PDF also includes a paper scorecard on page 2.</p></noscript>
 <div class="meta"><label>iPhone model<input id="phone" maxlength="50" placeholder="Device used"></label><label>iOS version<input id="os" maxlength="18" placeholder="Version"></label><label>Pagefin build<input id="build" maxlength="48" placeholder="Build or commit"></label></div>
 <details><summary>How to score a pair</summary>
 <ol><li>Print the targets single-sided. Cut out C and D. In Pagefin choose Settings → Scanner → Apple Scanner or Pagefin Experimental. Use standard Scan with Auto on, no torch and book mode off.</li>
@@ -151,8 +152,8 @@ function refresh(){
  for(const [id,text] of Object.entries({both:'Both passed',pOnly:'Pagefin only',aOnly:'Apple only',neither:'Both failed'}))send(id,docs.filter(x=>x.verdict===text).length)
  const matched=docs.filter(x=>x.num!=='11'&&x.verdict==='Both passed')
  send('speed',matched.length?'Median time on '+matched.length+' shared single-page passes · Pagefin '+med(matched.map(x=>+x.p.seconds)).toFixed(2)+' s · Apple '+med(matched.map(x=>+x.a.seconds)).toFixed(2)+' s':'Timing compares single pages that both scanners passed.')
- const flags=rows.flatMap(x=>['p','a'].filter(k=>['C','D','F'].includes(x[k].grade)).map(k=>x.num+' '+(k==='p'?'Pagefin':'Apple')))
- send('alerts',flags.length?'Review crop, count or false shot · '+flags.join(', '):'')
+ const flags=rows.flatMap(x=>['p','a'].filter(k=>['C','D','F','E'].includes(x[k].grade)).map(k=>x.num+' '+(k==='p'?'Pagefin':'Apple')))
+ send('alerts',flags.length?'Review crop, count, false shot or error · '+flags.join(', '):'')
  return rows
 }
 function save(){
