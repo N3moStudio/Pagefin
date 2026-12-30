@@ -17,6 +17,26 @@ EXTRA_CONTROLS = {
 SCENES = ("CA", "CS", "HA", "HS", "KA", "KS", "PA", "PS", "TA", "TS")
 
 
+def book_failures(totals, *, alternate=False):
+    """Report all applicable staged checks. A bad crop can coexist with too few turns."""
+    count = sum(totals.values())
+    if count != 300:
+        return [f"Expected 300 staged transitions, received {count}."]
+    failures = []
+    for outcome in ("bad crop", "extra shot", "duplicate"):
+        if totals.get(outcome, 0):
+            cases = totals[outcome]
+            failures.append(f"{outcome.capitalize()} in {cases} " + ("trial." if cases == 1 else "trials."))
+    # Count only successful holds and turns. A silent camera must fail.
+    holds, turns = (117, 83) if alternate else (112, 91)
+    for key, label, minimum in (("held", "Correct holds", holds),
+                                ("captured", "Completed turns", turns)):
+        value = totals.get(key, 0)
+        if value < minimum:
+            failures.append(f"{label} fell below the minimum ({value} of {minimum}).")
+    return failures
+
+
 def records(files):
     indexed = {}
     for path in files:

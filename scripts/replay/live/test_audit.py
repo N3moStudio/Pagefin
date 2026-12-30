@@ -1,7 +1,7 @@
 """A missing video or a bad second trigger must never count as a perfect run."""
 
 import unittest
-from audit import HERE, compare, expected, records
+from audit import HERE, book_failures, compare, expected, records
 
 
 class AuditTests(unittest.TestCase):
@@ -10,6 +10,17 @@ class AuditTests(unittest.TestCase):
         self.baseline = {self.key: {"samples": "30", "result": "good"}}
         self.valid = dict(samples="30", captures="1", result="good", first="4",
                           outlines="12", iou="0.90", incorrect="0", extra="0")
+
+    def test_book_replay_reports_capture_errors_and_coverage_together(self):
+        counts = {"held": 116, "captured": 90, "deferred": 25, "no first shot": 65, "bad crop": 4}
+        messages = book_failures(counts)
+        self.assertEqual(len(messages), 2)
+        self.assertIn("Bad crop", messages[0])
+        self.assertIn("90 of 91", messages[1])
+        self.assertFalse(book_failures({"held": 112, "captured": 91, "deferred": 97}))
+        self.assertFalse(book_failures({"held": 117, "captured": 83, "deferred": 100}, alternate=True))
+        self.assertEqual(len(book_failures({"no first shot": 300})), 2)
+        self.assertTrue(book_failures({"held": 150, "captured": 149}))
 
     def test_denominators(self):
         cases = expected()

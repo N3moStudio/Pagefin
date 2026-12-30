@@ -14,6 +14,7 @@ from pathlib import Path
 
 import cv2 as cv
 
+from audit import book_failures
 from replay import paper, score
 
 
@@ -109,15 +110,9 @@ def main():
             out.flush()
             totals[result[-1]] += 1
     print(dict(totals))
-    if sum(totals.values()) != 300:
-        raise SystemExit("Expected 300 staged transitions")
-    if totals["bad crop"] or totals["extra shot"] or totals["duplicate"]:
-        raise SystemExit("Inspect unexpected captures in the book replay.")
-    # Baseline coverage on the same 300 trials. A camera that never
-    # captures anything must fail even though it also has no duplicates.
-    first, changed = (117, 83) if args.alternate else (112, 91)
-    if totals["held"] < first or totals["captured"] < changed:
-        raise SystemExit("Fewer initial sheets or completed turns than the baseline.")
+    failures = book_failures(totals, alternate=args.alternate)
+    if failures:
+        raise SystemExit("\n".join(failures))
 
 
 if __name__ == "__main__":
