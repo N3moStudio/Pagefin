@@ -32,7 +32,11 @@ final class WebConnection: NSObject, WKNavigationDelegate {
         guard let viewer else { return }
         viewer.view?.retireFromPagefin()
         self.viewer = nil
-        view?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        guard let view, view.navigationDelegate === self else { return }
+        view.isHidden = false
+        view.accessibilityElementsHidden = false
+        view.isUserInteractionEnabled = true
+        view.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     }
 
     private func showPost(_ url: URL, over chat: WKWebView) {
@@ -40,6 +44,10 @@ final class WebConnection: NSObject, WKNavigationDelegate {
         chat.endEditing(true)
         chat.pauseAllMediaPlayback(completionHandler: nil)
         chat.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        // WKWebView exposes its own accessibility tree under SwiftUI overlays.
+        chat.accessibilityElementsHidden = true
+        chat.isUserInteractionEnabled = false
+        chat.isHidden = true
         viewer = WebConnection(sharedURL: url, focus: focus)
     }
 

@@ -109,7 +109,7 @@ struct PrivateWebSurface<Content: View>: UIViewControllerRepresentable {
 
 extension WKWebView {
     func retireFromPagefin() {
-        guard !isHidden else { return }
+        // A covered chat can already be hidden but still needs teardown.
         isHidden = true
         endEditing(true)
         navigationDelegate = nil
