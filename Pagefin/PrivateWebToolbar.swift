@@ -42,67 +42,82 @@ struct PrivateWebToolbar: View {
             let fraction = CGPoint(x: x, y: y)
             let point = layout.center(fraction, offset: translation)
             if expanded {
-                HStack(spacing: 0) {
-                    tool("Back", "chevron.left", enabled: canGoBack, action: back)
-                    tool("Forward", "chevron.right", enabled: canGoForward, action: forward)
-                    tool("Reload", "arrow.clockwise", action: reload)
-                    separator
-                    tool("Instagram accounts", "person.crop.circle", action: accounts)
-                        .accessibilityIdentifier("privateProfiles")
-                    separator
-                    tool("Private web settings", "slider.horizontal.3", action: settings)
-                        .accessibilityIdentifier("privateSettings")
-                    tool(inboxOnly ? "Inbox" : "Home", inboxOnly ? "paperplane.fill" : "house.fill", action: home)
-                        .accessibilityIdentifier("privateHome")
-                }
-                .padding(.horizontal, 5)
-                .frame(width: layout.barWidth, height: 50)
-                .background(Color(white: 0.15).opacity(0.97), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
-                .shadow(color: .black.opacity(0.20), radius: 8, y: 3)
-                .position(layout.bar(at: point))
-                .transition(.opacity)
+                controls(width: layout.barWidth)
+                    .position(layout.bar(at: point))
+                    .transition(.opacity)
             }
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
-                .background(primed ? Color.indigo : Color(white: 0.15).opacity(0.97), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.16)))
-                .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
-                .contentShape(Circle())
-                .gesture(buttonGesture(layout, fraction: fraction))
-                .task(id: holdStart) {
-                    primed = false
-                    guard let holdStart else { return }
-                    do { try await Task.sleep(for: .seconds(PrivateMenuPress.delay)) } catch { return }
-                    if !Task.isCancelled && self.holdStart == holdStart { primed = true }
-                }
-                .onChange(of: touching) { _, down in
-                    if !down {
-                        press = nil
-                        primed = false
-                    }
-                }
-                .sensoryFeedback(.selection, trigger: primed) { _, value in value }
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("privateAccounts")
-                .accessibilityLabel(account)
-                .accessibilityValue(expanded ? "Expanded" : paused ? "PIN paused" : "Collapsed")
-                .accessibilityHint(
-                    "Tap to toggle the menu. Drag to move it. Hold and release for \(shortcut.rawValue)."
-                )
-                .accessibilityAction { toggle() }
-                .accessibilityAction(named: Text(shortcut.rawValue)) { performShortcut() }
-                .accessibilityAction(named: "Move to opposite edge") { x = x > 0.5 ? 0 : 1 }
-                .accessibilityAction(named: "Reset position") {
-                    x = 1
-                    y = 0.89
-                }
-                .accessibilityAction(named: "Return to Library") { close() }
-                .position(point)
+            menuButton(layout, fraction: fraction).position(point)
         }
+    }
+
+    private func controls(width: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            tool("Back", "chevron.left", enabled: canGoBack, action: back)
+            tool("Forward", "chevron.right", enabled: canGoForward, action: forward)
+            tool("Reload", "arrow.clockwise", action: reload)
+            separator
+            tool("Instagram accounts", "person.crop.circle", action: accounts)
+                .accessibilityIdentifier("privateProfiles")
+            separator
+            tool("Private web settings", "slider.horizontal.3", action: settings)
+                .accessibilityIdentifier("privateSettings")
+            tool(inboxOnly ? "Inbox" : "Home", inboxOnly ? "paperplane.fill" : "house.fill", action: home)
+                .accessibilityIdentifier("privateHome")
+        }
+        .padding(.horizontal, 5)
+        .frame(width: width, height: 50)
+        .background(Color(white: 0.15).opacity(0.97), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+        .shadow(color: .black.opacity(0.20), radius: 8, y: 3)
+    }
+
+    private var menuIcon: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 46, height: 46)
+            .background(primed ? Color.indigo : Color(white: 0.15).opacity(0.97), in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.16)))
+            .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+            .contentShape(Circle())
+    }
+
+    private func interactiveIcon(_ layout: PrivateToolbarLayout, fraction: CGPoint) -> some View {
+        menuIcon
+            .gesture(buttonGesture(layout, fraction: fraction))
+            .task(id: holdStart) {
+                primed = false
+                guard let holdStart else { return }
+                do { try await Task.sleep(for: .seconds(PrivateMenuPress.delay)) } catch { return }
+                if !Task.isCancelled && self.holdStart == holdStart { primed = true }
+            }
+            .onChange(of: touching) { _, down in
+                if !down {
+                    press = nil
+                    primed = false
+                }
+            }
+            .sensoryFeedback(.selection, trigger: primed) { _, value in value }
+    }
+
+    private func menuButton(_ layout: PrivateToolbarLayout, fraction: CGPoint) -> some View {
+        interactiveIcon(layout, fraction: fraction)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("privateAccounts")
+            .accessibilityLabel(account)
+            .accessibilityValue(Text(expanded ? "Expanded" : paused ? "PIN paused" : "Collapsed"))
+            .accessibilityHint(
+                "Tap to toggle the menu. Drag to move it. Hold and release for \(shortcut.rawValue)."
+            )
+            .accessibilityAction { toggle() }
+            .accessibilityAction(named: Text(shortcut.rawValue)) { performShortcut() }
+            .accessibilityAction(named: "Move to opposite edge") { x = x > 0.5 ? 0 : 1 }
+            .accessibilityAction(named: "Reset position") {
+                x = 1
+                y = 0.89
+            }
+            .accessibilityAction(named: "Return to Library") { close() }
     }
 
     private func buttonGesture(_ layout: PrivateToolbarLayout, fraction: CGPoint) -> some Gesture {
