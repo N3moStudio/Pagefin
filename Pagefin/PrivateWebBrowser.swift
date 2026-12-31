@@ -292,13 +292,38 @@ final class WebConnection: NSObject, WKNavigationDelegate {
     }
 }
 
+/// Retain the live page but detach it completely from the window while
+/// covered. SwiftUI manages this container, not the web view's visibility.
+final class AccountPageContainer: UIView {
+    let page: WKWebView
+
+    init(page: WKWebView) {
+        self.page = page
+        super.init(frame: .zero)
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(page)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setCovered(_ covered: Bool) {
+        if covered {
+            if page.superview != nil { page.removeFromSuperview() }
+        } else if page.superview == nil {
+            page.frame = bounds
+            addSubview(page)
+        }
+    }
+}
+
 struct AccountWebView: UIViewRepresentable {
     let profile: UUID
     let gate: PrivateWebGate
     let visit: UUID
     let connection: WebConnection
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> AccountPageContainer {
         let config = WKWebViewConfiguration()
         if connection.isViewer, let chat = gate.browser {
             config.websiteDataStore = chat.configuration.websiteDataStore
@@ -313,7 +338,7 @@ struct AccountWebView: UIViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         guard gate.visit == visit else {
             view.isHidden = true
-            return view
+            return AccountPageContainer(page: view)
         }
         view.allowsLinkPreview = false
         view.allowsBackForwardNavigationGestures = true
@@ -325,12 +350,14 @@ struct AccountWebView: UIViewRepresentable {
         }
         connection.attach(view)
         connection.loadStart()
-        return view
+        return AccountPageContainer(page: view)
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ container: AccountPageContainer, context: Context) {
+        container.setCovered(connection.viewer != nil || gate.visit != visit)
+    }
 
-    static func dismantleUIView(_ view: WKWebView, coordinator: ()) {
-        view.retireFromPagefin()
+    static func dismantleUIView(_ view: AccountPageContainer, coordinator: ()) {
+        view.page.retireFromPagefin()
     }
 }
