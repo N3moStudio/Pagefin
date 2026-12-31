@@ -53,7 +53,7 @@ jobs:
     # The Intel fallback needs extra time for sequential UI tests and the dark-mode pass.
     timeout-minutes: ${{ inputs.host == 'macos-15-intel' && 165 || 65 }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
       - name: Select the latest installed Xcode 26
@@ -78,11 +78,11 @@ jobs:
           PAGEFIN_TEST_SUITE: ${{ inputs.suite || 'full' }}
         run: bash scripts/test-ios.sh
       - name: Package and validate the unsigned iPhone IPA
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.ref == 'refs/heads/feature/pagefin-ipa-1bced2b' && github.event_name == 'workflow_dispatch' && inputs.suite == 'private-web')
         run: bash scripts/package-ipa.sh "$RUNNER_TEMP/PagefinDevice/Build/Products/Release-iphoneos/Pagefin.app"
       - name: Save verified iPhone package
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.ref == 'refs/heads/feature/pagefin-ipa-1bced2b' && github.event_name == 'workflow_dispatch' && inputs.suite == 'private-web')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Pagefin-unsigned-ipa
           path: build/ipa/
@@ -90,7 +90,7 @@ jobs:
           retention-days: 14
       - name: Save test results and screenshots
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Pagefin-simulator
           path: |
