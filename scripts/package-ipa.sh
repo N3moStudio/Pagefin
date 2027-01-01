@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="${1:?Provide the path to the device Release Pagefin.app}"
 test -d "$app"
-grep -Fq '** TEST SUCCEEDED **' build/xcodebuild.log
+grep -Eq '\*\* TEST (EXECUTE )?SUCCEEDED \*\*' build/xcodebuild.log
 grep -Eq "Test Case .* passed \(" build/xcodebuild.log
 xcrun lipo "$app/Pagefin" -verify_arch arm64
 stage=$(mktemp -d)
