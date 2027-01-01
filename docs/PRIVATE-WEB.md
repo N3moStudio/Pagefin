@@ -15,7 +15,7 @@ Drag the **…** button to an open spot on the page. The position follows the si
 | Back and Forward | Move through this profile’s history. A dim arrow means there is no page in that direction. |
 | Reload | Refresh the current page. This can discard an unsent draft. |
 | Person | Switch accounts, add one, or tap the active account’s **…** to edit it. |
-| Sliders | Open Instagram view, jump to the inbox, manage Face ID and PIN, or close Private Web. |
+| Sliders | Open Instagram view, jump to the inbox, manage your PIN, or close Private Web. |
 | Home | Go to the feed. When Home is hidden this becomes an inbox button. |
 
 For quicker access to messages, choose **… → Sliders → Instagram view → Open to → Inbox**. This keeps Home available. DMs Only also opens the inbox and restricts other destinations.
@@ -30,7 +30,7 @@ You can also choose **Choose account**, **Previous account**, **Instagram view**
 
 * Tap **1×** to choose 0.75×, 1×, 1.25×, 1.5× or 2× for supported videos in this viewer. Each new viewer starts at 1×.
 * Tap **Reopen original post** (the circular arrow) if you have moved to another clip. If a post stalls for six seconds before it opens, you can retry or go back to the chat.
-* Tap **Back to chat** to close the viewer. Pagefin keeps the conversation open underneath without copying the draft or saving a chat history. Instagram can still refresh the page and iOS can reclaim memory. Leaving Private Web closes both pages.
+* Tap **Back to chat** to close the viewer. Pagefin keeps the conversation open underneath without copying the draft or saving a chat history. Instagram can still refresh the page and iOS can reclaim memory. Choosing **Close private web** closes both pages.
 
 Turn off **… → Sliders → Instagram view → Keep chat open** for ordinary page navigation. DMs Only blocks shared posts and Reels. Hiding Reels still applies to shared links.
 
@@ -38,18 +38,11 @@ For inline video, Pagefin asks WebKit to play in place and pauses the previous c
 
 On WebKit versions with navigation events, the display filters stop watching document changes while you read messages or watch Stories. On older versions they still check for route changes. Pagefin uses the current account’s WebKit history and cache. Opening an account never preloads another account’s messages.
 
-## Choose Face ID or PIN
+## Return after switching apps
 
-Private Web starts with **PIN only**, including after an upgrade. Face ID applies to all Private Web profiles on this iPhone. It leaves scanning, file passwords and saved signature access unchanged.
+Pagefin hides the browser and pauses playback when the app loses focus. Open Private Web again and enter your existing PIN. The same page returns automatically, including an open shared post with the chat behind it. A wrong PIN cannot reveal either page. A PIN pause that you explicitly enabled still applies.
 
-1. Unlock Private Web and tap **… → Sliders → Face ID & PIN**. If you paused the PIN, turn it back on first.
-2. Choose **Duration** for hours and minutes, **Date & time** for an end date, or **Manual** to keep Face ID first until you switch it off. Duration starts at one hour.
-3. Tap **Enable Face ID**, confirm your current Pagefin PIN and complete the system Face ID check. Finish any web draft first, since this reloads your start page.
-4. On the next visit, use Face ID or tap **Use PIN** to type your Pagefin PIN. From the keypad you can retry Face ID. To stop using it early, choose **… → Sliders → Face ID & PIN → Use PIN only**.
-
-The timer sets which prompt comes first. You still authenticate on every visit. When time runs out, the next unlock uses the PIN, even if the timer ended during a Face ID check. An open session stays open until you leave it. Replacing the PIN, starting a PIN pause or detecting a changed Face ID enrollment turns the preference off. Keep your PIN even if you usually use Face ID. You need it to change your PIN or extend the schedule.
-
-Pagefin uses Apple's biometric authentication prompt. It stores an app-specific enrollment state and your timing preference in this device's Keychain. It does not collect a face image. If Face ID is unavailable, use your PIN. Repeated incorrect PINs can temporarily block both methods.
+Only the active profile’s pages stay in memory. Pagefin does not save a list of conversations, draft text or return URLs to disk. Instagram can update the page independently. Force-quitting, losing the web process or choosing **Close private web** starts a fresh page next time. The profile opens Home or Inbox according to its settings. DMs Only opens Inbox.
 
 ## Choose what you see
 
@@ -81,7 +74,7 @@ Pagefin retires the old store identifier before asking WebKit to delete its data
 
 **Change PIN** sets a new PIN for this private space. **Pause PIN** offers hours and minutes, a specific local date and time, or a manual pause. Confirm the pause with your current PIN. **Anyone using your unlocked phone can open every profile during a pause.** The menu changes to an open lock. Choose **Turn PIN On** to end a pause early. This closes Private Web. PIN changes are disabled during a pause.
 
-Choose **… → Sliders → Close private web**, swipe home or open the app switcher to return to Library. Interruptions that make the app inactive close an open browser even during a PIN pause. A timed pause also closes the active view when it expires. WebKit may keep you signed in between visits. An unfinished post or challenge may need to be restarted. **Hide app preview** under Appearance controls the whole app’s switcher cover. Turning it off leaves Private Web’s separate relock behavior intact.
+Choose **… → Sliders → Close private web** to discard the current page and return to Library. Switching apps returns to Library with the page held in memory. A timed pause also closes the active view when it expires. WebKit may keep you signed in between visits. An unfinished post or challenge may need to be restarted. **Hide app preview** under Appearance controls the whole app’s switcher cover. Turning it off leaves Private Web’s separate relock behavior intact.
 
 The PIN gates access through Pagefin. It does not encrypt website content or hide activity from the site, network, iOS or a screen recording. A device-only Keychain record keeps a salted verifier, PIN length, failed-attempt counter, optional pause, random profile identifiers and view choices. Attempts are delayed after five consecutive failures. These settings and website data stay out of scan backups, OCR, search and diagnostics. Opening the scanner does not load the website.
 
@@ -96,16 +89,6 @@ The GitHub Actions **private-web** suite covers the keypad, settings, account se
 On a physical iPhone, enter a sample draft and open two different shared clips in the same thread. Match the first frame to each preview and use **Back to chat** between clips. Check your draft and scroll position after each return. Repeat with two directly uploaded videos, then test switching profiles and backgrounding the app during playback. Verify that audio stops and Library appears on backgrounding. Check both Light and your usual filters.
 
 A simulator cannot confirm live account login, two-factor challenges, playback, service changes or the exact app-switcher thumbnail on a physical phone. Keep personal accounts, recordings and sign-in details out of tests.
-
-## Build 13 simulator screens
-
-The [iPhone 17 test](https://github.com/N3moStudio/Pagefin/actions/runs/52410025591) used an isolated Keychain record and local pages. It simulated enrollment, cancellation and a successful retry. It then turned off Face ID and checked that the PIN still opened the same profile. The release app uses iOS authentication. Confirm the system prompt, a match, cancellation and a return from the app switcher on an iPhone before relying on Face ID.
-
-<p>
-  <img src="../design/native/build13/duration.png" width="220" alt="Choose a duration, date and time or manual end for Face ID">
-  <img src="../design/native/build13/retry.jpg" width="220" alt="Pagefin PIN keypad with a Face ID retry button after cancellation">
-  <img src="../design/native/build13/pin.jpg" width="220" alt="PIN-only keypad after switching off Face ID">
-</p>
 
 ## Build 11 simulator screens
 

@@ -8,7 +8,7 @@ struct SavedSignature: Identifiable, Codable, Sendable {
     var strokes: [[CGPoint]]
 }
 
-/// Strokes live in one biometric keychain record. No serialized signature
+/// Strokes live in one passcode-protected keychain record. No serialized signature
 /// or preview is written to preferences, diagnostics or the document library.
 actor SignatureVault {
     static let shared = SignatureVault()
@@ -16,7 +16,7 @@ actor SignatureVault {
         case unavailable, storage, limit
         var errorDescription: String? {
             switch self {
-            case .unavailable: "Set up Face ID or Touch ID to use saved signatures. You can still sign once."
+            case .unavailable: "Set up an iPhone passcode to use saved signatures. You can still sign once."
             case .storage: "The protected signatures couldn’t be opened or saved."
             case .limit: "Delete a saved signature or draw a shorter one."
             }
@@ -30,22 +30,17 @@ actor SignatureVault {
 
     func perform(_ operation: Operation) async throws -> [SavedSignature] {
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
-            throw Failure.unavailable
-        }
+        // The Keychain ACL requests the device passcode on every read.
+        // Keep the former biometric record untouched in its original service.
         defer { context.invalidate() }
-        guard
-            try await context.evaluatePolicy(
-                .deviceOwnerAuthenticationWithBiometrics,
-                localizedReason: "Unlock your saved Pagefin signatures.")
-        else { throw Failure.unavailable }
+        context.localizedReason = "Unlock your saved Pagefin signatures."
         return try access(operation, context: context)
     }
 
     private func access(_ operation: Operation, context: LAContext) throws -> [SavedSignature] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "studio.n3mo.Pagefin.signatures",
+            kSecAttrService as String: "studio.n3mo.Pagefin.signatures.passcode",
             kSecAttrAccount as String: "local",
             kSecUseAuthenticationContext as String: context,
         ]
@@ -78,7 +73,7 @@ actor SignatureVault {
             guard
                 let access = SecAccessControlCreateWithFlags(
                     nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-                    .biometryCurrentSet, nil)
+                    .devicePasscode, nil)
             else { throw Failure.unavailable }
             var addition = query
             addition[kSecAttrAccessControl as String] = access

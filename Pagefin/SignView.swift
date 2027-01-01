@@ -189,7 +189,7 @@ struct SignView: View {
                     signatureName = ""
                 }.disabled(signatureName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } message: {
-                Text("Unlock with Face ID or Touch ID each time you reuse this signature.")
+                Text("Unlock with your iPhone passcode each time you reuse this signature.")
             }
             .alert("Signature saved", isPresented: $savedMessage) { Button("OK") {} }
             .privacySensitive()

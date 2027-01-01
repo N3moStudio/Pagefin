@@ -52,7 +52,7 @@ with zipfile.ZipFile(source) as z:
     assert widget["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
     assert z.getinfo(extension + "PagefinWidgets").file_size > 0
     assert ["pagefin"] in [e["CFBundleURLSchemes"] for e in info["CFBundleURLTypes"]]
-    assert info["NSFaceIDUsageDescription"] and info["NSSupportsLiveActivities"]
+    assert "NSFaceIDUsageDescription" not in info and info["NSSupportsLiveActivities"]
     assert len(info["UIApplicationShortcutItems"]) == 2
     share = base + "PlugIns/PagefinShare.appex/"
     ext = plistlib.loads(z.read(share + "Info.plist"))

@@ -14,7 +14,11 @@ Pagefin opens Apple’s document scanner by default and runs on-device text reco
 
 ![Library, Tools and Settings on iPhone Simulator](design/native/tabs.png)
 
-## In development · Back to chat
+## Build 15 · Return after unlocking
+
+Reopen [Private Web](docs/PRIVATE-WEB.md#return-after-switching-apps) with your PIN to resume the last page while Pagefin stays in memory. A fresh launch follows the account’s Home or Inbox preference. A previously configured PIN pause still applies.
+
+### Back to chat
 
 In [Private Web](docs/PRIVATE-WEB.md#video-in-messages), open a shared post or Reel over a conversation, change the playback speed and return to the same page. Drag **…** to move it, tap for controls or hold for your favorite shortcut. Try the [offline demo](design/private-web-demo.html) by opening the HTML file from the downloaded source with its adjacent `shared-posts` folder.
 
@@ -25,10 +29,6 @@ Tap a scan in review to read it full screen. Pinch or double-tap to zoom. Search
 **Settings → Appearance → Hide app preview** is on by default. Private Web supports local account labels, one-tap retry after a network failure and display changes that preserve the current page when allowed.
 
 [Guide and testing limits](docs/BUILD14.md) · [Private Web](docs/PRIVATE-WEB.md) · [Test results](docs/TESTING.md#build-14-verification)
-
-## Build 13 · Face ID for Private Web
-
-Unlock [Private Web](docs/PRIVATE-WEB.md#choose-face-id-or-pin) and tap **… → Sliders → Face ID & PIN**. Choose how long to try Face ID first, or keep using just your PIN. Each visit still asks you to authenticate unless you separately pause the PIN.
 
 ## Build 12 · Scan modes and recognition
 
@@ -111,7 +111,7 @@ Corrections to existing lines keep their measured positions in the exported PDF.
 - **Scan** opens the camera selected in Settings. In Tools, **ID card** combines each pair of sides onto one page. **Passport** centers each scanned page on a white sheet. Check both layouts before sharing. They have no identity verification or exact physical sizing.
 - **QR code** reads a live code or saved photo. Check the result before opening HTTPS links. The app never opens a scanned address automatically.
 - **Library → Folders** groups scans. The menu beside each row lets you move a scan or set a password. Tap Edit and drag the handles to reorder. Locks hide items inside Pagefin and reengage when it enters the background. The app uses iOS file protection and stores a salted password verifier. It does not separately encrypt each library item with its password. **Export → Require PDF password** protects an individual PDF copy. Regular Share, review copies and Print have no PDF password.
-- **Edit → Sign page** opens a signature pad. Draw once or explicitly save a named signature. Each unlock uses Face ID or Touch ID. Swipe left in Saved signatures to delete a template. Templates live in this device’s keychain. Changing enrolled biometrics or removing the device passcode can make them unavailable. Marks already applied to scans remain visible.
+- **Edit → Sign page** opens a signature pad. Draw once or explicitly save a named signature. New saved signatures require the iPhone passcode to reopen. Previous biometric templates stay protected in the old keychain record and cannot be opened by this build. Swipe left in Saved signatures to delete a template. Templates live in this device’s keychain. Removing the device passcode can make them unavailable. Marks already applied to scans remain visible.
 - **Sign page → Stamp** offers Paid, Received, custom text, colors and an optional date. Save stamps for reuse or use one once. Stamp presets are regular settings. Choose **Place**, drag the mark, resize it and tap **Apply**. Both signatures and stamps become pixels on the page. They preserve the previous OCR and add no digital certificate.
 - **Edit → Clean up page → Filters** offers gray, ink and color adjustments, plus noise reduction. **Edit → Print PDF** opens the system print sheet.
 - **Edit → Comments** adds page notes and quoted replies. Use **Share review copy** to include them in the PDF. Import a returned PDF to read its text annotations. Other apps may flatten notes. Standard Pagefin sharing omits Pagefin notes. Copies do not sync or trigger remote notifications.
