@@ -117,12 +117,11 @@
 			name = Debug;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.Pagefin;
 				INFOPLIST_FILE = PagefinLinks.plist;
 				CODE_SIGN_ENTITLEMENTS = Shared.entitlements;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to unlock Private Web or your saved signatures in Pagefin.";
 				SWIFT_OBJC_BRIDGING_HEADER = "Pagefin/PaperDetector.h";
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -142,12 +141,11 @@
 			name = Release;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.Pagefin;
 				INFOPLIST_FILE = PagefinLinks.plist;
 				CODE_SIGN_ENTITLEMENTS = Shared.entitlements;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to unlock Private Web or your saved signatures in Pagefin.";
 				SWIFT_OBJC_BRIDGING_HEADER = "Pagefin/PaperDetector.h";
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -227,7 +225,7 @@
 			name = Debug;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.PagefinTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -242,7 +240,7 @@
 			name = Release;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.PagefinTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -317,7 +315,7 @@
 			name = Debug;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.PagefinUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -331,7 +329,7 @@
 			name = Release;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.n3mo.PagefinUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -415,7 +413,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WidgetInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -431,7 +429,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WidgetInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -512,7 +510,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareInfo.plist;
 				CODE_SIGN_ENTITLEMENTS = Shared.entitlements;
@@ -529,7 +527,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareInfo.plist;
 				CODE_SIGN_ENTITLEMENTS = Shared.entitlements;

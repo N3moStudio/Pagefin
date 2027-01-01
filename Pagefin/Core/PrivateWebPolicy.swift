@@ -67,30 +67,6 @@ enum PINPause: Codable, Equatable, Sendable {
     }
 }
 
-/// A time window permits a Face ID prompt, never access by itself. A new
-/// enrollment gets a fresh identifier even when the device state is unchanged.
-struct FaceIDPreference: Codable, Equatable, Sendable {
-    let window: PINPause
-    let domain: Data
-    private let enrollment: UUID
-
-    init(window: PINPause, domain: Data) {
-        self.window = window
-        self.domain = domain
-        enrollment = UUID()
-    }
-
-    func active(at now: Date, lastCheck: Date? = nil) -> Bool {
-        guard !domain.isEmpty, now.timeIntervalSinceReferenceDate.isFinite else { return false }
-        if case .timed(let start, let end) = window {
-            guard start.timeIntervalSinceReferenceDate.isFinite, end.timeIntervalSinceReferenceDate.isFinite,
-                now >= (lastCheck ?? start)
-            else { return false }
-        }
-        return window.active(at: now)
-    }
-}
-
 /// Coordinates are fractions of the available travel, independent of the
 /// device, rotation and keyboard. Keep all six buttons inside the web view.
 struct PrivateToolbarLayout {

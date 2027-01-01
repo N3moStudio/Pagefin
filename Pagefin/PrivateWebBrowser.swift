@@ -3,7 +3,38 @@ import WebKit
 
 @MainActor @Observable
 final class WebConnection: NSObject, WKNavigationDelegate {
-    @ObservationIgnored weak var view: WKWebView?
+    @ObservationIgnored private(set) var view: WKWebView?
+    @ObservationIgnored private var terminated = false
+    var canResume: Bool {
+        guard let view, !terminated, view.navigationDelegate === self else { return false }
+        return viewer?.canResume ?? true
+    }
+
+    func park() {
+        guard let view else { return }
+        view.endEditing(true)
+        view.isHidden = true
+        view.accessibilityElementsHidden = true
+        view.isUserInteractionEnabled = false
+        view.removeFromSuperview()
+        view.pauseAllMediaPlayback(completionHandler: nil)
+        view.closeAllMediaPresentations(completionHandler: nil)
+        if let viewer { viewer.park() } else { view.setAllMediaPlaybackSuspended(true, completionHandler: nil) }
+    }
+
+    func discard() {
+        viewer?.discard()
+        view?.retireFromPagefin()
+        view = nil
+    }
+
+    func revealIfUncovered() {
+        guard viewer == nil, let view else { return }
+        view.isHidden = false
+        view.accessibilityElementsHidden = false
+        view.isUserInteractionEnabled = true
+        view.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+    }
     private let sharedURL: URL?
     var isViewer: Bool { sharedURL != nil }
     private(set) var viewer: WebConnection?
@@ -32,11 +63,7 @@ final class WebConnection: NSObject, WKNavigationDelegate {
         guard let viewer else { return }
         viewer.view?.retireFromPagefin()
         self.viewer = nil
-        guard let view, view.navigationDelegate === self else { return }
-        view.isHidden = false
-        view.accessibilityElementsHidden = false
-        view.isUserInteractionEnabled = true
-        view.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        revealIfUncovered()
     }
 
     private func showPost(_ url: URL, over chat: WKWebView) {
@@ -261,6 +288,7 @@ final class WebConnection: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // Don't cover usable content with a spinner while subresources load.
+        terminated = false
         loading = false
         origin = webView.url?.host ?? "Local test"
     }
@@ -288,6 +316,7 @@ final class WebConnection: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loading = false
         canRetry = true
+        terminated = true
         notice = "The page closed unexpectedly."
     }
 }
@@ -299,7 +328,8 @@ final class AccountPageContainer: UIView {
 
     init(page: WKWebView) {
         self.page = page
-        super.init(frame: .zero)
+        super.init(frame: CGRect(origin: .zero, size: page.bounds.size))
+        page.frame = bounds
         page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(page)
     }
@@ -309,7 +339,7 @@ final class AccountPageContainer: UIView {
 
     func setCovered(_ covered: Bool) {
         if covered {
-            if page.superview != nil { page.removeFromSuperview() }
+            if page.superview === self { page.removeFromSuperview() }
         } else if page.superview == nil {
             page.frame = bounds
             addSubview(page)
@@ -324,6 +354,13 @@ struct AccountWebView: UIViewRepresentable {
     let connection: WebConnection
 
     func makeUIView(context: Context) -> AccountPageContainer {
+        if gate.visit == visit, let page = connection.view {
+            if connection.isViewer { gate.viewer = page } else { gate.browser = page }
+            let container = AccountPageContainer(page: page)
+            container.setCovered(connection.viewer != nil)
+            connection.revealIfUncovered()
+            return container
+        }
         let config = WKWebViewConfiguration()
         if connection.isViewer, let chat = gate.browser {
             config.websiteDataStore = chat.configuration.websiteDataStore
@@ -358,6 +395,6 @@ struct AccountWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: AccountPageContainer, coordinator: ()) {
-        view.page.retireFromPagefin()
+        if view.page.superview === view { view.page.retireFromPagefin() }
     }
 }
