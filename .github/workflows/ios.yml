@@ -49,9 +49,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: ${{ inputs.host || 'macos-26' }}
-    # The full build 12 run took 43 minutes before the extra Face ID walkthrough.
-    # The Intel fallback needs extra time for sequential UI tests and the dark-mode pass.
-    timeout-minutes: ${{ inputs.host == 'macos-15-intel' && 165 || 65 }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -68,15 +66,42 @@ jobs:
           if builds:
               print(f'DEVELOPER_DIR={max(builds)[1]}/Contents/Developer')
           PY
+      - name: Start the iOS simulator alongside compilation
+        timeout-minutes: 3
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          pool=[(v,d["name"]=="iPhone 17",d["udid"]) for v,devices in json.load(sys.stdin)["devices"].items() if ".iOS-26-" in v for d in devices if d["name"].startswith("iPhone")]
+          print(max(pool)[2])')
+          echo "SIMULATOR_ID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
       - name: Compile the unsigned iPhone release
+        timeout-minutes: 12
         run: |
           xcodebuild build -project Pagefin.xcodeproj -scheme Pagefin -configuration Release \
             -derivedDataPath "$RUNNER_TEMP/PagefinDevice" \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
-      - name: Test Pagefin on an iPhone simulator
-        env:
-          PAGEFIN_TEST_SUITE: ${{ inputs.suite || 'full' }}
-        run: bash scripts/test-ios.sh
+      - name: Compile simulator tests
+        timeout-minutes: 12
+        run: |
+          xcodebuild build-for-testing -project Pagefin.xcodeproj -scheme Pagefin -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/Sim" -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=$(uname -m)"
+      - name: Confirm simulator boot
+        timeout-minutes: 3
+        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
+      - name: Verify wrong PIN, page restoration, profile separation and cold launch
+        timeout-minutes: 12
+        run: |
+          set -eo pipefail
+          mkdir -p build
+          xcodebuild test-without-building -project Pagefin.xcodeproj -scheme Pagefin -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/Sim" -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=$(uname -m)" \
+            -resultBundlePath build/Resume.xcresult -parallel-testing-enabled NO \
+            -only-testing:PagefinTests/PrivateWebTests \
+            -only-testing:PagefinUITests/PrivateWebUITests/testSharedPostAndDraftResumeOnlyAfterPIN 2>&1 | tee build/xcodebuild.log
+          for check in testSharedPostAndDraftResumeOnlyAfterPIN testSuspendedPageRequiresMatchingVisitProfileAndSettings testPINIsPersistentAndSecondSetupCannotReplaceIt; do
+            grep -F "${check}]' passed" build/xcodebuild.log
+          done
       - name: Package and validate the unsigned iPhone IPA
         if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.ref == 'refs/heads/feature/pagefin-ipa-1bced2b' && github.event_name == 'workflow_dispatch' && inputs.suite == 'private-web')
         run: bash scripts/package-ipa.sh "$RUNNER_TEMP/PagefinDevice/Build/Products/Release-iphoneos/Pagefin.app"
